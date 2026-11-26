@@ -1,0 +1,119 @@
+name: Release
+
+# Push a tag like v1.2.3 (stable) or v1.3.0-beta.1 (prerelease) to publish.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history so the notes generator can diff against the last tag.
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # versionName = tag without the leading v.
+      # versionCode is derived from semver so it never resets and a prerelease
+      # always sorts below its release:
+      #   base   = major*1000000 + minor*10000 + patch*100
+      #   stable = base + 99, prerelease = base + prerelease number (1..98)
+      - name: Resolve version
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          BASE="${VERSION%%+*}"
+          CORE="${BASE%%-*}"
+          PRE=""
+          if [[ "$BASE" == *-* ]]; then PRE="${BASE#*-}"; fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CORE"
+          MAJOR=${MAJOR:-0}; MINOR=${MINOR:-0}; PATCH=${PATCH:-0}
+          if ! [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+            echo "Tag must look like vMAJOR.MINOR.PATCH[-prerelease]" >&2
+            exit 1
+          fi
+          if [ "$MINOR" -gt 99 ] || [ "$PATCH" -gt 99 ]; then
+            echo "MINOR and PATCH must stay below 100 for this versionCode scheme" >&2
+            exit 1
+          fi
+          BASE_CODE=$((MAJOR*1000000 + MINOR*10000 + PATCH*100))
+          if [ -n "$PRE" ]; then
+            PRE_NUM=$(echo "$PRE" | grep -oE '[0-9]+' | head -n1 || true)
+            PRE_NUM=${PRE_NUM:-1}
+            if [ "$PRE_NUM" -gt 98 ]; then PRE_NUM=98; fi
+            CODE=$((BASE_CODE + PRE_NUM))
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            CODE=$((BASE_CODE + 99))
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build per-ABI APKs
+        run: |
+          flutter build apk --release --split-per-abi \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build }}" \
+            --dart-define=UPDATE_REPO_OWNER="${{ github.repository_owner }}" \
+            --dart-define=UPDATE_REPO_NAME="${{ github.event.repository.name }}"
+
+      - name: Build universal APK
+        run: |
+          flutter build apk --release \
+            --build-name="${{ steps.meta.outputs.version }}" \
+            --build-number="${{ steps.meta.outputs.build }}" \
+            --dart-define=UPDATE_REPO_OWNER="${{ github.repository_owner }}" \
+            --dart-define=UPDATE_REPO_NAME="${{ github.event.repository.name }}"
+
+      # Asset names are stable across releases so the app can match an ABI by
+      # name and a plain /releases/latest/download/ URL keeps working.
+      - name: Collect assets
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/gqek-proxy-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/gqek-proxy-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk dist/gqek-proxy-x86_64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/gqek-proxy-universal.apk
+          cd dist && sha256sum *.apk > SHA256SUMS.txt
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: bash .github/scripts/release-notes.sh "$TAG" > dist/RELEASE_NOTES.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/gqek-proxy-arm64-v8a.apk
+            dist/gqek-proxy-armeabi-v7a.apk
+            dist/gqek-proxy-x86_64.apk
+            dist/gqek-proxy-universal.apk
+            dist/SHA256SUMS.txt
+          body_path: dist/RELEASE_NOTES.md
+          prerelease: ${{ steps.meta.outputs.prerelease }}

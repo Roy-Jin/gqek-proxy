@@ -1,0 +1,362 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
+import 'package:prism_ui/prism_ui.dart';
+
+import '../../../app/theme/app_appearance.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/ui/design/design.dart';
+import '../../../core/ui/scroll_registry.dart';
+import '../../../core/ui/toast_service.dart';
+import '../../auth/state/session_controller.dart';
+import '../../debug/ui/debug_home_page.dart';
+import '../../settings/state/settings_controller.dart';
+import '../../settings/ui/appearance_page.dart';
+import '../../update/domain/update_models.dart';
+import '../../update/state/update_controller.dart';
+import '../../update/ui/update_dialog.dart';
+import '../state/debug_unlock_controller.dart';
+import 'accounts_page.dart';
+import 'project_page.dart';
+
+class AboutPage extends ConsumerStatefulWidget {
+  const AboutPage({super.key});
+
+  @override
+  ConsumerState<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends ConsumerState<AboutPage> {
+  final ScrollController _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    ScrollRegistry.attach('about', _controller);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    ScrollRegistry.detach('about', _controller);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() {
+    return ref.read(sessionProvider.notifier).refreshCurrentUser();
+  }
+
+  Future<void> _openStatement() {
+    return showFloatingDialog<void>(
+      context: context,
+      child: const _StatementDialog(),
+    );
+  }
+
+  String _updateSubtitle(UpdateState update) {
+    final String version = update.currentVersion.isEmpty
+        ? '当前版本未知'
+        : '当前 v${update.currentVersion}';
+    final String auto = update.settings.autoCheckEnabled ? '自动检查' : '手动检查';
+    return '$version · $auto';
+  }
+
+  Future<void> _openUpdateSheet() {
+    final WidgetRef ref = this.ref;
+    return showAppSheet<void>(
+      context,
+      builder: (BuildContext sheetContext) => Consumer(
+        builder: (BuildContext context, WidgetRef sheetRef, Widget? _) {
+          final UpdateState update = sheetRef.watch(updateProvider);
+          return AppSheetBody(
+            title: '更新选项',
+            description: update.currentVersion.isEmpty
+                ? null
+                : '当前版本 v${update.currentVersion}',
+            actions: <Widget>[
+              TonalButton(
+                label: '立即检查',
+                // Close the sheet first, then run the check in the shared
+                // dialog so progress and the result are both visible.
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  maybeCheckForUpdates(context, ref, manual: true);
+                },
+              ),
+            ],
+            children: <Widget>[
+              AppListGroup(
+                children: <Widget>[
+                  AppSwitchTile(
+                    title: '启动时自动检查更新',
+                    subtitle: '只在有新版时提醒一次',
+                    value: update.settings.autoCheckEnabled,
+                    onChanged: (bool value) => sheetRef
+                        .read(updateProvider.notifier)
+                        .setAutoCheckEnabled(value),
+                  ),
+                  AppSwitchTile(
+                    title: '下载走加速代理',
+                    subtitle: '直连失败时依次尝试备用镜像',
+                    value: update.settings.proxyEnabled,
+                    onChanged: (bool value) => sheetRef
+                        .read(updateProvider.notifier)
+                        .setProxyEnabled(value),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _resetSettings() async {
+    final bool confirmed = await showAppConfirm(
+      context,
+      title: '恢复全部默认设置',
+      message: '将恢复主题外观、启动入口、更新与代理等全部默认设置。'
+          '已保存的账号与当前登录状态不会受影响。',
+      confirmText: '恢复',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    ref.read(appAppearanceProvider.notifier).reset();
+    ref.read(settingsProvider.notifier).reset();
+    ref.read(updateProvider.notifier).resetSettings();
+    ToastService.success('已恢复全部默认设置');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final AppAppearance appearance = ref.watch(appAppearanceProvider);
+    final SettingsState settings = ref.watch(settingsProvider);
+    final UpdateState update = ref.watch(updateProvider);
+    final bool developerMode = ref.watch(debugUnlockedProvider);
+    final bool hasUpdate = ref.watch(hasUpdateProvider);
+
+    return AppPageScaffold(
+      title: '关于',
+      body: AppPageBody(
+        controller: _controller,
+        children: <Widget>[
+          AppSection(
+            title: '账号',
+            items: <Widget>[
+              AppOpenRow(
+                title: '账号与登录',
+                subtitle: '切换账号、临时密钥与退出登录',
+                leading: AppIconBadge(icon: const Icon(Icons.badge_outlined)),
+                page: const AccountsPage(),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.section),
+          AppSection(
+            title: '设置',
+            items: <Widget>[
+              AppOpenRow(
+                title: '外观主题',
+                subtitle:
+                    '${appearance.themeMode.label} · ${appearance.seed.label}'
+                    ' · ${appearance.glass.label}',
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.palette_outlined),
+                ),
+                page: const AppearancePage(),
+              ),
+              AppOptionsRow<DefaultEntry>(
+                title: '启动入口',
+                subtitle: '下次启动应用时生效',
+                value: settings.defaultEntry,
+                options: DefaultEntry.values,
+                textBuilder: (DefaultEntry entry) => entry.label,
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.play_circle_outline_rounded),
+                ),
+                onChanged: ref.read(settingsProvider.notifier).setDefaultEntry,
+              ),
+              AppOpenRow(
+                title: '更新选项',
+                subtitle: _updateSubtitle(update),
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.system_update_alt_rounded),
+                ),
+                onTap: _openUpdateSheet,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: AppSpacing.section),
+          AppSection(
+            title: '应用',
+            items: <Widget>[
+              AppOpenRow(
+                title: AppConfig.statementTitle,
+                subtitle: '仅供组织（团队）负责人内部使用',
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.description_outlined),
+                ),
+                onTap: _openStatement,
+              ),
+              // Hidden by default: the about page unlocks it, so it never
+              // shows up on a fresh install.
+              if (developerMode)
+                AppOpenRow(
+                  title: '开发者调试',
+                  subtitle: '接口调试与运行日志',
+                  leading: AppIconBadge(
+                    icon: const Icon(Icons.bug_report_outlined),
+                  ),
+                  page: const DebugHomePage(),
+                ),
+              AppOpenRow(
+                title: '关于项目',
+                subtitle: '版本信息、源码与问题反馈',
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.info_outline_rounded),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: <Widget>[
+                    if (hasUpdate)
+                      AppPill(
+                        label: '有新版本',
+                        background: colors.errorContainer,
+                        foreground: colors.onErrorContainer,
+                      ),
+                    GlyphIcon(
+                      Glyphs.chevronForward,
+                      size: 16,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+                    ),
+                  ],
+                ),
+                page: const ProjectPage(),
+              ),
+            ],
+          ),
+
+          // The danger action sits last, out of the way of everyday rows.
+          const SizedBox(height: AppSpacing.section),
+          AppSection(
+            title: '其他',
+            items: <Widget>[
+              AppOpenRow(
+                title: '恢复默认设置',
+                subtitle: '全部设置恢复出厂值，账号不受影响',
+                danger: true,
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.restore_rounded),
+                ),
+                onTap: _resetSettings,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+          Text(
+            AppConfig.aboutSubtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.6,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatementDialog extends ConsumerStatefulWidget {
+  const _StatementDialog();
+
+  @override
+  ConsumerState<_StatementDialog> createState() => _StatementDialogState();
+}
+
+class _StatementDialogState extends ConsumerState<_StatementDialog> {
+  static const Duration _holdDuration = Duration(seconds: 5);
+  static const Duration _clickSuppress = Duration(milliseconds: 800);
+
+  Timer? _timer;
+  DateTime? _suppressUntil;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startPress() {
+    if (ref.read(debugUnlockedProvider) || _timer != null) return;
+    _suppressUntil = null;
+    _timer = Timer(_holdDuration, _onHoldComplete);
+  }
+
+  void _cancelPress() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  void _onHoldComplete() {
+    _timer = null;
+    if (!mounted) return;
+    _suppressUntil = DateTime.now().add(_clickSuppress);
+    ref.read(debugUnlockedProvider.notifier).unlock();
+    Navigator.of(context).pop();
+    ToastService.success('开发者调试已解锁！');
+    BaseNavigator.push(context, const DebugHomePage());
+  }
+
+  void _confirm() {
+    final DateTime? until = _suppressUntil;
+    if (until != null && DateTime.now().isBefore(until)) {
+      _suppressUntil = null;
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return AlertDialog(
+      title: AppConfig.statementTitle,
+      actions: <Widget>[
+        Listener(
+          onPointerDown: (PointerDownEvent _) => _startPress(),
+          onPointerUp: (PointerUpEvent _) => _cancelPress(),
+          onPointerCancel: (PointerCancelEvent _) => _cancelPress(),
+          child: TextButton(onPressed: _confirm, child: const Text('知道了')),
+        ),
+      ],
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (ScrollNotification notification) {
+          if (notification is ScrollStartNotification) _cancelPress();
+          return false;
+        },
+        child: SingleChildScrollView(
+          child: Text(
+            AppConfig.statementText,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.65,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

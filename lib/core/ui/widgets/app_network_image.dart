@@ -1,0 +1,57 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/prism_ui.dart';
+
+class AppNetworkImage extends StatelessWidget {
+  const AppNetworkImage({
+    super.key,
+    required this.url,
+    this.width,
+    this.height,
+    this.fit = BoxFit.cover,
+    this.borderRadius,
+    this.memCacheWidth,
+  });
+
+  final String url;
+  final double? width;
+  final double? height;
+  final BoxFit fit;
+  final BorderRadius? borderRadius;
+  final int? memCacheWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final Widget placeholder = Container(
+      width: width,
+      height: height,
+      color: colors.surfaceContainerHigh,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.image_outlined,
+        size: 18,
+        color: colors.onSurfaceVariant,
+      ),
+    );
+
+    final bool remote = url.startsWith('http://') || url.startsWith('https://');
+    final Widget image = !remote
+        ? placeholder
+        : CachedNetworkImage(
+            imageUrl: url,
+            width: width,
+            height: height,
+            fit: fit,
+            memCacheWidth: memCacheWidth,
+            fadeInDuration: const Duration(milliseconds: 180),
+            placeholder: (BuildContext context, String _) => placeholder,
+            errorWidget: (BuildContext context, String _, Object __) =>
+                placeholder,
+          );
+
+    if (borderRadius == null) return image;
+    return ClipRRect(borderRadius: borderRadius!, child: image);
+  }
+}

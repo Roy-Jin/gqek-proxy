@@ -1,0 +1,12 @@
+gradle-wrapper.jar
+/.gradle
+/captures/
+/gradlew
+/gradlew.bat
+/local.properties
+GeneratedPluginRegistrant.java
+.cxx/
+
+# Release signing material is committed on purpose: in-app updates require
+# every build to carry the same signature, and this repository publishes the
+# APKs. Rotating this key means existing installs can no longer be updated.

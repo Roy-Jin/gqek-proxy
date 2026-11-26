@@ -1,0 +1,36 @@
+name: gqek_proxy
+description: "赣青二课代理平台 - Flutter 原生客户端"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  cupertino_icons: ^1.0.9
+  flutter_riverpod: ^2.6.1
+  dio: ^5.7.0
+  pointycastle: ^3.9.1
+  crypto: ^3.0.6
+  shared_preferences: ^2.3.3
+  cached_network_image: ^3.4.1
+  url_launcher: ^6.3.1
+  package_info_plus: ^10.2.2
+  connectivity_plus: ^6.1.0
+  qr_flutter: ^4.1.0
+  intl: ^0.20.2
+  prism_ui: ^0.1.3
+  dynamic_color: ^1.7.0
+  markdown: ^7.3.1
+  pub_semver: ^2.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

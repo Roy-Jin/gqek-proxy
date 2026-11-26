@@ -1,0 +1,715 @@
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart'
+    show Icon, Icons, IconData;
+import 'package:prism_ui/prism_ui.dart';
+
+import '../../../app/providers/app_providers.dart';
+import '../../../core/network/api_result.dart';
+import '../../../core/ui/design/design.dart';
+import '../../../core/ui/prism_widgets.dart';
+import '../../../core/ui/widgets/app_states.dart';
+import '../../../core/ui/toast_service.dart';
+import '../../../core/ui/widgets/app_network_image.dart';
+import '../../../core/utils/error_message.dart';
+import '../data/activity_api.dart';
+import '../domain/activity_models.dart';
+import 'widgets/activity_sheets.dart';
+import 'widgets/activity_status_chip.dart';
+import 'widgets/qr_preview.dart';
+
+class ActivityDetailPage extends ConsumerStatefulWidget {
+  const ActivityDetailPage({
+    super.key,
+    required this.tab,
+    required this.activityId,
+    this.listCover = '',
+  });
+
+  final ActivityTab tab;
+  final String activityId;
+  final String listCover;
+
+  @override
+  ConsumerState<ActivityDetailPage> createState() => _ActivityDetailPageState();
+}
+
+class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
+  ActivityDetail? _detail;
+  bool _loading = true;
+  String _error = '';
+  bool _signing = false;
+  bool _qrLoading = false;
+
+  ActivityApi get _api => ref.read(activityApiProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchDetail();
+  }
+
+  Future<void> _fetchDetail() async {
+    if (widget.activityId.isEmpty) {
+      setState(() {
+        _loading = false;
+        _error = '缺少活动 ID';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final ApiResult result = await _api.detail(
+        tab: widget.tab,
+        activityId: widget.activityId,
+      );
+      result.ensureSuccess();
+      final Map<String, dynamic>? data = (result.payload as Map?)
+          ?.cast<String, dynamic>();
+      if (!mounted) return;
+      setState(
+        () => _detail = data == null ? null : ActivityDetail.fromJson(data),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  bool get _canManageMembers {
+    final int status = _detail?.status ?? 0;
+    return status > 2 && status < 7;
+  }
+
+  bool get _canAuditSignup => _canManageMembers;
+
+  bool get _started {
+    final String text = _detail?.activityStartTime ?? '';
+    if (text.isEmpty) return false;
+    final DateTime? time = DateTime.tryParse(text.replaceFirst(' ', 'T'));
+    if (time == null) return false;
+    return !DateTime.now().isBefore(time);
+  }
+
+  bool get _showSign => _started && (_detail?.status ?? 0) <= 7;
+
+  bool get _qrDisabled {
+    final ActivityDetail? detail = _detail;
+    if (detail == null) return true;
+    return detail.signFlag != '1' && detail.signOutFlag != '1';
+  }
+
+  _SignMode get _signMode => _SignMode.of(_detail);
+
+  String get _cover {
+    final ActivityDetail? detail = _detail;
+    if (detail != null) {
+      if (detail.activityAvatarImg.isNotEmpty) return detail.activityAvatarImg;
+      if (detail.activityAvatarUrl.isNotEmpty) return detail.activityAvatarUrl;
+    }
+    return widget.listCover;
+  }
+
+  Future<void> _changeSign(_SignMode mode) async {
+    final ActivityDetail? detail = _detail;
+    if (detail == null || _signing || mode == _signMode) return;
+    setState(() => _signing = true);
+    try {
+      final ApiResult result = await _api.signFlagChange(
+        activityId: widget.activityId,
+        signFlag: mode.signFlag,
+        signOutFlag: mode.signOutFlag,
+      );
+      result.ensureSuccess();
+      if (!mounted) return;
+      setState(() {
+        _detail = detail.copyWith(
+          signFlag: mode.signFlag,
+          signOutFlag: mode.signOutFlag,
+        );
+      });
+      ToastService.success('操作成功');
+    } catch (error) {
+      ToastService.error(errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _signing = false);
+    }
+  }
+
+  Future<void> _openSignQr() async {
+    if (_qrLoading) return;
+    if (_qrDisabled) {
+      ToastService.error('请先开启签到或签退功能');
+      return;
+    }
+    final String action = _signMode == _SignMode.signOut ? '签退' : '签到';
+    setState(() => _qrLoading = true);
+    try {
+      await showQrPreview(
+        context,
+        title: _detail?.activityName ?? '',
+        action: action,
+        loader: () async {
+          final ApiResult result = await _api.signQrCode(widget.activityId);
+          result.ensureSuccess();
+          final Map<String, dynamic>? data = (result.payload as Map?)
+              ?.cast<String, dynamic>();
+          final Map<String, dynamic>? qrMap = (data?['qrMap'] as Map?)
+              ?.cast<String, dynamic>();
+          final String url = '${qrMap?['url'] ?? ''}';
+          if (url.isEmpty) throw Exception('暂未获取到二维码');
+          return url;
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _qrLoading = false);
+    }
+  }
+
+  void _openActivityQr() {
+    final String text = jsonEncode(<String, Object?>{
+      'businessId': widget.activityId,
+      'type': 1,
+      'content': null,
+      'url': '/pages/home/recommendation/eventDetails',
+    });
+    showQrPreview(
+      context,
+      title: _detail?.activityName ?? '',
+      action: '报名',
+      data: text,
+    );
+  }
+
+  Future<void> _openMembers() async {
+    await showCountersignSheet(context, activityId: widget.activityId);
+  }
+
+  Future<void> _openMemberManage() async {
+    final ActivityDetail? detail = _detail;
+    await showMemberManageSheet(
+      context,
+      activityId: widget.activityId,
+      manageable: _canManageMembers,
+      adminName: detail?.studentName ?? '',
+      adminPhone: detail?.studentPhone ?? '',
+      onChanged: _fetchDetail,
+    );
+  }
+
+  Future<void> _openSignupAudit() async {
+    await showSignupAuditSheet(
+      context,
+      activityId: widget.activityId,
+      activityName: _detail?.activityName ?? '',
+      onChanged: _fetchDetail,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ActivityDetail? detail = _detail;
+    return AppSubpageScaffold(
+      title: '活动详情',
+      actions: <Widget>[
+        AppBarIconButton(
+          icon: Icons.refresh_rounded,
+          tooltip: '刷新',
+          onPressed: _fetchDetail,
+        ),
+      ],
+      body: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _HeroCover(cover: _cover)),
+          if (detail != null)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                14,
+                AppSpacing.page,
+                0,
+              ),
+              sliver: SliverList.list(children: _sections(detail)),
+            )
+          else
+            _stateSliver(),
+          const SliverToBoxAdapter(child: SizedBox(height: 44)),
+        ],
+      ),
+    );
+  }
+
+  /// Loading, empty and failed states sit right under the half-loaded cover, so
+  /// the page never jumps between a bare screen and the finished layout.
+  Widget _stateSliver() {
+    if (_error.isNotEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: AppErrorState(message: _error, onRetry: _fetchDetail),
+        ),
+      );
+    }
+    if (_loading) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.only(top: 48),
+          child: Center(child: ActivityIndicator(size: 28)),
+        ),
+      );
+    }
+    return const SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(top: 48),
+        child: AppEmpty(title: '暂无活动数据'),
+      ),
+    );
+  }
+
+  List<Widget> _sections(ActivityDetail detail) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final bool manageable = _canManageMembers;
+
+    return <Widget>[
+      _HeaderCard(detail: detail),
+      const SectionHeader(title: '成员与报名'),
+      AppListGroup(
+        children: <Widget>[
+          AppTile(
+            leading: AppIconBadge(icon: Icon(Icons.groups_2_outlined)),
+            title: '活动成员',
+            subtitle: manageable
+                ? '共 ${detail.memberNum} 人，可添加或移除成员'
+                : '共 ${detail.memberNum} 人',
+            trailing: const _Chevron(),
+            onTap: _openMemberManage,
+          ),
+          AppTile(
+            leading: AppIconBadge(icon: Icon(Icons.qr_code_rounded)),
+            title: '报名二维码',
+            subtitle: '扫码报名参加活动',
+            trailing: const _Chevron(outward: true),
+            onTap: _openActivityQr,
+          ),
+          if (_canAuditSignup)
+            AppTile(
+              leading: AppIconBadge(icon: Icon(Icons.fact_check_outlined)),
+              title: '报名审核',
+              subtitle: '审核报名待办',
+              trailing: const _Chevron(),
+              onTap: _openSignupAudit,
+            ),
+        ],
+      ),
+      if (_showSign) ...<Widget>[
+        const SectionHeader(title: '签到管理'),
+        AppListGroup(
+          children: <Widget>[
+            AppSegmentedTile<_SignMode>(
+              title: '签到签退',
+              subtitle: '开启后参与者可扫码签到',
+              value: _signMode,
+              segments: <(_SignMode, String)>[
+                for (final _SignMode mode in _SignMode.values)
+                  (mode, mode.label),
+              ],
+              onChanged: _changeSign,
+            ),
+            AppTile(
+              leading: AppIconBadge(icon: Icon(Icons.qr_code_2_rounded)),
+              title: '签到签退二维码',
+              subtitle: _qrLoading ? '正在获取二维码…' : '点击预览二维码，供参与者扫码',
+              trailing: _qrLoading
+                  ? const ActivityIndicator(size: 16)
+                  : const _Chevron(outward: true),
+              onTap: _openSignQr,
+            ),
+            AppTile(
+              leading: AppIconBadge(
+                icon: Icon(Icons.person_add_alt_1_outlined),
+              ),
+              title: '成员补签',
+              subtitle: '为未签到、未签退的成员补签',
+              trailing: const _Chevron(),
+              onTap: _openMembers,
+            ),
+          ],
+        ),
+        if (_signing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              child: LinearProgressIndicator(
+                minHeight: 3,
+                backgroundColor: colors.primary.withValues(alpha: 0.12),
+              ),
+            ),
+          ),
+      ],
+      const SectionHeader(title: '时间与地点'),
+      AppListGroup(
+        children: <Widget>[
+          AppTile(
+            leading: AppIconBadge(icon: Icon(Icons.event_note_rounded)),
+            title: '报名时间',
+            subtitle:
+                '${detail.registerStartTime} ~ ${detail.registerEndTime}',
+          ),
+          AppTile(
+            leading: AppIconBadge(icon: Icon(Icons.calendar_month_rounded)),
+            title: '活动时间',
+            subtitle:
+                '${detail.activityStartTime} ~ ${detail.activityEndTime}',
+          ),
+          AppTile(
+            leading: AppIconBadge(icon: Icon(Icons.place_outlined)),
+            title: '活动地点',
+            subtitle: detail.activityLocation.isEmpty
+                ? '—'
+                : detail.activityLocation,
+          ),
+        ],
+      ),
+      if (detail.teachers.any((ActivityTeacher t) => t.name.isNotEmpty)) ...<Widget>[
+        const SectionHeader(title: '指导教师'),
+        AppListGroup(
+          children: <Widget>[
+            for (final ActivityTeacher teacher in detail.teachers)
+              if (teacher.name.isNotEmpty)
+                AppTile(
+                  leading: AppIconBadge(icon: Icon(Icons.school_outlined)),
+                  title: teacher.name,
+                  subtitle: teacher.summary.isEmpty ? '—' : teacher.summary,
+                ),
+          ],
+        ),
+      ],
+      if (detail.classHours.isNotEmpty) ...<Widget>[
+        const SectionHeader(title: '学时明细'),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final String hour in detail.classHours)
+                AppPill(
+                  label: '$hour 学时',
+                  background: colors.primaryContainer,
+                  foreground: colors.onPrimaryContainer,
+                ),
+            ],
+          ),
+        ),
+      ],
+      if (detail.content.isNotEmpty || detail.purpose.isNotEmpty) ...<Widget>[
+        const SectionHeader(title: '活动说明'),
+        AppCard(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: Text(
+            detail.content.isNotEmpty ? detail.content : detail.purpose,
+            style: TextStyle(fontSize: 13, height: 1.75, color: colors.onSurface),
+          ),
+        ),
+      ],
+    ];
+  }
+}
+
+/// Cover fading into the page: the bar stays legible on bright photos and the
+/// glass card below reads as a pane lifted off the image.
+class _HeroCover extends StatelessWidget {
+  const _HeroCover({required this.cover});
+
+  final String cover;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return SizedBox(
+      height: 240,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          _ActivityCover(url: cover),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[
+                  colors.scrim.withValues(alpha: 0.20),
+                  colors.scrim.withValues(alpha: 0.05),
+                  SurfaceLevel.page.colorOf(colors),
+                ],
+                stops: const <double>[0, 0.55, 1],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Identity card under the cover: name, tags and the three headline numbers.
+class _HeaderCard extends StatelessWidget {
+  const _HeaderCard({required this.detail});
+
+  final ActivityDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final int? limit = detail.limitPeople;
+    final String people =
+        '${detail.memberNum}${limit != null && limit > 0 ? '/$limit' : ''}';
+    final String fund = detail.fund.isEmpty ? '—' : detail.fund;
+    final List<String> owner = <String>[
+      if (detail.studentName.isNotEmpty) detail.studentName,
+      if (detail.studentPhone.isNotEmpty) detail.studentPhone,
+    ];
+
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            detail.activityName,
+            style: TextStyle(
+              fontSize: 19,
+              height: 1.3,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+              color: colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              ActivityStatusChip(status: detail.status),
+              if (detail.activityClassifyName.isNotEmpty)
+                AppPill(
+                  label: detail.activityClassifyName,
+                  background: colors.surfaceContainerHighest,
+                  foreground: colors.onSurfaceVariant,
+                ),
+            ],
+          ),
+          if (detail.processName.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            Text(
+              detail.processName,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (detail.maintainerName.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 14),
+            _MetaLine(
+              icon: Icons.account_balance_outlined,
+              text: detail.maintainerName,
+            ),
+          ],
+          if (owner.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            _MetaLine(
+              icon: Icons.person_outline_rounded,
+              text: owner.join(' · '),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Container(
+            height: 1,
+            color: colors.onSurface.withValues(alpha: 0.06),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(child: _Stat(label: '参与人数', value: people, unit: '人')),
+              const _StatRule(),
+              Expanded(
+                child: _Stat(
+                  label: '活动时长',
+                  value: detail.duration.isEmpty ? '—' : detail.duration,
+                  unit: detail.duration.isEmpty ? '' : '小时',
+                ),
+              ),
+              const _StatRule(),
+              Expanded(child: _Stat(label: '活动经费', value: fund, unit: fund == '—' ? '' : '元')),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 15, color: colors.primary.withValues(alpha: 0.85)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value, required this.unit});
+
+  final String label;
+  final String value;
+  final String unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: colors.onSurface,
+              ),
+            ),
+            if (unit.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 2),
+                child: Text(
+                  unit,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatRule extends StatelessWidget {
+  const _StatRule();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 26,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: ColorScheme.of(context).onSurface.withValues(alpha: 0.07),
+    );
+  }
+}
+
+enum _SignMode {
+  off('关闭', '0', '0', Icons.block_rounded),
+  sign('签到', '1', '0', Icons.login_rounded),
+  signOut('签退', '0', '1', Icons.logout_rounded);
+
+  const _SignMode(this.label, this.signFlag, this.signOutFlag, this.icon);
+
+  final String label;
+  final String signFlag;
+  final String signOutFlag;
+  final IconData icon;
+
+  static _SignMode of(ActivityDetail? detail) {
+    if (detail?.signFlag == '1') return _SignMode.sign;
+    if (detail?.signOutFlag == '1') return _SignMode.signOut;
+    return _SignMode.off;
+  }
+}
+
+class _Chevron extends StatelessWidget {
+  const _Chevron({this.outward = false});
+
+  final bool outward;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Icon(
+      outward ? Icons.arrow_outward_rounded : Icons.chevron_right_rounded,
+      size: 18,
+      color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+    );
+  }
+}
+
+class _ActivityCover extends StatelessWidget {
+  const _ActivityCover({required this.url});
+
+  final String url;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final Widget image = url.isEmpty
+        ? Container(
+            color: colors.primaryContainer,
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              size: 26,
+              color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+            ),
+          )
+        : AppNetworkImage(
+            url: url,
+            fit: BoxFit.cover,
+            memCacheWidth: 1080,
+          );
+
+    return SizedBox.expand(child: image);
+  }
+}

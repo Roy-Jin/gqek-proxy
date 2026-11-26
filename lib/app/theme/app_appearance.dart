@@ -1,0 +1,274 @@
+import 'dart:ui' show Brightness;
+
+import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/painting.dart' show Color;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' show ColorStyle;
+
+import '../../core/storage/app_storage.dart';
+import '../providers/app_providers.dart';
+
+/// The whole look of the app, in one persisted record.
+///
+/// A theme mode, one seed colour, the colour style the seed is grown with, how
+/// much liquid glass the panes draw and the text size everything is laid out
+/// at.
+enum AppThemeMode {
+  system,
+  light,
+  dark;
+
+  String get label => switch (this) {
+    AppThemeMode.system => '跟随系统',
+    AppThemeMode.light => '浅色',
+    AppThemeMode.dark => '深色',
+  };
+}
+
+/// The seed palettes the appearance page offers.
+enum AppSeed {
+  teal(Color(0xFF00A6B0), '青碧'),
+  blue(Color(0xFF2F6BFF), '海蓝'),
+  indigo(Color(0xFF5B5BD6), '靛青'),
+  violet(Color(0xFF8B5CF6), '紫罗兰'),
+  rose(Color(0xFFE8467C), '蔷薇'),
+  amber(Color(0xFFE0910A), '琥珀'),
+  green(Color(0xFF2E9E5B), '苔绿'),
+  graphite(Color(0xFF6B7280), '石墨');
+
+  const AppSeed(this.color, this.label);
+
+  final Color color;
+  final String label;
+}
+
+/// How much glass the panes draw; [off] leaves flat surfaces.
+enum AppGlass {
+  off('关闭'),
+  standard('标准'),
+  ultra('极致');
+
+  const AppGlass(this.label);
+
+  final String label;
+
+  bool get enabled => this != AppGlass.off;
+}
+
+enum AppTextSize {
+  small(0.92, '小'),
+  standard(1.0, '标准'),
+  large(1.08, '大'),
+  huge(1.18, '特大');
+
+  const AppTextSize(this.scale, this.label);
+
+  final double scale;
+  final String label;
+}
+
+/// How the shell swaps one tab for another.
+enum AppTabAnimation {
+  none('关闭'),
+  slide('滑动'),
+  fade('淡入');
+
+  const AppTabAnimation(this.label);
+
+  final String label;
+}
+
+class AppAppearance {
+  const AppAppearance({
+    this.themeMode = AppThemeMode.system,
+    this.seed = AppSeed.teal,
+    this.colorStyle = ColorStyle.vivid,
+    this.glass = AppGlass.standard,
+    this.textSize = AppTextSize.standard,
+    this.tabAnimation = AppTabAnimation.slide,
+    this.useSystemColor = false,
+  });
+
+  final AppThemeMode themeMode;
+  final AppSeed seed;
+  final ColorStyle colorStyle;
+  final AppGlass glass;
+  final AppTextSize textSize;
+  final AppTabAnimation tabAnimation;
+
+  /// Seeds the palette from the wallpaper's own accent when the platform has
+  /// one.
+  final bool useSystemColor;
+
+  AppAppearance copyWith({
+    AppThemeMode? themeMode,
+    AppSeed? seed,
+    ColorStyle? colorStyle,
+    AppGlass? glass,
+    AppTextSize? textSize,
+    AppTabAnimation? tabAnimation,
+    bool? useSystemColor,
+  }) {
+    return AppAppearance(
+      themeMode: themeMode ?? this.themeMode,
+      seed: seed ?? this.seed,
+      colorStyle: colorStyle ?? this.colorStyle,
+      glass: glass ?? this.glass,
+      textSize: textSize ?? this.textSize,
+      tabAnimation: tabAnimation ?? this.tabAnimation,
+      useSystemColor: useSystemColor ?? this.useSystemColor,
+    );
+  }
+
+  factory AppAppearance.fromJson(Map<String, dynamic> json) {
+    T pick<T extends Enum>(List<T> values, String? raw, T fallback) {
+      for (final T value in values) {
+        if (value.name == raw) return value;
+      }
+      return fallback;
+    }
+
+    return AppAppearance(
+      themeMode: pick(
+        AppThemeMode.values,
+        json['themeMode'] as String?,
+        AppThemeMode.system,
+      ),
+      seed: pick(AppSeed.values, json['seed'] as String?, AppSeed.teal),
+      colorStyle: pick(
+        ColorStyle.values,
+        json['colorStyle'] as String?,
+        ColorStyle.vivid,
+      ),
+      glass: pick(
+        AppGlass.values,
+        json['glass'] as String?,
+        AppGlass.standard,
+      ),
+      textSize: pick(
+        AppTextSize.values,
+        json['textSize'] as String?,
+        AppTextSize.standard,
+      ),
+      tabAnimation: pick(
+        AppTabAnimation.values,
+        json['tabAnimation'] as String?,
+        AppTabAnimation.slide,
+      ),
+      useSystemColor: json['useSystemColor'] == true,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'themeMode': themeMode.name,
+    'seed': seed.name,
+    'colorStyle': colorStyle.name,
+    'glass': glass.name,
+    'textSize': textSize.name,
+    'tabAnimation': tabAnimation.name,
+    'useSystemColor': useSystemColor,
+  };
+}
+
+final NotifierProvider<AppAppearanceController, AppAppearance>
+appAppearanceProvider =
+    NotifierProvider<AppAppearanceController, AppAppearance>(
+      AppAppearanceController.new,
+    );
+
+/// The wallpaper's palette: a seed per brightness where Android 12+ exposes
+/// the Material You core palette, an accent colour on desktop, or nothing at
+/// all where the platform offers neither.
+typedef SystemSeeds = ({Color? light, Color? dark, Color? accent});
+
+const SystemSeeds noSystemSeeds = (light: null, dark: null, accent: null);
+
+extension SystemSeedsX on SystemSeeds {
+  bool get available => light != null || dark != null || accent != null;
+
+  /// The seed matching [brightness], falling back to the accent.
+  Color? seedOf(Brightness brightness) =>
+      switch (brightness) {
+        Brightness.light => light,
+        Brightness.dark => dark,
+      } ??
+      accent;
+}
+
+/// Reads the system palette once. Android answers with the core palette, from
+/// which tone 40 seeds the light theme and tone 80 the dark one; desktop
+/// answers with a single accent colour.
+final FutureProvider<SystemSeeds> systemSeedsProvider =
+    FutureProvider<SystemSeeds>((Ref ref) async {
+      Color? light;
+      Color? dark;
+      try {
+        final palette = await DynamicColorPlugin.getCorePalette();
+        final int? lightArgb = palette?.primary.get(40);
+        final int? darkArgb = palette?.primary.get(80);
+        if (lightArgb != null) light = Color(lightArgb);
+        if (darkArgb != null) dark = Color(darkArgb);
+      } catch (_) {
+        // Pre-Android 12 and non-Android platforms expose no core palette.
+      }
+      Color? accent;
+      try {
+        accent = await DynamicColorPlugin.getAccentColor();
+      } catch (_) {
+        // Android and iOS report no accent colour.
+      }
+      return (light: light, dark: dark, accent: accent);
+    });
+
+class AppAppearanceController extends Notifier<AppAppearance> {
+  AppStorage get _storage => ref.read(appStorageProvider);
+
+  @override
+  AppAppearance build() {
+    final Map<String, dynamic>? json = ref
+        .watch(appStorageProvider)
+        .readJson(AppStorage.appearanceKey);
+    return AppAppearance.fromJson(json ?? <String, dynamic>{});
+  }
+
+  void setThemeMode(AppThemeMode mode) =>
+      _write(state.copyWith(themeMode: mode));
+
+  void setSeed(AppSeed seed) => _write(state.copyWith(seed: seed));
+
+  /// Picks a fixed palette and stops following the wallpaper, in one write, as
+  /// the swatch grid selects a colour rather than toggling a switch.
+  void selectSeed(AppSeed seed) =>
+      _write(state.copyWith(seed: seed, useSystemColor: false));
+
+  void setColorStyle(ColorStyle style) =>
+      _write(state.copyWith(colorStyle: style));
+
+  void setGlass(AppGlass glass) => _write(state.copyWith(glass: glass));
+
+  void setTextSize(AppTextSize size) => _write(state.copyWith(textSize: size));
+
+  void setTabAnimation(AppTabAnimation animation) =>
+      _write(state.copyWith(tabAnimation: animation));
+
+  void setUseSystemColor(bool value) =>
+      _write(state.copyWith(useSystemColor: value));
+
+  /// Restores the stock look.
+  void reset() => _write(const AppAppearance());
+
+  void _write(AppAppearance next) {
+    state = next;
+    _storage.writeJson(AppStorage.appearanceKey, next.toJson());
+  }
+}
+
+/// Colour style labels shown in the appearance page.
+extension AppColorStyleLabel on ColorStyle {
+  String get label => switch (this) {
+    ColorStyle.vivid => '鲜明',
+    ColorStyle.tinted => '淡彩',
+    ColorStyle.soft => '柔和',
+    ColorStyle.monochrome => '单色',
+  };
+}
