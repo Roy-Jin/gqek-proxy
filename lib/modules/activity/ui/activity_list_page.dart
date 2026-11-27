@@ -288,9 +288,10 @@ class _ActivityCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
+    final String? duration = _durationLabel();
     final String meta = <String>[
       if (item.activityStartTime.isNotEmpty) _dateOnly(item.activityStartTime),
-      if (item.duration.isNotEmpty) '${item.duration} 小时',
+      if (duration != null) duration,
       if (item.memberNum > 0) '${item.memberNum} 人',
     ].join('  ·  ');
 
@@ -402,6 +403,7 @@ class _ActivityCard extends StatelessWidget {
                 tab: tab,
                 activityId: item.activityId,
                 listCover: item.activityAvatarUrl,
+                listDuration: item.duration,
               ),
     );
   }
@@ -410,6 +412,15 @@ class _ActivityCard extends StatelessWidget {
   String _dateOnly(String value) {
     final int space = value.indexOf(' ');
     return space > 0 ? value.substring(0, space) : value;
+  }
+
+  /// Sports rows store credits in attendTime, so the unit must follow the tab.
+  String? _durationLabel() {
+    final String raw = item.duration.trim();
+    if (raw.isEmpty) return null;
+    final double? value = double.tryParse(raw);
+    if (value != null && value == 0) return null;
+    return '$raw ${tab == ActivityTab.sports ? '学分' : '小时'}';
   }
 }
 

@@ -6,6 +6,9 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/scroll_registry.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
+import '../../activity/domain/activity_models.dart';
+import '../../activity/state/activity_list_controller.dart';
+import '../../activity/ui/activity_detail_page.dart';
 import '../domain/todo_models.dart';
 import '../state/todo_controller.dart';
 
@@ -251,12 +254,13 @@ class _TodoTabList extends ConsumerWidget {
           ),
         );
     final bool selectable = tab == TodoTab.todo;
+    final ActivityListState activityLists = ref.watch(activityListProvider);
 
     return CustomScrollView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: <Widget>[
-        ..._buildSlivers(context, data, selectable),
+        ..._buildSlivers(context, data, selectable, activityLists),
         SliverToBoxAdapter(child: SizedBox(height: barRoom ? 132 : 120)),
       ],
     );
@@ -266,6 +270,7 @@ class _TodoTabList extends ConsumerWidget {
     BuildContext context,
     TodoTabData data,
     bool selectable,
+    ActivityListState activityLists,
   ) {
     if (data.rows.isEmpty) {
       if (data.loading) {
@@ -316,12 +321,25 @@ class _TodoTabList extends ConsumerWidget {
           itemCount: data.rows.length,
           itemBuilder: (BuildContext context, int index) {
             final TodoItem item = data.rows[index];
+            final ({
+              String id,
+              ActivityTab? tab,
+              String duration,
+              String cover,
+            })?
+            target = item.isActivitySignup
+                ? _activityTarget(item, activityLists)
+                : null;
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.gap),
               child: _TodoCard(
                 item: item,
                 selectable: selectable,
                 selected: selectedIds.contains(item.businessId),
+                activityId: target?.id,
+                activityTab: target?.tab,
+                activityDuration: target?.duration,
+                activityCover: target?.cover,
                 onToggle: selectable
                     ? () => onToggle(item.businessId)
                     : null,
@@ -334,6 +352,33 @@ class _TodoTabList extends ConsumerWidget {
         child: _Footer(data: data, onRetry: onRetryLoadMore),
       ),
     ];
+  }
+
+  /// Prefer the id in the message link; fall back to the cached activity name.
+  ({String id, ActivityTab? tab, String duration, String cover})?
+  _activityTarget(TodoItem item, ActivityListState lists) {
+    final String linkedId = item.linkedActivityId;
+    if (linkedId.isNotEmpty) {
+      return (id: linkedId, tab: null, duration: '', cover: '');
+    }
+
+    final String name = item.messageContent.trim();
+    if (name.isEmpty) return null;
+    for (final ActivityTab activityTab in ActivityTab.values) {
+      final List<ActivityItem> rows =
+          lists.tabs[activityTab]?.rows ?? const <ActivityItem>[];
+      for (final ActivityItem row in rows) {
+        if (row.activityName.trim() == name) {
+          return (
+            id: row.activityId,
+            tab: activityTab,
+            duration: row.duration,
+            cover: row.activityAvatarUrl,
+          );
+        }
+      }
+    }
+    return null;
   }
 }
 
@@ -388,16 +433,86 @@ class _TodoCard extends StatelessWidget {
     required this.item,
     required this.selectable,
     required this.selected,
+    this.activityId,
+    this.activityTab,
+    this.activityDuration,
+    this.activityCover,
     this.onToggle,
   });
 
   final TodoItem item;
   final bool selectable;
   final bool selected;
+  final String? activityId;
+  final ActivityTab? activityTab;
+  final String? activityDuration;
+  final String? activityCover;
   final VoidCallback? onToggle;
 
   @override
   Widget build(BuildContext context) {
+    final String? id = activityId;
+    if (id == null || id.isEmpty) {
+      return _buildCard(context, onToggle);
+    }
+    // Same zoom transition as the activity list so both entries feel alike.
+    return OpenContainer<void>(
+      transition: OpenContainerTransition.zoom,
+      clipBehavior: Clip.antiAlias,
+      closedShape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+      ),
+      openBuilder: (BuildContext context, VoidCallback _) => ActivityDetailPage(
+        activityId: id,
+        tab: activityTab,
+        listCover: activityCover ?? '',
+        listDuration: activityDuration ?? '',
+      ),
+      closedBuilder: (BuildContext context, VoidCallback open) {
+        if (!selectable) {
+          // Finished rows open the detail on a normal tap.
+          return _buildCard(context, open);
+        }
+        // Pending rows keep tap-to-select; long press lifts an action sheet.
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () => _showActivityActions(context, open),
+          child: _buildCard(context, onToggle),
+        );
+      },
+    );
+  }
+
+  Future<void> _showActivityActions(
+    BuildContext context,
+    VoidCallback open,
+  ) async {
+    final String title = item.messageContent.isNotEmpty
+        ? item.messageContent
+        : item.messageTitle;
+    final bool? view = await showAppSheet<bool>(
+      context,
+      builder: (BuildContext sheetContext) => AppSheetBody(
+        title: title,
+        description:
+            '${item.messageTitle} · ${item.fromUserName} · ${item.createTime}',
+        actions: <Widget>[
+          SizedBox(
+            height: 50,
+            child: FilledButton.icon(
+              onPressed: () => Navigator.of(sheetContext).pop(true),
+              icon: const Icon(Icons.visibility_outlined, size: 19),
+              label: const Text('查看活动详情'),
+            ),
+          ),
+        ],
+        children: const <Widget>[],
+      ),
+    );
+    if (view == true) open();
+  }
+
+  Widget _buildCard(BuildContext context, VoidCallback? onTap) {
     final ColorScheme colors = ColorScheme.of(context);
     final Color titleColor = selected
         ? colors.onPrimaryContainer
@@ -405,11 +520,12 @@ class _TodoCard extends StatelessWidget {
     final Color subtitleColor = selected
         ? colors.onPrimaryContainer.withValues(alpha: 0.72)
         : colors.onSurfaceVariant;
+    final bool openable = activityId != null && activityId!.isNotEmpty;
 
     return AppCard(
       padding: EdgeInsets.fromLTRB(14, 14, selectable ? 4 : 16, 14),
       color: selected ? colors.primaryContainer : null,
-      onTap: onToggle,
+      onTap: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -481,6 +597,17 @@ class _TodoCard extends StatelessWidget {
               ],
             ),
           ),
+          if (openable) ...<Widget>[
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 11),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: subtitleColor,
+              ),
+            ),
+          ],
           if (selectable) ...<Widget>[
             const SizedBox(width: 2),
             Padding(

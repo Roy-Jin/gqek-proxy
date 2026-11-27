@@ -10,51 +10,26 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/utils/error_message.dart';
 
-/// Full-screen QR preview: activity name on top, the code in the middle,
-/// and the action label (报名 / 签到 / 签退) below it.
-Future<void> showQrPreview(
-  BuildContext context, {
-  required String title,
-  required String action,
-  String? data,
-  Future<String> Function()? loader,
-}) {
-  // The preview owns the whole screen so the black plate reaches the status
-  // bar on every theme, instead of the alert frame's page-coloured margins.
-  return showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: '关闭',
-    barrierColor: const Color(0xFF000000),
-    transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder:
-        (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-        ) => _QrPreviewDialog(
-          title: title,
-          action: action,
-          data: data,
-          loader: loader,
-        ),
-    transitionBuilder:
-        (
-          BuildContext context,
-          Animation<double> animation,
-          Animation<double> secondaryAnimation,
-          Widget child,
-        ) {
-          return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            ),
-            child: child,
-          );
-        },
-  );
+/// Full-screen QR viewer: activity name on top, the code in the middle,
+/// and a large action banner (报名 / 签到 / 签退) below it.
+///
+/// Opened through [OpenContainer] so the row expands into the page.
+class QrPreviewPage extends StatefulWidget {
+  const QrPreviewPage({
+    super.key,
+    required this.title,
+    required this.action,
+    this.data,
+    this.loader,
+  });
+
+  final String title;
+  final String action;
+  final String? data;
+  final Future<String> Function()? loader;
+
+  @override
+  State<QrPreviewPage> createState() => _QrPreviewPageState();
 }
 
 /// Server QR images arrive as full URLs, but uploaded files are sometimes
@@ -83,24 +58,7 @@ Uint8List? _decodeDataUrl(String url) {
   }
 }
 
-class _QrPreviewDialog extends StatefulWidget {
-  const _QrPreviewDialog({
-    required this.title,
-    required this.action,
-    this.data,
-    this.loader,
-  });
-
-  final String title;
-  final String action;
-  final String? data;
-  final Future<String> Function()? loader;
-
-  @override
-  State<_QrPreviewDialog> createState() => _QrPreviewDialogState();
-}
-
-class _QrPreviewDialogState extends State<_QrPreviewDialog> {
+class _QrPreviewPageState extends State<QrPreviewPage> {
   String _url = '';
   bool _loading = false;
   bool _failed = false;
@@ -139,8 +97,8 @@ class _QrPreviewDialogState extends State<_QrPreviewDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width - 72;
-    final double box = width > 280 ? 280 : width;
+    final double width = MediaQuery.sizeOf(context).width - 64;
+    final double box = width > 300 ? 300 : width;
 
     // A pure black viewer, the way the app previews scan codes: the code is
     // centred on black, the title and action sit around it, and a tap closes.
@@ -150,42 +108,54 @@ class _QrPreviewDialogState extends State<_QrPreviewDialog> {
       child: ColoredBox(
         color: const Color(0xFF000000),
         child: SafeArea(
-          child: AnimatedPadding(
-            padding: MediaQuery.viewInsetsOf(context),
-            duration: Duration.zero,
-            child: Align(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (widget.title.isNotEmpty)
-                    Text(
+          child: Align(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (widget.title.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Text(
                       widget.title,
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        height: 1.35,
                         color: Colors.white,
                       ),
                     ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: box,
-                    height: box,
-                    child: Center(child: _buildContent(box)),
                   ),
-                  const SizedBox(height: 18),
-                  Text(
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: box,
+                  height: box,
+                  child: _buildContent(box),
+                ),
+                const SizedBox(height: 24),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
                     widget.action,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white.withValues(alpha: 0.8),
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                      letterSpacing: 2,
+                      color: Colors.black,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -195,10 +165,10 @@ class _QrPreviewDialogState extends State<_QrPreviewDialog> {
 
   Widget _buildContent(double box) {
     if (widget.data != null) {
-      return Padding(
-        padding: const EdgeInsets.all(10),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+      return ColoredBox(
+        color: Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
           child: _QrPainter(data: widget.data!),
         ),
       );
@@ -207,30 +177,45 @@ class _QrPreviewDialogState extends State<_QrPreviewDialog> {
       return _QrRetry(message: _error, onRetry: _load);
     }
     if (_loading || _url.isEmpty) {
-      return const ActivityIndicator(size: 26, color: Colors.white);
+      return const Center(
+        child: ActivityIndicator(size: 26, color: Colors.white),
+      );
     }
     if (_url.startsWith('data:image')) {
       final Uint8List? bytes = _decodeDataUrl(_url);
       if (bytes == null) {
         return _QrRetry(message: '二维码数据无效', onRetry: _load);
       }
-      return Image.memory(bytes, fit: BoxFit.contain, gaplessPlayback: true);
+      return ColoredBox(
+        color: Colors.white,
+        child: Image.memory(
+          bytes,
+          width: box,
+          height: box,
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+        ),
+      );
     }
-    return CachedNetworkImage(
-      imageUrl: _url,
-      width: box,
-      height: box,
-      fit: BoxFit.contain,
-      fadeInDuration: const Duration(milliseconds: 160),
-      placeholder: (BuildContext context, String _) =>
-          const ActivityIndicator(size: 26, color: Colors.white),
-      errorWidget: (BuildContext context, String _, Object __) =>
-          _QrRetry(message: '二维码图片加载失败', onRetry: _load),
+    return ColoredBox(
+      color: Colors.white,
+      child: CachedNetworkImage(
+        imageUrl: _url,
+        width: box,
+        height: box,
+        fit: BoxFit.contain,
+        fadeInDuration: const Duration(milliseconds: 160),
+        placeholder: (BuildContext context, String _) => const Center(
+          child: ActivityIndicator(size: 26, color: Color(0x61000000)),
+        ),
+        errorWidget: (BuildContext context, String _, Object __) =>
+            _QrRetry(message: '二维码图片加载失败', onRetry: _load),
+      ),
     );
   }
 }
 
-/// Error plate kept inside the black frame so the dialog never closes on a
+/// Error plate kept inside the black frame so the viewer never closes on a
 /// transient image failure, and the retry is one tap away.
 class _QrRetry extends StatelessWidget {
   const _QrRetry({required this.message, required this.onRetry});

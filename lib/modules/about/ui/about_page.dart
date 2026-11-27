@@ -107,12 +107,41 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                         .read(updateProvider.notifier)
                         .setProxyEnabled(value),
                   ),
+                  AppTile(
+                    leading: const AppIconBadge(
+                      icon: Icon(Icons.delete_sweep_outlined),
+                    ),
+                    title: '清理安装包',
+                    subtitle: '删除已下载的更新安装包',
+                    onTap: _clearUpdateDownloads,
+                  ),
                 ],
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  Future<void> _clearUpdateDownloads() async {
+    if (ref.read(updateProvider).isBusy) {
+      ToastService.error('请先取消正在进行的下载');
+      return;
+    }
+    final bool confirmed = await showAppConfirm(
+      context,
+      title: '清理安装包',
+      message: '将删除已下载的更新安装包，下次更新需要重新下载。',
+      confirmText: '清理',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    final int removed = await ref
+        .read(updateProvider.notifier)
+        .clearDownloads();
+    ToastService.success(
+      removed > 0 ? '已清理 $removed 个安装包' : '没有可清理的安装包',
     );
   }
 
@@ -151,7 +180,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             items: <Widget>[
               AppOpenRow(
                 title: '账号与登录',
-                subtitle: '切换账号、临时密钥与退出登录',
+                subtitle: '管理账号与退出登录',
                 leading: AppIconBadge(icon: const Icon(Icons.badge_outlined)),
                 page: const AccountsPage(),
               ),

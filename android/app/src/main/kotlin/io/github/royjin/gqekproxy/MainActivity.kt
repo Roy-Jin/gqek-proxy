@@ -14,6 +14,8 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val channelName = "gqek/update"
+    private val prefsName = "gqek_update"
+    private val downloadIdKey = "download_id"
     private var downloadId: Long = -1
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -40,6 +42,10 @@ class MainActivity : FlutterActivity() {
                         cancelDownload()
                         result.success(null)
                     }
+                    "clearDownloads" -> {
+                        cancelDownload()
+                        result.success(deleteApks())
+                    }
                     "installDownloaded" -> {
                         val fileName = call.argument<String>("fileName").orEmpty()
                         result.success(installDownloaded(fileName))
@@ -47,7 +53,10 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        cleanupStaleDownloads()
     }
+
+    private fun prefs() = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 
     private fun updateDir(): File {
         val dir = File(getExternalFilesDir(null), "update")
@@ -55,10 +64,51 @@ class MainActivity : FlutterActivity() {
         return dir
     }
 
+    /// The update directory should only ever hold the current download.
+    private fun deleteApks(): Int {
+        val files = updateDir().listFiles { file ->
+            file.isFile && file.name.endsWith(".apk", ignoreCase = true)
+        } ?: return 0
+        var deleted = 0
+        for (file in files) {
+            if (file.delete()) deleted++
+        }
+        return deleted
+    }
+
+    /// Removes leftovers from an earlier update; a running download is kept.
+    private fun cleanupStaleDownloads() {
+        val storedId = prefs().getLong(downloadIdKey, -1L)
+        if (storedId >= 0) {
+            if (isDownloadActive(storedId)) {
+                downloadId = storedId
+                return
+            }
+            prefs().edit().remove(downloadIdKey).apply()
+        }
+        deleteApks()
+    }
+
+    private fun isDownloadActive(id: Long): Boolean {
+        val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val cursor = manager.query(DownloadManager.Query().setFilterById(id))
+            ?: return false
+        cursor.use {
+            if (!it.moveToFirst()) return false
+            val statusIndex = it.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            if (statusIndex < 0) return false
+            return when (it.getInt(statusIndex)) {
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_RUNNING,
+                DownloadManager.STATUS_PAUSED -> true
+                else -> false
+            }
+        }
+    }
+
     private fun startDownload(url: String, fileName: String): Long {
         cancelDownload()
-        val target = File(updateDir(), fileName)
-        if (target.exists()) target.delete()
+        deleteApks()
 
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle("赣青二课代理平台")
@@ -73,6 +123,7 @@ class MainActivity : FlutterActivity() {
 
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         downloadId = manager.enqueue(request)
+        prefs().edit().putLong(downloadIdKey, downloadId).apply()
         return downloadId
     }
 
@@ -98,10 +149,14 @@ class MainActivity : FlutterActivity() {
         mapOf("status" to -1, "downloaded" to 0L, "total" to 0L)
 
     private fun cancelDownload() {
-        if (downloadId < 0) return
         val manager = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        manager.remove(downloadId)
+        val ids = mutableListOf<Long>()
+        if (downloadId >= 0) ids.add(downloadId)
+        val storedId = prefs().getLong(downloadIdKey, -1L)
+        if (storedId >= 0 && storedId != downloadId) ids.add(storedId)
+        if (ids.isNotEmpty()) manager.remove(*ids.toLongArray())
         downloadId = -1
+        prefs().edit().remove(downloadIdKey).apply()
     }
 
     private fun installDownloaded(fileName: String): String? {

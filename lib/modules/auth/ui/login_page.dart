@@ -14,6 +14,7 @@ import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
+import '../domain/user_brief.dart';
 import '../state/accounts_controller.dart';
 import '../state/session_controller.dart';
 
@@ -39,6 +40,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _loading = false;
   String _errorMsg = '';
   bool _passwordVisible = false;
+  String _switchingId = '';
+  String _switchError = '';
 
   @override
   void initState() {
@@ -60,6 +63,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     setState(() {
       _mode = mode;
       _errorMsg = '';
+      _switchError = '';
     });
   }
 
@@ -103,8 +107,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _errorMsg = '';
     });
     try {
-      ref.read(sessionProvider.notifier).loginWithToken(token, method: 'key');
-      ref.read(sessionProvider.notifier).refreshCurrentUser();
+      // Validate before leaving the login page so a dead key cannot slip in.
+      final UserBrief user = await ref
+          .read(authApiProvider)
+          .getInfo(token: token);
+      if (!mounted) return;
+      ref
+          .read(sessionProvider.notifier)
+          .loginWithUser(user, token: token, method: 'key');
       ToastService.success('登录成功，欢迎回来');
     } catch (error) {
       if (!mounted) return;
@@ -161,10 +171,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             uuid: _captchaUuid,
             schoolId: AppConfig.defaultSchoolId,
           );
-      ref
-          .read(sessionProvider.notifier)
-          .loginWithToken(token, method: 'account');
-      ref.read(sessionProvider.notifier).refreshCurrentUser();
+      final SessionController session = ref.read(sessionProvider.notifier);
+      session.loginWithToken(token, method: 'account');
+      // Resolve the profile so the account is remembered for quick switching.
+      await session.refreshCurrentUser();
       ToastService.success('登录成功，欢迎回来');
     } catch (error) {
       if (!mounted) return;
@@ -181,47 +191,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String _message(Object error) =>
       error is ApiException ? error.message : error.toString();
 
-  void _openSavedAccounts() {
-    final List<SavedAccount> accounts = ref.read(accountsProvider);
-    if (accounts.isEmpty) return;
-    showAppSheet<void>(
-      context,
-      builder: (BuildContext ctx) => AppSheetBody(
-        title: '切换已保存的账号',
-        description: '点一下即可用保存的登录态进入，不需要重新输密码。',
-        children: <Widget>[
-          for (final SavedAccount account in accounts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: _SavedAccountRow(
-                account: account,
-                onTap: () => _switchTo(ctx, account),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _switchTo(
-    BuildContext sheetContext,
-    SavedAccount account,
-  ) async {
+  Future<void> _switchTo(SavedAccount account) async {
+    if (_switchingId.isNotEmpty) return;
+    setState(() {
+      _switchingId = account.user.userId;
+      _switchError = '';
+    });
     try {
       await ref.read(sessionProvider.notifier).switchAccount(account);
-      if (sheetContext.mounted) Navigator.maybePop(sheetContext);
+      if (!mounted) return;
       ToastService.success('已切换到 ${account.user.userName}');
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMsg = '账号切换失败：${_message(error)}');
+      setState(() => _switchError = '账号切换失败：${_message(error)}');
+    } finally {
+      if (mounted) setState(() => _switchingId = '');
     }
   }
 
-  void _cancelAddAccount() {
-    ref.read(sessionProvider.notifier).cancelAddAccount();
-  }
-
-  @override
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
@@ -232,96 +219,78 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return Surface(
       color: SurfaceLevel.page.colorOf(colors),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: keyboardInset),
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                20,
-                AppSpacing.page,
-                AppSpacing.section,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    // While adding an account the only way out is spelled out
-                    // once, here, instead of as a banner plus a footer link.
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: adding
-                          ? TextButton(
-                              onPressed: _cancelAddAccount,
-                              child: const Text('取消'),
-                            )
-                          : const SizedBox(height: 26),
-                    ),
-                    const Center(child: _LoginMark()),
-                    const SizedBox(height: 16),
-                    Text(
-                      adding ? '添加账号' : AppConfig.appName,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.2,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    _buildFormCard(),
-                    if (_errorMsg.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 12),
-                      Text(
-                        _errorMsg,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          height: 1.45,
-                          color: colors.error,
+      child: Stack(
+        children: <Widget>[
+          const Positioned.fill(
+            child: IgnorePointer(child: _LoginBackdrop()),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: keyboardInset),
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    12,
+                    AppSpacing.page,
+                    AppSpacing.section,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        const Center(child: _LoginMark()),
+                        const SizedBox(height: 18),
+                        Text(
+                          adding ? '添加账号' : AppConfig.appName,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: colors.onSurface,
+                          ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: _loading
-                          ? null
-                          : (_mode == _LoginMode.account
-                                ? _submit
-                                : _submitToken),
-                      child: _loading
-                          ? const ActivityIndicator(size: 20)
-                          : Text(_mode == _LoginMode.account ? '登 录' : '进入'),
-                    ),
-                    if (_mode == _LoginMode.key || saved.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: <Widget>[
-                            if (_mode == _LoginMode.key)
-                              TextButton(
-                                onPressed: _loading ? null : _pasteToken,
-                                child: const Text('粘贴密钥'),
-                              ),
-                            if (saved.isNotEmpty)
-                              TextButton(
-                                onPressed: _openSavedAccounts,
-                                child: Text('切换账号 ${saved.length}'),
-                              ),
-                          ],
+                        const SizedBox(height: 6),
+                        Text(
+                          adding
+                              ? '添加后可在「关于 → 账号」中一键切换'
+                              : '组织负责人专用 · 第二课堂管理',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.5,
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                  ],
+                        const SizedBox(height: 26),
+                        _buildFormCard(),
+                        if (saved.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 22),
+                          _buildSavedAccounts(saved),
+                        ],
+                        const SizedBox(height: 22),
+                        Text(
+                          '登录态仅保存在本机，不会上传到任何第三方服务',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            height: 1.5,
+                            color: colors.onSurfaceVariant.withValues(
+                              alpha: 0.75,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -329,7 +298,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget _buildFormCard() {
     return AppCard(
       glass: true,
-      padding: const EdgeInsets.all(16),
+      radius: AppRadii.lg,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -341,13 +311,141 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             value: _mode,
             onChanged: _setMode,
           ),
-          const SizedBox(height: 14),
-          if (_mode == _LoginMode.account)
-            _buildAccountForm()
-          else
-            _buildKeyForm(),
+          const SizedBox(height: 16),
+          AnimatedSize(
+            duration: AppMotion.base,
+            curve: AppMotion.standard,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: AppMotion.base,
+              switchInCurve: AppMotion.standard,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (Widget child, Animation<double> animation) {
+                final Animation<Offset> offset = Tween<Offset>(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(animation);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(position: offset, child: child),
+                );
+              },
+              child: KeyedSubtree(
+                key: ValueKey<_LoginMode>(_mode),
+                child: _mode == _LoginMode.account
+                    ? _buildAccountForm()
+                    : _buildKeyForm(),
+              ),
+            ),
+          ),
+          if (_errorMsg.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 14),
+            _ErrorBanner(message: _errorMsg),
+          ],
+          const SizedBox(height: 18),
+          _buildActions(),
         ],
       ),
+    );
+  }
+
+  Widget _buildActions() {
+    if (_mode == _LoginMode.key) {
+      return Row(
+        children: <Widget>[
+          SizedBox(
+            height: 50,
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : _pasteToken,
+              icon: const Icon(Icons.content_paste_rounded, size: 18),
+              label: const Text('粘贴'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SizedBox(
+              height: 50,
+              child: FilledButton(
+                onPressed: _loading ? null : _submitToken,
+                child: _loading
+                    ? const ActivityIndicator(size: 20)
+                    : const Text('进入'),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return SizedBox(
+      height: 50,
+      child: FilledButton(
+        onPressed: _loading ? null : _submit,
+        child: _loading
+            ? const ActivityIndicator(size: 20)
+            : const Text('登录'),
+      ),
+    );
+  }
+
+  Widget _buildSavedAccounts(List<SavedAccount> saved) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+          child: Row(
+            children: <Widget>[
+              Text(
+                '已保存账号',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${saved.length}',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: colors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        AppListGroup(
+          children: <Widget>[
+            for (final SavedAccount account in saved)
+              AppTile(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.person_outline_rounded),
+                ),
+                title: account.user.userName.isEmpty
+                    ? '未提供'
+                    : account.user.userName,
+                subtitle:
+                    'ID：${account.user.userId.isEmpty ? '未提供' : account.user.userId}',
+                trailing: _switchingId == account.user.userId
+                    ? const ActivityIndicator(size: 16)
+                    : Icon(
+                        Icons.chevron_right_rounded,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                onTap: _switchingId.isEmpty
+                    ? () => _switchTo(account)
+                    : null,
+              ),
+          ],
+        ),
+        if (_switchError.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 10),
+          _ErrorBanner(message: _switchError),
+        ],
+      ],
     );
   }
 
@@ -418,6 +516,53 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 }
 
+class _LoginBackdrop extends StatelessWidget {
+  const _LoginBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final bool dark = colors.brightness == Brightness.dark;
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          top: -180,
+          left: -120,
+          right: -120,
+          child: Container(
+            height: 440,
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                colors: <Color>[
+                  colors.primary.withValues(alpha: dark ? 0.32 : 0.16),
+                  colors.primary.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: -170,
+          right: -110,
+          child: Container(
+            width: 340,
+            height: 340,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: RadialGradient(
+                colors: <Color>[
+                  colors.tertiary.withValues(alpha: dark ? 0.2 : 0.1),
+                  colors.tertiary.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _LoginMark extends StatelessWidget {
   const _LoginMark();
 
@@ -425,86 +570,86 @@ class _LoginMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     return Container(
-      width: 84,
-      height: 84,
+      width: 100,
+      height: 100,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
           colors: <Color>[
-            colors.primary,
-            Color.lerp(colors.primary, colors.tertiary, 0.8)!,
+            colors.primary.withValues(alpha: 0.2),
+            colors.primary.withValues(alpha: 0),
           ],
         ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: colors.primary.withValues(alpha: 0.32),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       alignment: Alignment.center,
-      child: Text(
-        '青',
-        style: TextStyle(
-          fontSize: 38,
-          fontWeight: FontWeight.w800,
-          height: 1,
-          color: colors.onPrimary,
+      child: Container(
+        width: 76,
+        height: 76,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              colors.primary,
+              Color.lerp(colors.primary, colors.tertiary, 0.8)!,
+            ],
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: colors.primary.withValues(alpha: 0.34),
+              blurRadius: 24,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '青',
+          style: TextStyle(
+            fontSize: 34,
+            fontWeight: FontWeight.w800,
+            height: 1,
+            color: colors.onPrimary,
+          ),
         ),
       ),
     );
   }
 }
 
-class _SavedAccountRow extends StatelessWidget {
-  const _SavedAccountRow({required this.account, required this.onTap});
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message});
 
-  final SavedAccount account;
-  final VoidCallback onTap;
+  final String message;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return AppCard(
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      onTap: onTap,
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          AppIconBadge(icon: const Icon(Icons.person_outline_rounded)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  account.user.userName.isEmpty ? '未提供' : account.user.userName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'ID：${account.user.userId.isEmpty ? '未提供' : account.user.userId}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
           Icon(
-            Icons.chevron_right_rounded,
-            size: 20,
-            color: colors.onSurfaceVariant,
+            Icons.error_outline_rounded,
+            size: 18,
+            color: colors.onErrorContainer,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: colors.onErrorContainer,
+              ),
+            ),
           ),
         ],
       ),

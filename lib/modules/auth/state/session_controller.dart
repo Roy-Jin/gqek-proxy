@@ -28,9 +28,9 @@ class SessionState {
 
   /// The session parked while the reader adds another account.
   ///
-  /// Adding an account used to drop the current token entirely, so backing out
-  /// of the login page left the reader signed out with no way back. It is kept
-  /// here instead and restored by [SessionController.cancelAddAccount].
+  /// Adding an account used to drop the current token entirely, so switching
+  /// back to a saved account left the reader signed out. The parked session is
+  /// kept here and replaced once the new account signs in.
   final Map<String, dynamic>? pending;
 
   bool get addingAccount => pending != null;
@@ -126,6 +126,24 @@ class SessionController extends Notifier<SessionState> {
     rememberCurrent();
   }
 
+  /// Adopt a token whose [user] was already validated by the caller.
+  void loginWithUser(
+    UserBrief user, {
+    required String token,
+    required String method,
+  }) {
+    state = state.copyWith(
+      token: token.trim(),
+      loginMethod: method,
+      user: user,
+      isAuthed: true,
+      authChecked: true,
+      clearPending: true,
+    );
+    _persist();
+    rememberCurrent();
+  }
+
   /// Reset in-memory auth state; keeps `authChecked` truthy so the login page renders.
   void clear() {
     state = const SessionState(authChecked: true);
@@ -200,15 +218,6 @@ class SessionController extends Notifier<SessionState> {
     final Map<String, dynamic> parked = state.toJson();
     state = SessionState(authChecked: true, pending: parked);
     _persist();
-  }
-
-  /// Backs out of [beginAddAccount] and restores the parked session.
-  void cancelAddAccount() {
-    final Map<String, dynamic>? parked = state.pending;
-    if (parked == null) return;
-    state = SessionState.fromJson(parked);
-    _persist();
-    _bumpReload();
   }
 
   /// Validate the persisted token on boot; mirrors App.vue's checkAuth().

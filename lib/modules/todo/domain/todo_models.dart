@@ -63,6 +63,20 @@ class TodoItem {
   final String link;
   final String createTime;
 
+  /// Single-person activity signup rows can open the matching activity detail.
+  bool get isActivitySignup => messageTitle.trim() == '活动单人报名';
+
+  /// Activity id carried by [link]; empty when the message points elsewhere.
+  String get linkedActivityId {
+    final Uri? uri = Uri.tryParse(link);
+    final Map<String, String> query = uri?.queryParameters ?? const {};
+    for (final String key in const <String>['activityId', 'businessId', 'id']) {
+      final String value = (query[key] ?? '').trim();
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
   factory TodoItem.fromJson(Map<String, dynamic> json) {
     return TodoItem(
       id: jsonText(json['id']),

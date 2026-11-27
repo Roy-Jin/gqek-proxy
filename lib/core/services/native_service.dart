@@ -109,6 +109,18 @@ class NativeService {
     }
   }
 
+  /// Deletes downloaded APKs; returns how many files were removed.
+  static Future<int> clearUpdateDownloads() async {
+    try {
+      final int? removed = await _updateChannel.invokeMethod<int>(
+        'clearDownloads',
+      );
+      return removed ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// Opens the system installer; null on success, otherwise a reason code.
   static Future<String?> installUpdate(String fileName) async {
     try {

@@ -49,47 +49,103 @@ class ApiClient {
     int timeout = 30000,
     int timestampDifference = 0,
   }) async {
-    try {
-      final Response<dynamic> response = await _dio
-          .request<dynamic>(
-            url,
-            data: data,
-            queryParameters: params,
-            options: Options(
-              method: method.toUpperCase(),
-              headers: headers,
-              responseType: ResponseType.plain,
-              sendTimeout: Duration(milliseconds: timeout),
-              receiveTimeout: Duration(milliseconds: timeout),
-              validateStatus: (int? _) => true,
-              extra: <String, Object?>{
-                CryptoInterceptor.metaExtra: CryptoMeta(
-                  isToken: isToken,
-                  isEncrypt: isEncrypt,
-                  token: token,
-                  timestampDifference: timestampDifference,
-                ),
-              },
-            ),
-          )
-          .timeout(Duration(milliseconds: timeout + 1000));
+    // Only reads are retried; replaying writes could duplicate side effects.
+    final bool canRetry = method.toLowerCase() == 'get';
 
-      final int status = response.statusCode ?? 0;
-      return ApiResult(
-        ok: status >= 200 && status < 300,
-        status: status,
-        headers: flattenHeaders(response.headers.map),
-        data: response.data,
-        raw: '${response.extra[CryptoInterceptor.rawExtra] ?? ''}',
-      );
-    } on TimeoutException {
-      throw ApiException('系统接口请求超时', kind: ApiErrorKind.timeout);
-    } on DioException catch (error) {
-      final Object? inner = error.error;
-      if (inner is ApiException) throw inner;
-      final bool offline = await NetworkStatus.isOffline();
-      throw ApiException.fromDio(error, offline: offline);
+    Future<ApiResult> attempt() async {
+      try {
+        final Response<dynamic> response = await _send(
+          url,
+          method: method,
+          params: params,
+          data: data,
+          headers: headers,
+          isToken: isToken,
+          isEncrypt: isEncrypt,
+          token: token,
+          timeout: timeout,
+          timestampDifference: timestampDifference,
+        );
+        return _toResult(response);
+      } on TimeoutException {
+        throw ApiException('系统接口请求超时', kind: ApiErrorKind.timeout);
+      } on DioException catch (error) {
+        final Object? inner = error.error;
+        if (inner is ApiException) throw inner;
+        throw ApiException.fromDio(
+          error,
+          offline: await NetworkStatus.isOffline(),
+        );
+      }
     }
+
+    for (int attemptIndex = 0; attemptIndex < 2; attemptIndex++) {
+      try {
+        final ApiResult result = await attempt();
+        // A missing envelope means the gateway returned something unusable.
+        final bool unknownEnvelope = result.code == null;
+        if (!canRetry || !unknownEnvelope || attemptIndex == 1) {
+          return result;
+        }
+      } on ApiException catch (error) {
+        final bool retryable =
+            canRetry &&
+            error.kind == ApiErrorKind.transport &&
+            attemptIndex == 0;
+        if (!retryable) rethrow;
+      }
+      // Short pause so a transient failure has a chance to clear.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    throw ApiException('请求失败（未知）');
+  }
+
+  Future<Response<dynamic>> _send(
+    String url, {
+    required String method,
+    Map<String, Object?>? params,
+    Object? data,
+    Map<String, String>? headers,
+    required bool isToken,
+    bool? isEncrypt,
+    String? token,
+    required int timeout,
+    required int timestampDifference,
+  }) {
+    return _dio
+        .request<dynamic>(
+          url,
+          data: data,
+          queryParameters: params,
+          options: Options(
+            method: method.toUpperCase(),
+            headers: headers,
+            responseType: ResponseType.plain,
+            sendTimeout: Duration(milliseconds: timeout),
+            receiveTimeout: Duration(milliseconds: timeout),
+            validateStatus: (int? _) => true,
+            extra: <String, Object?>{
+              CryptoInterceptor.metaExtra: CryptoMeta(
+                isToken: isToken,
+                isEncrypt: isEncrypt,
+                token: token,
+                timestampDifference: timestampDifference,
+              ),
+            },
+          ),
+        )
+        .timeout(Duration(milliseconds: timeout + 1000));
+  }
+
+  ApiResult _toResult(Response<dynamic> response) {
+    final int status = response.statusCode ?? 0;
+    return ApiResult(
+      ok: status >= 200 && status < 300,
+      status: status,
+      headers: flattenHeaders(response.headers.map),
+      data: response.data,
+      raw: '${response.extra[CryptoInterceptor.rawExtra] ?? ''}',
+    );
   }
 
   Future<ApiResult> get(

@@ -23,14 +23,19 @@ import 'widgets/qr_preview.dart';
 class ActivityDetailPage extends ConsumerStatefulWidget {
   const ActivityDetailPage({
     super.key,
-    required this.tab,
     required this.activityId,
+    this.tab,
     this.listCover = '',
+    this.listDuration = '',
   });
 
-  final ActivityTab tab;
+  /// Null when the caller only knows the id; the page then probes both tabs.
+  final ActivityTab? tab;
   final String activityId;
   final String listCover;
+
+  /// Value the list showed for this row; sports details omit the credit.
+  final String listDuration;
 
   @override
   ConsumerState<ActivityDetailPage> createState() => _ActivityDetailPageState();
@@ -38,10 +43,10 @@ class ActivityDetailPage extends ConsumerStatefulWidget {
 
 class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   ActivityDetail? _detail;
+  ActivityTab? _resolvedTab;
   bool _loading = true;
   String _error = '';
   bool _signing = false;
-  bool _qrLoading = false;
 
   ActivityApi get _api => ref.read(activityApiProvider);
 
@@ -63,21 +68,40 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       _loading = true;
       _error = '';
     });
+    final ActivityTab? preferred = _resolvedTab ?? widget.tab;
+    final List<ActivityTab> candidates = preferred == null
+        ? ActivityTab.values
+        : <ActivityTab>[preferred];
+    ActivityDetail? detail;
+    String lastError = '';
     try {
-      final ApiResult result = await _api.detail(
-        tab: widget.tab,
-        activityId: widget.activityId,
-      );
-      result.ensureSuccess();
-      final Map<String, dynamic>? data = (result.payload as Map?)
-          ?.cast<String, dynamic>();
+      for (final ActivityTab tab in candidates) {
+        try {
+          final ApiResult result = await _api.detail(
+            tab: tab,
+            activityId: widget.activityId,
+          );
+          result.ensureSuccess();
+          final Map<String, dynamic>? data = (result.payload as Map?)
+              ?.cast<String, dynamic>();
+          if (data == null || '${data['activityId'] ?? ''}' != widget.activityId) {
+            throw StateError('当前分类下没有该活动');
+          }
+          detail = ActivityDetail.fromJson(data);
+          _resolvedTab = tab;
+          break;
+        } catch (error) {
+          lastError = errorMessage(error);
+        }
+      }
       if (!mounted) return;
-      setState(
-        () => _detail = data == null ? null : ActivityDetail.fromJson(data),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      setState(() => _error = errorMessage(error));
+      if (detail != null) {
+        setState(() => _detail = detail);
+      } else {
+        setState(
+          () => _error = lastError.isEmpty ? '暂无活动数据' : lastError,
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -143,50 +167,37 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     }
   }
 
-  Future<void> _openSignQr() async {
-    if (_qrLoading) return;
-    if (_qrDisabled) {
-      ToastService.error('请先开启签到或签退功能');
-      return;
-    }
-    final String action = _signMode == _SignMode.signOut ? '签退' : '签到';
-    setState(() => _qrLoading = true);
-    try {
-      await showQrPreview(
-        context,
-        title: _detail?.activityName ?? '',
-        action: action,
-        loader: () async {
-          final ApiResult result = await _api.signQrCode(widget.activityId);
-          result.ensureSuccess();
-          final Map<String, dynamic>? data = (result.payload as Map?)
-              ?.cast<String, dynamic>();
-          final Map<String, dynamic>? qrMap = (data?['qrMap'] as Map?)
-              ?.cast<String, dynamic>();
-          final String url = '${qrMap?['url'] ?? ''}';
-          if (url.isEmpty) throw Exception('暂未获取到二维码');
-          return url;
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _qrLoading = false);
-    }
+  Future<String> _loadSignQr() async {
+    final ApiResult result = await _api.signQrCode(widget.activityId);
+    result.ensureSuccess();
+    final Map<String, dynamic>? data = (result.payload as Map?)
+        ?.cast<String, dynamic>();
+    final Map<String, dynamic>? qrMap = (data?['qrMap'] as Map?)
+        ?.cast<String, dynamic>();
+    final String url = '${qrMap?['url'] ?? ''}';
+    if (url.isEmpty) throw Exception('暂未获取到二维码');
+    return url;
   }
 
-  void _openActivityQr() {
-    final String text = jsonEncode(<String, Object?>{
-      'businessId': widget.activityId,
-      'type': 1,
-      'content': null,
-      'url': '/pages/home/recommendation/eventDetails',
-    });
-    showQrPreview(
-      context,
-      title: _detail?.activityName ?? '',
-      action: '报名',
-      data: text,
+  /// The whole tile grows into the black QR viewer, matching the activity
+  /// card's opening motion.
+  Widget _qrEntry({
+    required Widget Function(VoidCallback open) closed,
+    required WidgetBuilder open,
+  }) {
+    return OpenContainer<void>(
+      transition: OpenContainerTransition.zoom,
+      clipBehavior: Clip.antiAlias,
+      closedShape: RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+      ),
+      openBuilder: (BuildContext context, VoidCallback _) => open(context),
+      closedBuilder: (BuildContext context, VoidCallback open) => closed(open),
     );
   }
+
+  String get _signQrAction =>
+      _signMode == _SignMode.signOut ? '签退' : '签到';
 
   Future<void> _openMembers() async {
     await showCountersignSheet(context, activityId: widget.activityId);
@@ -277,9 +288,14 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   List<Widget> _sections(ActivityDetail detail) {
     final ColorScheme colors = ColorScheme.of(context);
     final bool manageable = _canManageMembers;
+    final ActivityTab? tab = _resolvedTab ?? widget.tab;
 
     return <Widget>[
-      _HeaderCard(detail: detail),
+      _HeaderCard(
+        detail: detail,
+        tab: tab,
+        listDuration: widget.listDuration,
+      ),
       const SectionHeader(title: '成员与报名'),
       AppListGroup(
         children: <Widget>[
@@ -292,12 +308,24 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             trailing: const _Chevron(),
             onTap: _openMemberManage,
           ),
-          AppTile(
-            leading: AppIconBadge(icon: Icon(Icons.qr_code_rounded)),
-            title: '报名二维码',
-            subtitle: '扫码报名参加活动',
-            trailing: const _Chevron(outward: true),
-            onTap: _openActivityQr,
+          _qrEntry(
+            closed: (VoidCallback open) => AppTile(
+              leading: AppIconBadge(icon: Icon(Icons.qr_code_rounded)),
+              title: '报名二维码',
+              subtitle: '扫码报名参加活动',
+              trailing: const _Chevron(outward: true),
+              onTap: open,
+            ),
+            open: (BuildContext context) => QrPreviewPage(
+              title: detail.activityName,
+              action: '报名',
+              data: jsonEncode(<String, Object?>{
+                'businessId': widget.activityId,
+                'type': 1,
+                'content': null,
+                'url': '/pages/home/recommendation/eventDetails',
+              }),
+            ),
           ),
           if (_canAuditSignup)
             AppTile(
@@ -323,14 +351,25 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               ],
               onChanged: _changeSign,
             ),
-            AppTile(
-              leading: AppIconBadge(icon: Icon(Icons.qr_code_2_rounded)),
-              title: '签到签退二维码',
-              subtitle: _qrLoading ? '正在获取二维码…' : '点击预览二维码，供参与者扫码',
-              trailing: _qrLoading
-                  ? const ActivityIndicator(size: 16)
-                  : const _Chevron(outward: true),
-              onTap: _openSignQr,
+            _qrEntry(
+              closed: (VoidCallback open) => AppTile(
+                leading: AppIconBadge(icon: Icon(Icons.qr_code_2_rounded)),
+                title: '签到签退二维码',
+                subtitle: '点击预览二维码，供参与者扫码',
+                trailing: const _Chevron(outward: true),
+                onTap: () {
+                  if (_qrDisabled) {
+                    ToastService.error('请先开启签到或签退功能');
+                    return;
+                  }
+                  open();
+                },
+              ),
+              open: (BuildContext context) => QrPreviewPage(
+                title: detail.activityName,
+                action: _signQrAction,
+                loader: _loadSignQr,
+              ),
             ),
             AppTile(
               leading: AppIconBadge(
@@ -463,9 +502,33 @@ class _HeroCover extends StatelessWidget {
 
 /// Identity card under the cover: name, tags and the three headline numbers.
 class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({required this.detail});
+  const _HeaderCard({
+    required this.detail,
+    required this.tab,
+    required this.listDuration,
+  });
 
   final ActivityDetail detail;
+  final ActivityTab? tab;
+  final String listDuration;
+
+  /// Sports details may omit the duration, so fall back to the row value or
+  /// the class-hour entries (both equal the credit shown in the list).
+  String _credit() {
+    final List<String> candidates = <String>[
+      listDuration,
+      detail.duration,
+      ...detail.classHours,
+    ];
+    for (final String raw in candidates) {
+      final String value = raw.trim();
+      if (value.isEmpty) continue;
+      final double? number = double.tryParse(value);
+      if (number != null && number == 0) continue;
+      return value;
+    }
+    return '—';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -474,6 +537,8 @@ class _HeaderCard extends StatelessWidget {
     final String people =
         '${detail.memberNum}${limit != null && limit > 0 ? '/$limit' : ''}';
     final String fund = detail.fund.isEmpty ? '—' : detail.fund;
+    final bool sports = tab == ActivityTab.sports;
+    final String credit = _credit();
     final List<String> owner = <String>[
       if (detail.studentName.isNotEmpty) detail.studentName,
       if (detail.studentPhone.isNotEmpty) detail.studentPhone,
@@ -545,11 +610,17 @@ class _HeaderCard extends StatelessWidget {
               Expanded(child: _Stat(label: '参与人数', value: people, unit: '人')),
               const _StatRule(),
               Expanded(
-                child: _Stat(
-                  label: '活动时长',
-                  value: detail.duration.isEmpty ? '—' : detail.duration,
-                  unit: detail.duration.isEmpty ? '' : '小时',
-                ),
+                child: sports
+                    ? _Stat(
+                        label: '活动学分',
+                        value: credit,
+                        unit: credit == '—' ? '' : '分',
+                      )
+                    : _Stat(
+                        label: '活动时长',
+                        value: detail.duration.isEmpty ? '—' : detail.duration,
+                        unit: detail.duration.isEmpty ? '' : '小时',
+                      ),
               ),
               const _StatRule(),
               Expanded(child: _Stat(label: '活动经费', value: fund, unit: fund == '—' ? '' : '元')),

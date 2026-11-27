@@ -164,6 +164,7 @@ class UpdateSettings {
     this.proxyEnabled = AppConfig.proxyEnabled,
     this.autoCheckEnabled = true,
     this.proxyOrder = const <String>[],
+    this.dismissedVersion = '',
   });
 
   final bool proxyEnabled;
@@ -171,6 +172,9 @@ class UpdateSettings {
 
   /// Custom proxy priority; empty means the configured default order.
   final List<String> proxyOrder;
+
+  /// Version the reader postponed, so the startup reminder stays quiet.
+  final String dismissedVersion;
 
   /// Effective probe order: custom order, with newly added defaults appended.
   List<String> get orderedProxies {
@@ -188,11 +192,13 @@ class UpdateSettings {
     bool? proxyEnabled,
     bool? autoCheckEnabled,
     List<String>? proxyOrder,
+    String? dismissedVersion,
   }) {
     return UpdateSettings(
       proxyEnabled: proxyEnabled ?? this.proxyEnabled,
       autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
       proxyOrder: proxyOrder ?? this.proxyOrder,
+      dismissedVersion: dismissedVersion ?? this.dismissedVersion,
     );
   }
 
@@ -204,6 +210,7 @@ class UpdateSettings {
       proxyOrder: order is List
           ? order.whereType<String>().toList(growable: false)
           : const <String>[],
+      dismissedVersion: _string(json?['dismissedVersion']),
     );
   }
 
@@ -211,6 +218,7 @@ class UpdateSettings {
     'proxyEnabled': proxyEnabled,
     'autoCheckEnabled': autoCheckEnabled,
     'proxyOrder': proxyOrder,
+    'dismissedVersion': dismissedVersion,
   };
 
   static bool _readBool(Object? value, bool fallback) =>
@@ -253,7 +261,7 @@ class UpdateState {
   final int totalBytes;
   final String downloadError;
 
-  /// Version dismissed with "稍后"; only kept for the current app session.
+  /// Version dismissed with "稍后"; persisted so the reminder stays quiet.
   final String dismissedVersion;
   final UpdateSettings settings;
 

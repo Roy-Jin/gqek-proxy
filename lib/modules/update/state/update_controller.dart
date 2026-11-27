@@ -41,7 +41,11 @@ class UpdateController extends Notifier<UpdateState> {
     final Map<String, dynamic>? json = ref
         .watch(appStorageProvider)
         .readJson(AppStorage.updateSettingsKey);
-    return UpdateState(settings: UpdateSettings.fromJson(json));
+    final UpdateSettings settings = UpdateSettings.fromJson(json);
+    return UpdateState(
+      settings: settings,
+      dismissedVersion: settings.dismissedVersion,
+    );
   }
 
   void setAutoCheckEnabled(bool value) {
@@ -110,8 +114,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// "稍后" / dialog close: stop anything in flight and remember the version
-  /// for this session only.
+  /// "稍后" / dialog close: stop anything in flight and remember the version.
   void dismiss() {
     // Keep a finished APK while the installer reads it.
     if (state.downloadPhase == DownloadPhase.downloading) {
@@ -121,15 +124,19 @@ class UpdateController extends Notifier<UpdateState> {
     }
     final ReleaseInfo? release = state.release;
     final bool available = state.phase == UpdatePhase.available;
+    final UpdateSettings settings =
+        available && release != null && release.version != state.dismissedVersion
+        ? state.settings.copyWith(dismissedVersion: release.version)
+        : state.settings;
     state = state.copyWith(
       downloadPhase: DownloadPhase.idle,
       clearProgress: true,
       downloadedBytes: 0,
       downloadError: '',
-      dismissedVersion: available && release != null
-          ? release.version
-          : state.dismissedVersion,
+      dismissedVersion: settings.dismissedVersion,
+      settings: settings,
     );
+    _storage.writeJson(AppStorage.updateSettingsKey, settings.toJson());
   }
 
   void cancelDownload() {
@@ -140,6 +147,20 @@ class UpdateController extends Notifier<UpdateState> {
       downloadedBytes: 0,
       downloadError: '',
     );
+  }
+
+  /// Delete leftover APKs. Returns the number removed, or -1 while busy.
+  Future<int> clearDownloads() async {
+    if (state.isBusy) return -1;
+    final int removed = await NativeService.clearUpdateDownloads();
+    state = state.copyWith(
+      downloadPhase: DownloadPhase.idle,
+      clearProgress: true,
+      downloadedBytes: 0,
+      totalBytes: state.asset?.size ?? 0,
+      downloadError: '',
+    );
+    return removed;
   }
 
   /// Download the APK with the native downloader, then open the installer.
