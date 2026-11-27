@@ -393,12 +393,10 @@ class BarSearchOverlay extends StatelessWidget {
                                 onPressed: onCancel,
                                 childFills: true,
                                 child: Center(
-                                  child: Text(
-                                    '取消',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: colors.onSurface,
-                                    ),
+                                  child: GlyphIcon(
+                                    Glyphs.close,
+                                    size: 18,
+                                    color: colors.onSurface,
                                   ),
                                 ),
                               ),
