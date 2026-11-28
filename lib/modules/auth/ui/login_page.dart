@@ -265,13 +265,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             color: colors.onSurfaceVariant,
                           ),
                         ),
-                        const SizedBox(height: 26),
+                        const SizedBox(height: AppSpacing.section),
                         _buildFormCard(),
                         if (saved.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 22),
+                          const SizedBox(height: AppSpacing.section),
                           _buildSavedAccounts(saved),
                         ],
-                        const SizedBox(height: 22),
+                        const SizedBox(height: AppSpacing.section),
                         Text(
                           '登录态仅保存在本机，不会上传到任何第三方服务',
                           textAlign: TextAlign.center,

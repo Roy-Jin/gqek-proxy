@@ -23,7 +23,7 @@ class SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+      padding: const EdgeInsets.fromLTRB(6, AppSpacing.section, 6, 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

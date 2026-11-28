@@ -149,6 +149,7 @@ class ActivityDetail {
     this.status = 0,
     this.activityAvatarUrl = '',
     this.activityAvatarImg = '',
+    this.activityAvatar = '',
     this.processName = '',
     this.fund = '',
     this.teacherName = '',
@@ -178,6 +179,9 @@ class ActivityDetail {
   final int status;
   final String activityAvatarUrl;
   final String activityAvatarImg;
+
+  /// Raw cover reference; usually an OSS file id that needs a URL lookup.
+  final String activityAvatar;
   final String processName;
   final String fund;
   final String teacherName;
@@ -216,6 +220,7 @@ class ActivityDetail {
       status: jsonInt(json['status']),
       activityAvatarUrl: jsonText(json['activityAvatarUrl']),
       activityAvatarImg: jsonText(json['activityAvatarImg']),
+      activityAvatar: jsonText(json['activityAvatar']),
       processName: jsonText(json['processName']),
       fund: jsonText(json['fund']),
       teacherName: jsonText(json['teacherName']),
@@ -253,6 +258,7 @@ class ActivityDetail {
       status: status,
       activityAvatarUrl: activityAvatarUrl,
       activityAvatarImg: activityAvatarImg,
+      activityAvatar: activityAvatar,
       processName: processName,
       fund: fund,
       teacherName: teacherName,

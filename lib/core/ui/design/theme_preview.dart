@@ -8,14 +8,16 @@ class ThemeLivePreview extends StatelessWidget {
   const ThemeLivePreview({
     super.key,
     required this.colors,
-    this.glass = false,
+    this.glass = 0,
     this.selected = 0,
   });
 
   static const double _phoneWidth = 168;
 
   final ColorScheme colors;
-  final bool glass;
+
+  /// 0 for a solid dock, 1 for standard glass, 2 for the strongest glass.
+  final int glass;
   final int selected;
 
   @override
@@ -142,13 +144,15 @@ class MiniScreenSketch extends StatelessWidget {
     super.key,
     required this.colors,
     this.floatingBar = true,
-    this.glass = false,
+    this.glass = 0,
     this.selected = 0,
   });
 
   final ColorScheme colors;
   final bool floatingBar;
-  final bool glass;
+
+  /// 0 for a solid dock, 1 for standard glass, 2 for the strongest glass.
+  final int glass;
   final int selected;
 
   @override
@@ -310,18 +314,19 @@ class _Dock extends StatelessWidget {
   final double height;
   final ColorScheme colors;
   final bool floating;
-  final bool glass;
+  final int glass;
   final int selected;
 
   @override
   Widget build(BuildContext context) {
-    final Color fill = floating
-        ? (glass
-              ? colors.surfaceContainerHigh.withValues(alpha: 0.72)
-              : SurfaceLevel.floatingOf(colors).colorOf(colors))
+    final bool glassy = glass > 0;
+    final Color fill = floating && glassy
+        ? colors.surfaceContainerHigh.withValues(
+            alpha: glass >= 2 ? 0.52 : 0.72,
+          )
         : SurfaceLevel.floatingOf(colors).colorOf(colors);
-    final Color indicator = glass
-        ? colors.onSurface.withValues(alpha: 0.1)
+    final Color indicator = glassy
+        ? colors.onSurface.withValues(alpha: glass >= 2 ? 0.14 : 0.1)
         : colors.primaryContainer;
     return Container(
       height: height,
@@ -331,6 +336,16 @@ class _Dock extends StatelessWidget {
             ? const StadiumBorder()
             : const RoundedRectangleBorder(),
       ),
+      foregroundDecoration: floating && glass >= 2
+          ? ShapeDecoration(
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: colors.onSurface.withValues(alpha: 0.18),
+                  width: 0.5,
+                ),
+              ),
+            )
+          : null,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: <Widget>[

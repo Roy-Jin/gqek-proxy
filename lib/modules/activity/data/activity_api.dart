@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/utils/json_read.dart';
 import '../domain/activity_models.dart';
 
 class ActivityListConfig {
@@ -50,6 +51,22 @@ class ActivityApi {
         ? '/activity/volunteer/$activityId'
         : '/activity/activityInfo/$activityId';
     return _client.get(path);
+  }
+
+  /// Detail payloads may only carry the cover as an OSS id; resolve its URL.
+  Future<String> ossFileUrl(String ossId) async {
+    final ApiResult result = await _client.get('/system/oss/listByIds/$ossId');
+    result.ensureSuccess();
+    final Object? payload = result.payload;
+    if (payload is List) {
+      for (final Object? item in payload) {
+        if (item is Map) {
+          final String url = jsonText(item['url']);
+          if (url.isNotEmpty) return url;
+        }
+      }
+    }
+    return '';
   }
 
   Future<ApiResult> signFlagChange({

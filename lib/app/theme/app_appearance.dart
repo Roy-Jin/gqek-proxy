@@ -81,12 +81,12 @@ enum AppTabAnimation {
 class AppAppearance {
   const AppAppearance({
     this.themeMode = AppThemeMode.system,
-    this.seed = AppSeed.teal,
+    this.seed = AppSeed.green,
     this.colorStyle = ColorStyle.vivid,
     this.glass = AppGlass.standard,
     this.textSize = AppTextSize.standard,
     this.tabAnimation = AppTabAnimation.slide,
-    this.useSystemColor = false,
+    this.useSystemColor = true,
   });
 
   final AppThemeMode themeMode;
@@ -97,7 +97,7 @@ class AppAppearance {
   final AppTabAnimation tabAnimation;
 
   /// Seeds the palette from the wallpaper's own accent when the platform has
-  /// one.
+  /// one; otherwise [seed] keeps its colour (苔绿 by default).
   final bool useSystemColor;
 
   AppAppearance copyWith({
@@ -134,7 +134,7 @@ class AppAppearance {
         json['themeMode'] as String?,
         AppThemeMode.system,
       ),
-      seed: pick(AppSeed.values, json['seed'] as String?, AppSeed.teal),
+      seed: pick(AppSeed.values, json['seed'] as String?, AppSeed.green),
       colorStyle: pick(
         ColorStyle.values,
         json['colorStyle'] as String?,
@@ -155,7 +155,7 @@ class AppAppearance {
         json['tabAnimation'] as String?,
         AppTabAnimation.slide,
       ),
-      useSystemColor: json['useSystemColor'] == true,
+      useSystemColor: json['useSystemColor'] != false,
     );
   }
 
@@ -253,6 +253,10 @@ class AppAppearanceController extends Notifier<AppAppearance> {
 
   void setUseSystemColor(bool value) =>
       _write(state.copyWith(useSystemColor: value));
+
+  /// Takes a whole appearance at once, as the appearance page commits the
+  /// preview it held while it was open.
+  void apply(AppAppearance value) => _write(value);
 
   /// Restores the stock look.
   void reset() => _write(const AppAppearance());

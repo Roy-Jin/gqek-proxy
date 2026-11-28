@@ -30,8 +30,8 @@ class AppSpacing {
   /// Side padding of every page body.
   static const double page = 16;
 
-  /// Gap between sections.
-  static const double section = 22;
+  /// Gap between sections; the section headers read this as their top padding.
+  static const double section = 16;
 
   /// Inner padding of a card.
   static const double card = 16;

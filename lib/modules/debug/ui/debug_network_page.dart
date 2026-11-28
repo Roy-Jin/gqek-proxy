@@ -213,7 +213,7 @@ class _DebugNetworkPageState extends ConsumerState<DebugNetworkPage> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.section),
           Card(
             inert: true,
             padding: const EdgeInsets.all(AppSpacing.card),

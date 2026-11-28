@@ -192,18 +192,21 @@ class AppOptionsRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PopupOpen? openMenu;
     return AppListRow(
       title: title,
       subtitle: subtitle,
       leading: leading,
       padding: padding,
-      // Only the value opens the menu; the row itself is not pressed, so
-      // nothing inks over while the popup lifts.
+      // As an iOS pop-up row does, a tap anywhere on the row opens the menu
+      // out of its value.
+      onTap: () => openMenu?.call(),
       trailing: PopupAnchor(
         // The value is bare text, so let the platter grow around it instead of
         // starting from a solid fill.
         bare: true,
         targetBuilder: (PopupOpen open) {
+          openMenu = open;
           return _OptionsValueButton(
             label: textBuilder(value),
             onPressed: open,
@@ -273,10 +276,10 @@ class _OptionsValueButton extends StatelessWidget {
 
 /// One section of a settings list: a headline, its rows, an optional footnote.
 ///
-/// Rows are handed to prism's [generateSection], which tags each with its
-/// position so the run draws as a single rounded surface. It intentionally does
-/// not wrap them in a second card: every row already paints its own surface,
-/// and a group card under them only doubles the border.
+/// Rows are handed to prism's [generateGroup], which tags each with its
+/// position so the run draws as a single rounded surface. The headline's top
+/// padding is the app-wide section gap, so pages never add a separator of their
+/// own and the rhythm stays the same everywhere.
 class AppSection extends StatelessWidget {
   const AppSection({
     super.key,
@@ -294,12 +297,23 @@ class AppSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
-    return generateSection(
-      title: title,
-      footer: footer,
-      items: <Widget>[
-        for (final Widget item in items)
-          Padding(padding: EdgeInsets.zero, child: _SectionItem(child: item)),
+    final String? title = this.title;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (title != null)
+          ListHeader(
+            title: title,
+            caption: caption,
+            padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
+          )
+        else
+          const SizedBox(height: AppSpacing.section),
+        generateGroup(<Widget>[
+          for (final Widget item in items)
+            Padding(padding: EdgeInsets.zero, child: _SectionItem(child: item)),
+        ]),
+        if (footer != null) ListFooter(text: footer!),
       ],
     );
   }

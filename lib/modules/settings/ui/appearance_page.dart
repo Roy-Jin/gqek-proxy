@@ -10,20 +10,64 @@ import '../../../core/ui/design/design.dart';
 /// Appearance: a live phone preview first, then one grouped section per
 /// decision — mode, seed colour with its style, liquid glass, text size and
 /// motion.
-class AppearancePage extends ConsumerWidget {
+///
+/// Changes are held in a draft and committed when the page closes: prism
+/// freezes a covered page into a snapshot for the zoom transition, so
+/// recolouring the app while this page is open would replay the old theme on
+/// the way back.
+class AppearancePage extends ConsumerStatefulWidget {
   const AppearancePage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AppAppearance appearance = ref.watch(appAppearanceProvider);
-    final AppAppearanceController ctrl = ref.read(
-      appAppearanceProvider.notifier,
-    );
+  ConsumerState<AppearancePage> createState() => _AppearancePageState();
+}
+
+class _AppearancePageState extends ConsumerState<AppearancePage> {
+  late final AppAppearanceController _controller;
+  late AppAppearance _draft;
+  bool _dirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = ref.read(appAppearanceProvider.notifier);
+    _draft = ref.read(appAppearanceProvider);
+  }
+
+  @override
+  void dispose() {
+    if (_dirty) {
+      final AppAppearance next = _draft;
+      // After the pop, so the return transition runs in the old theme.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _controller.apply(next),
+      );
+    }
+    super.dispose();
+  }
+
+  void _update(AppAppearance next) {
+    setState(() {
+      _draft = next;
+      _dirty = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppAppearance appearance = _draft;
     final ColorScheme colors = ColorScheme.of(context);
     final SystemSeeds seeds =
         ref.watch(systemSeedsProvider).value ?? noSystemSeeds;
     final bool systemColorAvailable = seeds.available;
     final Color? systemSeed = seeds.seedOf(colors.brightness);
+    // A wallpaper that answers nothing leaves the fixed seed in charge.
+    final bool systemColorActive = appearance.useSystemColor && systemSeed != null;
+    final Brightness previewBrightness = switch (appearance.themeMode) {
+      AppThemeMode.system => MediaQuery.platformBrightnessOf(context),
+      AppThemeMode.light => Brightness.light,
+      AppThemeMode.dark => Brightness.dark,
+    };
 
     ColorScheme schemeFor(Brightness brightness) {
       final Color? wallSeed = seeds.seedOf(brightness);
@@ -36,13 +80,19 @@ class AppearancePage extends ConsumerWidget {
       );
     }
 
+    int glassLevel(AppGlass glass) => switch (glass) {
+      AppGlass.off => 0,
+      AppGlass.standard => 1,
+      AppGlass.ultra => 2,
+    };
+
     return AppSubpageScaffold(
-      title: '外观',
+      title: '外观主题',
       body: AppPageBody(
         children: <Widget>[
           ThemeLivePreview(
-            colors: colors,
-            glass: appearance.glass.enabled,
+            colors: schemeFor(previewBrightness),
+            glass: glassLevel(appearance.glass),
           ),
           AppSection(
             title: '主题模式',
@@ -59,7 +109,8 @@ class AppearancePage extends ConsumerWidget {
                 trailing: appearance.themeMode == AppThemeMode.system
                     ? const SelectionCheck()
                     : null,
-                onTap: () => ctrl.setThemeMode(AppThemeMode.system),
+                onTap: () =>
+                    _update(appearance.copyWith(themeMode: AppThemeMode.system)),
               ),
               AppListRow(
                 leading: MiniScreenThumb(
@@ -70,7 +121,8 @@ class AppearancePage extends ConsumerWidget {
                 trailing: appearance.themeMode == AppThemeMode.light
                     ? const SelectionCheck()
                     : null,
-                onTap: () => ctrl.setThemeMode(AppThemeMode.light),
+                onTap: () =>
+                    _update(appearance.copyWith(themeMode: AppThemeMode.light)),
               ),
               AppListRow(
                 leading: MiniScreenThumb(
@@ -81,7 +133,8 @@ class AppearancePage extends ConsumerWidget {
                 trailing: appearance.themeMode == AppThemeMode.dark
                     ? const SelectionCheck()
                     : null,
-                onTap: () => ctrl.setThemeMode(AppThemeMode.dark),
+                onTap: () =>
+                    _update(appearance.copyWith(themeMode: AppThemeMode.dark)),
               ),
             ],
           ),
@@ -97,16 +150,22 @@ class AppearancePage extends ConsumerWidget {
                     if (systemColorAvailable && systemSeed != null)
                       _Swatch(
                         color: systemSeed,
-                        selected: appearance.useSystemColor,
+                        selected: systemColorActive,
                         eyedropper: true,
-                        onTap: () => ctrl.setUseSystemColor(true),
+                        onTap: () => _update(
+                          appearance.copyWith(useSystemColor: true),
+                        ),
                       ),
                     for (final AppSeed seed in AppSeed.values)
                       _Swatch(
                         color: seed.color,
-                        selected:
-                            !appearance.useSystemColor && seed == appearance.seed,
-                        onTap: () => ctrl.selectSeed(seed),
+                        selected: !systemColorActive && seed == appearance.seed,
+                        onTap: () => _update(
+                          appearance.copyWith(
+                            seed: seed,
+                            useSystemColor: false,
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -116,7 +175,8 @@ class AppearancePage extends ConsumerWidget {
                 value: appearance.colorStyle,
                 options: ColorStyle.values,
                 textBuilder: (ColorStyle style) => style.label,
-                onChanged: ctrl.setColorStyle,
+                onChanged: (ColorStyle style) =>
+                    _update(appearance.copyWith(colorStyle: style)),
               ),
             ],
             footer: systemColorAvailable
@@ -130,8 +190,8 @@ class AppearancePage extends ConsumerWidget {
                 AppListRow(
                   leading: MiniScreenThumb(
                     screen: MiniScreenSketch(
-                      colors: colors,
-                      glass: glass.enabled,
+                      colors: schemeFor(previewBrightness),
+                      glass: glassLevel(glass),
                     ),
                   ),
                   title: glass.label,
@@ -139,7 +199,7 @@ class AppearancePage extends ConsumerWidget {
                   trailing: appearance.glass == glass
                       ? const SelectionCheck()
                       : null,
-                  onTap: () => ctrl.setGlass(glass),
+                  onTap: () => _update(appearance.copyWith(glass: glass)),
                 ),
             ],
             footer: '标题栏、卡片、弹层与底部导航的折射；极致最吃性能。',
@@ -157,7 +217,8 @@ class AppearancePage extends ConsumerWidget {
                   (AppTextSize.huge, '特大'),
                 ],
                 value: appearance.textSize,
-                onChanged: ctrl.setTextSize,
+                onChanged: (AppTextSize size) =>
+                    _update(appearance.copyWith(textSize: size)),
               ),
               AppSegmentedTile<AppTabAnimation>(
                 title: '选项卡动画',
@@ -168,7 +229,8 @@ class AppearancePage extends ConsumerWidget {
                   (AppTabAnimation.fade, '淡入'),
                 ],
                 value: appearance.tabAnimation,
-                onChanged: ctrl.setTabAnimation,
+                onChanged: (AppTabAnimation animation) =>
+                    _update(appearance.copyWith(tabAnimation: animation)),
               ),
             ],
           ),

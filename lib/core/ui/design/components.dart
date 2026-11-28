@@ -20,7 +20,7 @@ class AppSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+      padding: const EdgeInsets.fromLTRB(6, AppSpacing.section, 6, 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[

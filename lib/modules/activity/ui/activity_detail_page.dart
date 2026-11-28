@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -47,6 +48,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   bool _loading = true;
   String _error = '';
   bool _signing = false;
+  String _ossCover = '';
 
   ActivityApi get _api => ref.read(activityApiProvider);
 
@@ -97,6 +99,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (!mounted) return;
       if (detail != null) {
         setState(() => _detail = detail);
+        unawaited(_resolveOssCover(detail));
       } else {
         setState(
           () => _error = lastError.isEmpty ? '暂无活动数据' : lastError,
@@ -138,7 +141,30 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (detail.activityAvatarImg.isNotEmpty) return detail.activityAvatarImg;
       if (detail.activityAvatarUrl.isNotEmpty) return detail.activityAvatarUrl;
     }
+    if (_ossCover.isNotEmpty) return _ossCover;
     return widget.listCover;
+  }
+
+  /// Detail payloads may only expose the cover as an OSS file id, which matters
+  /// for entries that have no list row to borrow a cover from (todo messages).
+  Future<void> _resolveOssCover(ActivityDetail detail) async {
+    if (detail.activityAvatarImg.isNotEmpty ||
+        detail.activityAvatarUrl.isNotEmpty ||
+        widget.listCover.isNotEmpty) {
+      return;
+    }
+    final String avatar = detail.activityAvatar;
+    if (avatar.isEmpty) return;
+    try {
+      final bool remote =
+          avatar.startsWith('http://') || avatar.startsWith('https://');
+      final String url = remote ? avatar : await _api.ossFileUrl(avatar);
+      if (!mounted || url.isEmpty) return;
+      if (_detail?.activityId != detail.activityId) return;
+      setState(() => _ossCover = url);
+    } catch (_) {
+      // Silent: keep the placeholder cover when the lookup fails.
+    }
   }
 
   Future<void> _changeSign(_SignMode mode) async {

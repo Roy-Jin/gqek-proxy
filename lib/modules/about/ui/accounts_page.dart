@@ -257,7 +257,6 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.section),
           AppSectionTitle(
             title: '已保存的账号',
             action: saved.isEmpty
@@ -321,7 +320,6 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.section),
           AppSectionTitle(title: '账号操作'),
           AppListGroup(
             children: <Widget>[
@@ -344,7 +342,6 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             ],
           ),
           if (canCreateTempKey) ...<Widget>[
-            const SizedBox(height: AppSpacing.section),
             AppSectionTitle(title: '临时密钥'),
             AppCard(
               child: Column(

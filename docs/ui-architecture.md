@@ -109,7 +109,7 @@ main.dart
 | 令牌 | 内容 |
 | --- | --- |
 | `AppRadii` | xs 8、sm 12、group 14、md 16、card 20、lg 24、sheet 28、xl 32、pill 999 |
-| `AppSpacing` | page 16、section 22、card 16、gap 12、dockGap 28 |
+| `AppSpacing` | page 16、section 16、card 16、gap 12、dockGap 28 |
 | `AppMotion` | fast 150ms、base 220ms、slow 320ms；`standard` = easeOutCubic，`emphasized` = cubic(0.05, 0.7, 0.1, 1) |
 | `appContentMaxWidth` | 720，宽屏下正文最大宽度 |
 | `AppHeroTag` | 共享元素 Tag 生成器（保留给后续 Hero 场景） |

@@ -174,6 +174,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final AppAppearance appearance = ref.watch(appAppearanceProvider);
+    final SystemSeeds seeds =
+        ref.watch(systemSeedsProvider).value ?? noSystemSeeds;
     final SettingsState settings = ref.watch(settingsProvider);
     final UpdateState update = ref.watch(updateProvider);
     final bool developerMode = ref.watch(debugUnlockedProvider);
@@ -209,15 +211,14 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               ),
             ],
           ),
-
-          const SizedBox(height: AppSpacing.section),
           AppSection(
             title: '设置',
             items: <Widget>[
               AppOpenRow(
                 title: '外观主题',
                 subtitle:
-                    '${appearance.themeMode.label} · ${appearance.seed.label}'
+                    '${appearance.themeMode.label}'
+                    ' · ${appearance.useSystemColor && seeds.available ? '系统取色' : appearance.seed.label}'
                     ' · ${appearance.glass.label}',
                 leading: AppIconBadge(
                   icon: const Icon(Icons.palette_outlined),
@@ -245,8 +246,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               ),
             ],
           ),
-
-          const SizedBox(height: AppSpacing.section),
           AppSection(
             title: '应用',
             items: <Widget>[
@@ -298,7 +297,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           ),
 
           // The danger action sits last, out of the way of everyday rows.
-          const SizedBox(height: AppSpacing.section),
           AppSection(
             title: '其他',
             items: <Widget>[
@@ -314,7 +312,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             ],
           ),
 
-          const SizedBox(height: 18),
+          const SizedBox(height: AppSpacing.section),
           Text(
             AppConfig.aboutSubtitle,
             textAlign: TextAlign.center,
