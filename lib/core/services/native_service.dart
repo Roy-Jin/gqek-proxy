@@ -2,12 +2,24 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+/// Result of queueing an APK download; [error] carries the native reason.
+class StartDownloadResult {
+  const StartDownloadResult({this.id, this.error = ''});
+
+  final int? id;
+  final String error;
+
+  bool get isStarted => id != null;
+}
+
 /// Android download states mirrored from `DownloadManager`.
 class DownloadSnapshot {
   const DownloadSnapshot({
     required this.status,
     required this.downloaded,
     required this.total,
+    this.fileName = '',
+    this.version = '',
   });
 
   static const int pending = 1;
@@ -19,6 +31,12 @@ class DownloadSnapshot {
   final int status;
   final int downloaded;
   final int total;
+
+  /// APK file name of the tracked download; empty when there is none.
+  final String fileName;
+
+  /// App version the tracked download belongs to; empty when unknown.
+  final String version;
 
   bool get isSuccess => status == successful;
 
@@ -71,18 +89,36 @@ class NativeService {
     }
   }
 
-  /// Queues the APK in `DownloadManager`; null when the platform refused.
-  static Future<int?> startUpdateDownload({
+  /// Queues the APK in `DownloadManager`; [StartDownloadResult.error] explains
+  /// a refusal.
+  static Future<StartDownloadResult> startUpdateDownload({
     required String url,
     required String fileName,
+    required String version,
   }) async {
     try {
-      return await _updateChannel.invokeMethod<int>('startDownload', <String, Object?>{
-        'url': url,
-        'fileName': fileName,
-      });
+      final int? id = await _updateChannel
+          .invokeMethod<int>('startDownload', <String, Object?>{
+            'url': url,
+            'fileName': fileName,
+            'version': version,
+          });
+      return StartDownloadResult(id: id);
+    } on MissingPluginException {
+      return const StartDownloadResult(error: '当前平台不支持自动下载');
+    } on PlatformException catch (error) {
+      return StartDownloadResult(error: error.message ?? error.code);
+    } catch (error) {
+      return StartDownloadResult(error: error.toString());
+    }
+  }
+
+  /// Asks for the notification permission needed by the completion notice.
+  static Future<void> requestNotificationPermission() async {
+    try {
+      await _updateChannel.invokeMethod<void>('requestNotificationPermission');
     } catch (_) {
-      return null;
+      // Denied or unsupported; the in-app prompt still works.
     }
   }
 
@@ -95,6 +131,8 @@ class NativeService {
         status: _asInt(result['status'], -1),
         downloaded: _asInt(result['downloaded'], 0),
         total: _asInt(result['total'], 0),
+        fileName: _asString(result['fileName']),
+        version: _asString(result['version']),
       );
     } catch (_) {
       return _idleSnapshot;
@@ -143,4 +181,6 @@ class NativeService {
 
   static int _asInt(Object? value, int fallback) =>
       value is num ? value.toInt() : fallback;
+
+  static String _asString(Object? value) => value is String ? value : '';
 }

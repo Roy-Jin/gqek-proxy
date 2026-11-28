@@ -156,25 +156,25 @@ int _part(List<String> parts, int index) {
 
 enum UpdatePhase { idle, checking, upToDate, available, error }
 
-enum DownloadPhase { idle, downloading, installing, failed }
+enum DownloadPhase { idle, downloading, ready, installing, failed }
 
 /// Persisted update preferences; field names match the Vue3 pinia store.
 class UpdateSettings {
   const UpdateSettings({
     this.proxyEnabled = AppConfig.proxyEnabled,
     this.autoCheckEnabled = true,
+    this.prereleaseEnabled = false,
     this.proxyOrder = const <String>[],
-    this.dismissedVersion = '',
   });
 
   final bool proxyEnabled;
   final bool autoCheckEnabled;
 
+  /// Includes beta-style prereleases in both automatic and manual checks.
+  final bool prereleaseEnabled;
+
   /// Custom proxy priority; empty means the configured default order.
   final List<String> proxyOrder;
-
-  /// Version the reader postponed, so the startup reminder stays quiet.
-  final String dismissedVersion;
 
   /// Effective probe order: custom order, with newly added defaults appended.
   List<String> get orderedProxies {
@@ -191,14 +191,14 @@ class UpdateSettings {
   UpdateSettings copyWith({
     bool? proxyEnabled,
     bool? autoCheckEnabled,
+    bool? prereleaseEnabled,
     List<String>? proxyOrder,
-    String? dismissedVersion,
   }) {
     return UpdateSettings(
       proxyEnabled: proxyEnabled ?? this.proxyEnabled,
       autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
+      prereleaseEnabled: prereleaseEnabled ?? this.prereleaseEnabled,
       proxyOrder: proxyOrder ?? this.proxyOrder,
-      dismissedVersion: dismissedVersion ?? this.dismissedVersion,
     );
   }
 
@@ -207,18 +207,18 @@ class UpdateSettings {
     return UpdateSettings(
       proxyEnabled: _readBool(json?['proxyEnabled'], AppConfig.proxyEnabled),
       autoCheckEnabled: _readBool(json?['autoCheckEnabled'], true),
+      prereleaseEnabled: _readBool(json?['prereleaseEnabled'], false),
       proxyOrder: order is List
           ? order.whereType<String>().toList(growable: false)
           : const <String>[],
-      dismissedVersion: _string(json?['dismissedVersion']),
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'proxyEnabled': proxyEnabled,
     'autoCheckEnabled': autoCheckEnabled,
+    'prereleaseEnabled': prereleaseEnabled,
     'proxyOrder': proxyOrder,
-    'dismissedVersion': dismissedVersion,
   };
 
   static bool _readBool(Object? value, bool fallback) =>
@@ -238,7 +238,9 @@ class UpdateState {
     this.downloadedBytes = 0,
     this.totalBytes = 0,
     this.downloadError = '',
-    this.dismissedVersion = '',
+    this.fileName = '',
+    this.downloadedVersion = '',
+    this.readyPrompt = false,
     this.settings = const UpdateSettings(),
   });
 
@@ -261,8 +263,15 @@ class UpdateState {
   final int totalBytes;
   final String downloadError;
 
-  /// Version dismissed with "稍后"; persisted so the reminder stays quiet.
-  final String dismissedVersion;
+  /// Downloaded APK file name, kept even before a release check completes.
+  final String fileName;
+
+  /// Version the downloaded APK belongs to.
+  final String downloadedVersion;
+
+  /// True once the APK is ready and the install prompt still needs showing.
+  final bool readyPrompt;
+
   final UpdateSettings settings;
 
   bool get hasUpdate {
@@ -292,7 +301,9 @@ class UpdateState {
     int? downloadedBytes,
     int? totalBytes,
     String? downloadError,
-    String? dismissedVersion,
+    String? fileName,
+    String? downloadedVersion,
+    bool? readyPrompt,
     UpdateSettings? settings,
   }) {
     return UpdateState(
@@ -309,7 +320,9 @@ class UpdateState {
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       downloadError: downloadError ?? this.downloadError,
-      dismissedVersion: dismissedVersion ?? this.dismissedVersion,
+      fileName: fileName ?? this.fileName,
+      downloadedVersion: downloadedVersion ?? this.downloadedVersion,
+      readyPrompt: readyPrompt ?? this.readyPrompt,
       settings: settings ?? this.settings,
     );
   }

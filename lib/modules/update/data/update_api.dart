@@ -34,11 +34,11 @@ class UpdateApi {
     'X-GitHub-Api-Version': _apiVersion,
   };
 
-  /// Newest release to offer.
+  /// Newest release honoring the user's prerelease preference.
   ///
-  /// Automatic checks read `/releases/latest`, which never returns a
-  /// prerelease. A manual check lists all releases and keeps prereleases so a
-  /// beta can still be installed on purpose.
+  /// Without prereleases the lookup reads `/releases/latest`, which never
+  /// returns one. With prereleases enabled it lists all releases (the same for
+  /// automatic and manual checks) and keeps the highest version.
   Future<ReleaseInfo> fetchLatest({bool includePrerelease = false}) async {
     if (!includePrerelease) {
       final Object? body = await _get(AppConfig.latestReleaseApiUrl);

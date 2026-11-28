@@ -62,7 +62,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
         ? '当前版本未知'
         : '当前 v${update.currentVersion}';
     final String auto = update.settings.autoCheckEnabled ? '自动检查' : '手动检查';
-    return '$version · $auto';
+    final String channel = update.settings.prereleaseEnabled ? '含预发布' : '仅正式版';
+    return '$version · $auto · $channel';
   }
 
   Future<void> _openUpdateSheet() {
@@ -93,11 +94,19 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 children: <Widget>[
                   AppSwitchTile(
                     title: '启动时自动检查更新',
-                    subtitle: '只在有新版时提醒一次',
+                    subtitle: '启动应用时静默检查并后台下载',
                     value: update.settings.autoCheckEnabled,
                     onChanged: (bool value) => sheetRef
                         .read(updateProvider.notifier)
                         .setAutoCheckEnabled(value),
+                  ),
+                  AppSwitchTile(
+                    title: '检测预发布版本',
+                    subtitle: '开启后将检查先行测试版本',
+                    value: update.settings.prereleaseEnabled,
+                    onChanged: (bool value) => sheetRef
+                        .read(updateProvider.notifier)
+                        .setPrereleaseEnabled(value),
                   ),
                   AppSwitchTile(
                     title: '下载走加速代理',
@@ -172,6 +181,20 @@ class _AboutPageState extends ConsumerState<AboutPage> {
 
     return AppPageScaffold(
       title: '关于',
+      actions: <Widget>[
+        if (update.downloadPhase == DownloadPhase.downloading)
+          AppBarIconButton(
+            icon: Icons.downloading_rounded,
+            tooltip: '下载进度',
+            onPressed: () => showUpdateDialog(context),
+          ),
+        if (update.downloadPhase == DownloadPhase.ready)
+          AppBarIconButton(
+            icon: Icons.install_mobile_rounded,
+            tooltip: '安装更新',
+            onPressed: () => showUpdateDialog(context),
+          ),
+      ],
       body: AppPageBody(
         controller: _controller,
         children: <Widget>[

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +13,7 @@ import '../../modules/about/ui/about_page.dart';
 import '../../modules/activity/ui/activity_list_page.dart';
 import '../../modules/settings/state/settings_controller.dart';
 import '../../modules/todo/ui/todo_page.dart';
+import '../../modules/update/state/update_controller.dart';
 import '../../modules/update/ui/update_dialog.dart';
 import '../theme/app_appearance.dart';
 
@@ -67,6 +70,14 @@ class _RootShellState extends ConsumerState<RootShell>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      updateProvider.select((value) => value.readyPrompt),
+      (bool? previous, bool next) {
+        if (!next) return;
+        ref.read(updateProvider.notifier).markReadyPromptShown();
+        unawaited(showUpdateDialog(context));
+      },
+    );
     final ColorScheme colors = ColorScheme.of(context);
     final bool dark = Theme.brightnessOf(context) == Brightness.dark;
     final Color pageColor = SurfaceLevel.page.colorOf(colors);

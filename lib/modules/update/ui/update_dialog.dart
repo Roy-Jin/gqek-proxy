@@ -9,50 +9,53 @@ import '../domain/update_models.dart';
 import '../state/update_controller.dart';
 import 'widgets/release_notes_view.dart';
 
-/// Startup/manual entry: runs the check and opens the dialog when needed.
-///
-/// Automatic checks read the newest stable release only, so a prerelease never
-/// pops up on its own. A dismissed version does not reopen the dialog, and
-/// auto check off only refreshes the badge.
+/// True while an update dialog is on screen, so the completion prompt does not
+/// stack a second copy on top.
+bool _updateDialogOpen = false;
+
+/// Startup/manual entry. The automatic path runs only when "启动时自动检查更新"
+/// is on: it downloads any update silently and never opens a dialog on
+/// detection — the ready prompt appears once the APK has finished downloading.
+/// A manual check never starts the download; the dialog offers "立即下载".
 Future<void> maybeCheckForUpdates(
   BuildContext context,
   WidgetRef ref, {
   bool manual = false,
 }) async {
-  final UpdateController controller = ref.read(updateProvider.notifier);
   if (manual) {
-    unawaited(_present(context, ref, manual: true));
+    unawaited(showUpdateDialog(context, check: true));
     return;
   }
+  if (!ref.read(updateProvider).settings.autoCheckEnabled) return;
 
-  final bool autoCheck = ref.read(updateProvider).settings.autoCheckEnabled;
-  await controller.check();
-  if (!context.mounted) return;
-
-  final UpdateState state = ref.read(updateProvider);
-  final ReleaseInfo? release = state.release;
-  if (autoCheck &&
-      state.phase == UpdatePhase.available &&
-      release != null &&
-      state.dismissedVersion != release.version) {
-    unawaited(_present(context, ref, manual: false));
-  }
+  await ref.read(updateProvider.notifier).check(autoDownload: true);
 }
 
-Future<void> _present(
-  BuildContext context,
-  WidgetRef ref, {
-  required bool manual,
-}) {
-  if (manual) {
+/// Opens the shared update dialog. [check] also starts a fresh lookup, used by
+/// the manual "检查更新" entry so progress and results live in one dialog.
+Future<void> showUpdateDialog(
+  BuildContext context, {
+  bool check = false,
+}) async {
+  if (_updateDialogOpen) return;
+  _updateDialogOpen = true;
+  if (check) {
+    final ProviderContainer container = ProviderScope.containerOf(
+      context,
+      listen: false,
+    );
     Future<void>.microtask(
-      () => ref.read(updateProvider.notifier).check(includePrerelease: true),
+      () => container.read(updateProvider.notifier).check(),
     );
   }
-  return showFloatingDialog<void>(
-    context: context,
-    child: const UpdateDialog(),
-  );
+  try {
+    await showFloatingDialog<void>(
+      context: context,
+      child: const UpdateDialog(),
+    );
+  } finally {
+    _updateDialogOpen = false;
+  }
 }
 
 class UpdateDialog extends ConsumerWidget {
@@ -68,10 +71,17 @@ class UpdateDialog extends ConsumerWidget {
         if (didPop) controller.dismiss();
       },
       child: AlertDialog(
-        title: state.phase == UpdatePhase.available ? '发现新版本' : '检查更新',
+        title: _titleFor(state),
         child: _buildContent(context, state, controller),
       ),
     );
+  }
+
+  String _titleFor(UpdateState state) {
+    if (state.downloadPhase == DownloadPhase.ready) return '新版本已准备好';
+    if (state.downloadPhase == DownloadPhase.downloading) return '正在下载更新';
+    if (state.phase != UpdatePhase.available) return '检查更新';
+    return '发现新版本';
   }
 
   Widget _buildContent(
@@ -82,8 +92,17 @@ class UpdateDialog extends ConsumerWidget {
     final ColorScheme colors = ColorScheme.of(context);
     switch (state.phase) {
       case UpdatePhase.idle:
+        // A download restored from an earlier session has no release yet, but
+        // its progress still needs a surface.
+        if (state.downloadPhase != DownloadPhase.idle) {
+          return _ProgressContent(state: state);
+        }
         return const SizedBox.shrink();
       case UpdatePhase.checking:
+        // Keep an ongoing download or a ready APK visible while re-checking.
+        if (state.downloadPhase != DownloadPhase.idle) {
+          return _progressView(state);
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
           child: Row(
@@ -102,6 +121,10 @@ class UpdateDialog extends ConsumerWidget {
           ),
         );
       case UpdatePhase.error:
+        // A failed check must not hide a package that is already downloaded.
+        if (state.downloadPhase != DownloadPhase.idle) {
+          return _progressView(state);
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,7 +149,7 @@ class UpdateDialog extends ConsumerWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => controller.check(includePrerelease: true),
+                    onPressed: controller.check,
                     child: const Text('重试'),
                   ),
                 ),
@@ -182,6 +205,13 @@ class UpdateDialog extends ConsumerWidget {
     }
   }
 
+  /// Download-focused view, with release details when they are known.
+  Widget _progressView(UpdateState state) {
+    final ReleaseInfo? release = state.release;
+    if (release == null) return _ProgressContent(state: state);
+    return _AvailableContent(release: release, state: state);
+  }
+
   void _close(BuildContext context) {
     Navigator.maybePop(context);
   }
@@ -197,7 +227,6 @@ class _AvailableContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme colors = ColorScheme.of(context);
     final UpdateController controller = ref.read(updateProvider.notifier);
-    final bool busy = state.isBusy;
     final String notes = release.notes.trim();
 
     return Column(
@@ -264,23 +293,41 @@ class _AvailableContent extends ConsumerWidget {
           _DownloadStatus(state: state),
         ],
         const SizedBox(height: 18),
-        _actions(context, controller, busy),
+        _actions(context, controller),
       ],
     );
   }
 
-  Widget _actions(
-    BuildContext context,
-    UpdateController controller,
-    bool busy,
-  ) {
+  Widget _actions(BuildContext context, UpdateController controller) {
     final bool hasAsset = state.asset != null;
+    void close() => Navigator.maybePop(context);
 
     switch (state.downloadPhase) {
       case DownloadPhase.downloading:
-        return OutlinedButton(
-          onPressed: controller.cancelDownload,
-          child: const Text('取消下载'),
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: close,
+            child: const Text('后台下载'),
+          ),
+        );
+      case DownloadPhase.ready:
+        return Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton(
+                onPressed: close,
+                child: const Text('稍后更新'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: controller.install,
+                child: const Text('立即安装'),
+              ),
+            ),
+          ],
         );
       case DownloadPhase.installing:
         return const SizedBox(
@@ -288,22 +335,21 @@ class _AvailableContent extends ConsumerWidget {
           child: Center(child: Text('正在打开安装程序...')),
         );
       case DownloadPhase.failed:
-        final bool retryInstall = state.downloadProgress == 1;
+        final bool downloaded =
+            state.downloadProgress == 1 && state.fileName.isNotEmpty;
         return Row(
           children: <Widget>[
             Expanded(
               child: OutlinedButton(
-                onPressed: () => Navigator.maybePop(context),
+                onPressed: close,
                 child: const Text('关闭'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton(
-                onPressed: retryInstall
-                    ? controller.retryInstall
-                    : controller.downloadAndInstall,
-                child: Text(retryInstall ? '重新安装' : '重试'),
+                onPressed: downloaded ? controller.install : controller.download,
+                child: Text(downloaded ? '重新安装' : '重试'),
               ),
             ),
           ],
@@ -313,17 +359,15 @@ class _AvailableContent extends ConsumerWidget {
           children: <Widget>[
             Expanded(
               child: OutlinedButton(
-                onPressed: busy ? null : () => Navigator.maybePop(context),
-                child: const Text('稍后'),
+                onPressed: close,
+                child: const Text('暂不更新'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton(
-                onPressed: busy || !hasAsset
-                    ? null
-                    : controller.downloadAndInstall,
-                child: Text(hasAsset ? '立即更新' : '暂无安装包'),
+                onPressed: hasAsset ? controller.download : null,
+                child: Text(hasAsset ? '立即下载' : '暂无安装包'),
               ),
             ),
           ],
@@ -343,6 +387,88 @@ class _AvailableContent extends ConsumerWidget {
   }
 }
 
+/// Progress-only surface for a download restored without release metadata.
+class _ProgressContent extends ConsumerWidget {
+  const _ProgressContent({required this.state});
+
+  final UpdateState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final UpdateController controller = ref.read(updateProvider.notifier);
+    final String version = state.downloadedVersion;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (version.isNotEmpty) ...<Widget>[
+          Text(
+            '版本 v$version',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        _DownloadStatus(state: state),
+        const SizedBox(height: 18),
+        _actions(context, controller),
+      ],
+    );
+  }
+
+  Widget _actions(BuildContext context, UpdateController controller) {
+    void close() => Navigator.maybePop(context);
+
+    switch (state.downloadPhase) {
+      case DownloadPhase.ready:
+        return Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton(
+                onPressed: close,
+                child: const Text('稍后更新'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: controller.install,
+                child: const Text('立即安装'),
+              ),
+            ),
+          ],
+        );
+      case DownloadPhase.installing:
+        return const SizedBox(
+          height: 40,
+          child: Center(child: Text('正在打开安装程序...')),
+        );
+      case DownloadPhase.failed:
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: close,
+            child: const Text('关闭'),
+          ),
+        );
+      case DownloadPhase.idle:
+      case DownloadPhase.downloading:
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: close,
+            child: const Text('后台下载'),
+          ),
+        );
+    }
+  }
+}
+
 class _DownloadStatus extends StatelessWidget {
   const _DownloadStatus({required this.state});
 
@@ -352,6 +478,7 @@ class _DownloadStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final bool failed = state.downloadPhase == DownloadPhase.failed;
+    final bool ready = state.downloadPhase == DownloadPhase.ready;
     final double? progress = state.downloadProgress;
 
     return Column(
@@ -360,12 +487,12 @@ class _DownloadStatus extends StatelessWidget {
         Row(
           children: <Widget>[
             Text(
-              failed ? '下载未完成' : '正在下载安装包',
+              failed ? '下载未完成' : (ready ? '安装包已下载完成' : '正在后台下载安装包'),
               style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
             ),
             const Spacer(),
             Text(
-              _statusText(state, progress),
+              _statusText(state, progress, ready),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -391,7 +518,8 @@ class _DownloadStatus extends StatelessWidget {
     );
   }
 
-  String _statusText(UpdateState state, double? progress) {
+  String _statusText(UpdateState state, double? progress, bool ready) {
+    if (ready) return '已完成';
     if (state.downloadPhase == DownloadPhase.failed) return '失败';
     if (progress == null) return _formatSize(state.downloadedBytes);
     return '${(progress * 100).round()}%';
