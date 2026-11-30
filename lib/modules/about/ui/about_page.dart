@@ -66,6 +66,52 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     return '$version · $auto · $channel';
   }
 
+  String _refreshSubtitle(SettingsState settings) {
+    final String auto = settings.autoRefresh ? '自动刷新' : '仅手动';
+    return '$auto · ${settings.manualRefreshMode.label}';
+  }
+
+  Future<void> _openRefreshSheet() {
+    return showAppSheet<void>(
+      context,
+      builder: (BuildContext sheetContext) => Consumer(
+        builder: (BuildContext context, WidgetRef sheetRef, Widget? _) {
+          final SettingsState settings = sheetRef.watch(settingsProvider);
+          final SettingsController controller = sheetRef.read(
+            settingsProvider.notifier,
+          );
+          return AppSheetBody(
+            title: '刷新选项',
+            description: '自动刷新与手动刷新的触发方式',
+            children: <Widget>[
+              AppListGroup(
+                children: <Widget>[
+                  AppSwitchTile(
+                    title: '自动刷新',
+                    subtitle: '回到应用或页面时自动更新数据；关闭后仅手动刷新数据',
+                    value: settings.autoRefresh,
+                    onChanged: controller.setAutoRefresh,
+                  ),
+                  AppSegmentedTile<ManualRefreshMode>(
+                    title: '手动刷新方式',
+                    subtitle: '下拉刷新：在列表顶部下拉；按钮刷新：点击标题栏刷新按钮',
+                    value: settings.manualRefreshMode,
+                    segments: <(ManualRefreshMode, String)>[
+                      for (final ManualRefreshMode mode
+                          in ManualRefreshMode.values)
+                        (mode, mode.label),
+                    ],
+                    onChanged: controller.setManualRefreshMode,
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _openUpdateSheet() {
     final WidgetRef ref = this.ref;
     return showAppSheet<void>(
@@ -235,6 +281,14 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   icon: const Icon(Icons.play_circle_outline_rounded),
                 ),
                 onChanged: ref.read(settingsProvider.notifier).setDefaultEntry,
+              ),
+              AppOpenRow(
+                title: '刷新选项',
+                subtitle: _refreshSubtitle(settings),
+                leading: AppIconBadge(
+                  icon: const Icon(Icons.sync_rounded),
+                ),
+                onTap: _openRefreshSheet,
               ),
               AppOpenRow(
                 title: '更新选项',

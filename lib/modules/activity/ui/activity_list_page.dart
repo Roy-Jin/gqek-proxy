@@ -4,8 +4,12 @@ import 'package:material_ui/material_ui.dart' show Icon, Icons;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/ui/design/design.dart';
+import '../../../core/ui/page_auto_refresh.dart';
+import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/scroll_registry.dart';
+import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
+import '../../settings/state/settings_controller.dart';
 import '../domain/activity_models.dart';
 import '../state/activity_list_controller.dart';
 import 'activity_detail_page.dart';
@@ -25,6 +29,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
   final TextEditingController _searchController = TextEditingController();
   bool _searching = false;
   String _keyword = '';
+  final ValueNotifier<bool> _manualRefreshing = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -47,8 +52,25 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       ScrollRegistry.detach('activity', controller);
     }
     _searchController.dispose();
+    _manualRefreshing.dispose();
     super.dispose();
   }
+
+  /// The progress line lives outside the page state, so showing it does not
+  /// rebuild the list. Automatic refreshes stay silent.
+  Future<void> _refreshManually() async {
+    if (_manualRefreshing.value) return;
+    _manualRefreshing.value = true;
+    try {
+      await ref.read(activityListProvider.notifier).refresh();
+    } finally {
+      if (mounted) _manualRefreshing.value = false;
+    }
+  }
+
+  /// Pull-to-refresh keeps the spinner on the list, so it skips the top line.
+  Future<void> _pullRefresh() =>
+      ref.read(activityListProvider.notifier).refresh();
 
   void _onScroll(ActivityTab tab) {
     final ScrollController controller = _scroll[tab]!;
@@ -97,7 +119,18 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ActivityListState state = ref.watch(activityListProvider);
+    final ActivityTab tab = ref.watch(
+      activityListProvider.select((ActivityListState value) => value.tab),
+    );
+    final bool autoRefresh = ref.watch(
+      settingsProvider.select((SettingsState value) => value.autoRefresh),
+    );
+    final ManualRefreshMode manualMode = ref.watch(
+      settingsProvider.select(
+        (SettingsState value) => value.manualRefreshMode,
+      ),
+    );
+    final bool pullRefresh = manualMode == ManualRefreshMode.pull;
     final ActivityListController notifier = ref.read(
       activityListProvider.notifier,
     );
@@ -107,57 +140,91 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         ScrollRegistry.attach('activity', _scroll[next]!);
       },
     );
-
-    return AppPageScaffold(
-      title: '活动',
-      onTitleTap: _scrollToTop,
-      search: AppBarSearch(
-        controller: _searchController,
-        hintText: '搜索活动名、主办方或分类',
-        onChanged: _setKeyword,
+    ref.listen<String>(
+      activityListProvider.select(
+        (ActivityListState value) => value.data.refreshError,
       ),
-      searching: _searching,
-      onSearchingChanged: _setSearching,
-      actions: <Widget>[
-        AppBarIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: '刷新',
-          onPressed: notifier.refresh,
+      (String? previous, String next) {
+        if (next.isEmpty) return;
+        ToastService.error(next);
+        ref.read(activityListProvider.notifier).clearRefreshError();
+      },
+    );
+
+    return PageAutoRefresh(
+      enabled: autoRefresh,
+      onRefresh: (bool force) => ref
+          .read(activityListProvider.notifier)
+          .refresh(force: force, silent: true),
+      child: AppPageScaffold(
+        title: '活动',
+        onTitleTap: _scrollToTop,
+        search: AppBarSearch(
+          controller: _searchController,
+          hintText: '搜索活动名、主办方或分类',
+          onChanged: _setKeyword,
         ),
-      ],
-      body: Column(
-        children: <Widget>[
-          SizedBox(height: context.appBarInset + 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-            child: AppTabStrip(
-              controller: _pages,
-              labels: ActivityTab.values
-                  .map((ActivityTab tab) => tab.label)
-                  .toList(growable: false),
-              selected: state.tab.index,
-              onSelected: _selectTab,
+        searching: _searching,
+        onSearchingChanged: _setSearching,
+        actions: <Widget>[
+          if (!pullRefresh)
+            AppBarIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: '刷新',
+              onPressed: _refreshManually,
             ),
-          ),
-          const SizedBox(height: 4),
-          Expanded(
-            child: PageView(
-              controller: _pages,
-              onPageChanged: (int index) =>
-                  notifier.switchTab(ActivityTab.values[index]),
-              children: <Widget>[
-                for (final ActivityTab tab in ActivityTab.values)
-                  _ActivityTabList(
-                    tab: tab,
-                    controller: _scroll[tab]!,
-                    keyword: _keyword,
-                    onRefresh: notifier.refresh,
-                    onRetryLoadMore: notifier.retryLoadMore,
-                  ),
-              ],
-            ),
-          ),
         ],
+        body: Column(
+          children: <Widget>[
+            SizedBox(height: context.appBarInset + 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+              child: AppTabStrip(
+                controller: _pages,
+                labels: ActivityTab.values
+                    .map((ActivityTab tab) => tab.label)
+                    .toList(growable: false),
+                selected: tab.index,
+                onSelected: _selectTab,
+              ),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: _manualRefreshing,
+              builder: (BuildContext context, bool refreshing, Widget? _) {
+                return SizedBox(
+                  height: 2,
+                  width: double.infinity,
+                  child: refreshing
+                      ? const LinearProgressIndicator(
+                          minHeight: 2,
+                          backgroundColor: Color(0x00000000),
+                        )
+                      : null,
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: PageView(
+                controller: _pages,
+                onPageChanged: (int index) =>
+                    notifier.switchTab(ActivityTab.values[index]),
+                children: <Widget>[
+                  for (final ActivityTab tab in ActivityTab.values)
+                    _ActivityTabList(
+                      tab: tab,
+                      controller: _scroll[tab]!,
+                      keyword: _keyword,
+                      pullRefresh: pullRefresh,
+                      onPullRefresh: _pullRefresh,
+                      onRefresh: _refreshManually,
+                      onRetryLoadMore: notifier.retryLoadMore,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -168,6 +235,8 @@ class _ActivityTabList extends ConsumerWidget {
     required this.tab,
     required this.controller,
     required this.keyword,
+    required this.pullRefresh,
+    required this.onPullRefresh,
     required this.onRefresh,
     required this.onRetryLoadMore,
   });
@@ -175,106 +244,193 @@ class _ActivityTabList extends ConsumerWidget {
   final ActivityTab tab;
   final ScrollController controller;
   final String keyword;
+  final bool pullRefresh;
+  final Future<void> Function() onPullRefresh;
   final VoidCallback onRefresh;
   final VoidCallback onRetryLoadMore;
 
-  /// The activity endpoint has no keyword filter, so search narrows the rows
-  /// already loaded in this tab instead of restarting its pagination.
-  List<ActivityItem> _visibleRows(ActivityTabData data) {
-    final String needle = keyword.trim().toLowerCase();
-    if (needle.isEmpty) return data.rows;
-    return data.rows
-        .where(
-          (ActivityItem item) =>
-              item.activityName.toLowerCase().contains(needle) ||
-              item.maintainerName.toLowerCase().contains(needle) ||
-              item.activityClassifyName.toLowerCase().contains(needle),
-        )
-        .toList(growable: false);
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ActivityTabData data = ref.watch(
+      activityListProvider.select(
+        (ActivityListState value) => value.tabs[tab] ?? const ActivityTabData(),
+      ),
+    );
+    return _ActivityRows(
+      data: data,
+      tab: tab,
+      controller: controller,
+      keyword: keyword,
+      pullRefresh: pullRefresh,
+      onPullRefresh: onPullRefresh,
+      onRefresh: onRefresh,
+      onRetryLoadMore: onRetryLoadMore,
+    );
+  }
+}
+
+/// Holds the animated entries for one tab. The entries list only changes when
+/// the source rows change, so flag-only rebuilds never restart the diff.
+class _ActivityRows extends StatefulWidget {
+  const _ActivityRows({
+    required this.data,
+    required this.tab,
+    required this.controller,
+    required this.keyword,
+    required this.pullRefresh,
+    required this.onPullRefresh,
+    required this.onRefresh,
+    required this.onRetryLoadMore,
+  });
+
+  final ActivityTabData data;
+  final ActivityTab tab;
+  final ScrollController controller;
+  final String keyword;
+  final bool pullRefresh;
+  final Future<void> Function() onPullRefresh;
+  final VoidCallback onRefresh;
+  final VoidCallback onRetryLoadMore;
+
+  @override
+  State<_ActivityRows> createState() => _ActivityRowsState();
+}
+
+class _ActivityRowsState extends State<_ActivityRows> {
+  List<ActivityItem> _rows = const <ActivityItem>[];
+  List<_ActivityEntry> _entries = const <_ActivityEntry>[];
+  List<ActivityItem>? _source;
+  String _needle = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ActivityTabData data =
-        ref.watch(
-          activityListProvider.select(
-            (ActivityListState value) =>
-                value.tabs[tab] ?? const ActivityTabData(),
-          ),
-        );
-    final List<ActivityItem> rows = _visibleRows(data);
-
-    return CustomScrollView(
-      controller: controller,
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: <Widget>[
-        ..._buildSlivers(context, rows, data),
-        const SliverToBoxAdapter(child: SizedBox(height: 120)),
-      ],
-    );
+  void didUpdateWidget(_ActivityRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
   }
 
-  List<Widget> _buildSlivers(
-    BuildContext context,
-    List<ActivityItem> rows,
-    ActivityTabData data,
-  ) {
-    if (rows.isEmpty) {
-      if (data.loading) {
-        return const <Widget>[
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: ActivityIndicator()),
-          ),
-        ];
-      }
-      if (data.error.isNotEmpty) {
-        return <Widget>[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 40),
-              child: AppStateView(
-                title: '加载失败',
-                description: data.error,
-                icon: const Icon(Icons.cloud_off_rounded, size: 30),
-                action: TonalButton(label: '重新加载', onPressed: onRefresh),
-              ),
-            ),
-          ),
-        ];
-      }
+  /// The activity endpoint has no keyword filter, so search narrows the rows
+  /// already loaded in this tab instead of restarting its pagination.
+  void _sync() {
+    final List<ActivityItem> source = widget.data.rows;
+    final String needle = widget.keyword.trim().toLowerCase();
+    if (identical(source, _source) && needle == _needle) return;
+    _source = source;
+    _needle = needle;
+    _rows = needle.isEmpty
+        ? source
+        : source
+              .where(
+                (ActivityItem item) =>
+                    item.activityName.toLowerCase().contains(needle) ||
+                    item.maintainerName.toLowerCase().contains(needle) ||
+                    item.activityClassifyName.toLowerCase().contains(needle),
+              )
+              .toList(growable: false);
+    // A keyed list diffs the replaced batch: rows that stay glide to their new
+    // slot while inserted and removed rows grow in and collapse out.
+    _entries = <_ActivityEntry>[
+      for (final ActivityItem item in _rows) _ActivityEntry.item(item),
+      const _ActivityEntry.footer(),
+    ];
+  }
+
+  List<Widget> _buildEmptySlivers(BuildContext context) {
+    final ActivityTabData data = widget.data;
+    if (data.loading) {
+      return const <Widget>[
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: ActivityIndicator()),
+        ),
+      ];
+    }
+    if (data.error.isNotEmpty) {
       return <Widget>[
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: 48),
+            padding: const EdgeInsets.only(top: 40),
             child: AppStateView(
-              title: keyword.trim().isEmpty ? '暂无活动' : '没有匹配的活动',
-              icon: const Icon(Icons.event_busy_rounded, size: 30),
+              title: '加载失败',
+              description: data.error,
+              icon: const Icon(Icons.cloud_off_rounded, size: 30),
+              action: TonalButton(label: '重新加载', onPressed: widget.onRefresh),
             ),
           ),
         ),
       ];
     }
-
     return <Widget>[
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        sliver: SliverList.builder(
-          itemCount: rows.length,
-          itemBuilder: (BuildContext context, int index) {
-            final ActivityItem item = rows[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.gap),
-              child: _ActivityCard(item: item, tab: tab),
-            );
-          },
-        ),
-      ),
       SliverToBoxAdapter(
-        child: _Footer(data: data, onRetry: onRetryLoadMore),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 48),
+          child: AppStateView(
+            title: widget.keyword.trim().isEmpty ? '暂无活动' : '没有匹配的活动',
+            icon: const Icon(Icons.event_busy_rounded, size: 30),
+          ),
+        ),
       ),
     ];
   }
+
+  Widget _withPullRefresh(Widget child) {
+    return PullToRefresh(
+      enabled: widget.pullRefresh,
+      onRefresh: widget.onPullRefresh,
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_rows.isEmpty) {
+      return _withPullRefresh(
+        CustomScrollView(
+          controller: widget.controller,
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: <Widget>[
+            ..._buildEmptySlivers(context),
+            const SliverToBoxAdapter(child: SizedBox(height: 120)),
+          ],
+        ),
+      );
+    }
+
+    return _withPullRefresh(
+      KeyedAnimatedList<_ActivityEntry>(
+        items: _entries,
+        keyOf: (_ActivityEntry entry) => entry.key,
+        controller: widget.controller,
+        estimatedItemExtent: 124,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+        itemBuilder: (BuildContext context, _ActivityEntry entry) {
+          if (entry.footer) {
+            return _Footer(data: widget.data, onRetry: widget.onRetryLoadMore);
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.gap),
+            child: _ActivityCard(item: entry.item!, tab: widget.tab),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// One slot of the animated list: an activity row or the paging footer.
+class _ActivityEntry {
+  const _ActivityEntry.item(this.item) : footer = false;
+  const _ActivityEntry.footer() : item = null, footer = true;
+
+  final ActivityItem? item;
+  final bool footer;
+
+  String get key => footer ? '__footer__' : 'activity:${item!.activityId}';
 }
 
 class _ActivityCard extends StatelessWidget {

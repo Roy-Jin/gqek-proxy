@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/state/session_controller.dart';
 import '../data/todo_api.dart';
@@ -17,14 +18,19 @@ class TodoTabData {
     this.loadingMore = false,
     this.noMore = false,
     this.error = '',
+    this.refreshError = '',
     this.total = 0,
   });
 
   final List<TodoItem> rows;
   final bool loading;
   final bool loadingMore;
+
   final bool noMore;
   final String error;
+
+  /// Failure of an atomic refresh that kept the previous [rows].
+  final String refreshError;
   final int total;
 
   TodoTabData copyWith({
@@ -33,6 +39,7 @@ class TodoTabData {
     bool? loadingMore,
     bool? noMore,
     String? error,
+    String? refreshError,
     int? total,
   }) {
     return TodoTabData(
@@ -41,6 +48,7 @@ class TodoTabData {
       loadingMore: loadingMore ?? this.loadingMore,
       noMore: noMore ?? this.noMore,
       error: error ?? this.error,
+      refreshError: refreshError ?? this.refreshError,
       total: total ?? this.total,
     );
   }
@@ -92,13 +100,33 @@ final NotifierProvider<TodoController, TodoState> todoControllerProvider =
     NotifierProvider<TodoController, TodoState>(TodoController.new);
 
 /// Pagination cursors kept per tab; each tab loads on its own first visit.
+typedef _TodoBatch = ({List<TodoItem> rows, int total, bool noMore});
+
 class _TabCursor {
   int pageNum = 1;
   int seq = 0;
   bool started = false;
   bool loaded = false;
   bool localFilter = false;
+  DateTime? lastLoadedAt;
+  String rowsSignature = '';
+
+  bool get fresh =>
+      lastLoadedAt != null &&
+      DateTime.now().difference(lastLoadedAt!) < pageRefreshThrottle;
 }
+
+/// Identifies what the cards actually show, so a refresh that returns the
+/// same rows can skip replacing the list and its animations.
+String _todoSignature(List<TodoItem> rows) => rows
+    .map(
+      (TodoItem row) =>
+          '${row.id}|${row.messageStatus}|${row.messageType}|'
+          '${row.messageBusinessType}|${row.messageTitle}|'
+          '${row.messageContent}|${row.link}|${row.createTime}|'
+          '${row.businessId}|${row.fromUserName}',
+    )
+    .join('\n');
 
 class TodoController extends Notifier<TodoState> {
   final Map<TodoTab, _TabCursor> _cursors = <TodoTab, _TabCursor>{};
@@ -158,8 +186,20 @@ class TodoController extends Notifier<TodoState> {
     });
   }
 
-  /// The bar's refresh button restarts the current tab from page 1.
-  Future<void> refresh() => _fetch(state.tab, reset: true);
+  /// Atomic refresh: the current rows stay on screen until the new batch is
+  /// complete, then the whole list is replaced in one state change.
+  ///
+  /// [force] is false for automatic triggers, which reuse data fetched within
+  /// [pageRefreshThrottle]. [silent] suppresses failure toasts for automatic
+  /// triggers.
+  Future<void> refresh({bool force = true, bool silent = false}) =>
+      _fetch(state.tab, reset: true, atomic: true, force: force, silent: silent);
+
+  void clearRefreshError() {
+    final TodoTabData data = state.data;
+    if (data.refreshError.isEmpty) return;
+    _setTab(state.tab, data.copyWith(refreshError: ''));
+  }
 
   Future<void> loadMore() async {
     final TodoTabData data = state.data;
@@ -221,10 +261,14 @@ class TodoController extends Notifier<TodoState> {
           message.isNotEmpty ? message : '操作失败（${result.code}）',
         );
       }
-      state = state.copyWith(approving: false);
+      state = state.copyWith(
+        approving: false,
+        selectedIds: const <String>[],
+        fabActive: false,
+      );
       // Both tabs change: a handled item leaves the todo list for the done one.
       _dropAll();
-      unawaited(_fetch(state.tab, reset: true));
+      unawaited(_fetch(state.tab, reset: true, atomic: true));
       return TodoAuditFeedback(
         success: true,
         title: auditStatus == TodoAuditStatus.approve ? '已通过' : '已驳回',
@@ -249,13 +293,22 @@ class TodoController extends Notifier<TodoState> {
     );
   }
 
-  /// Load one batch for [tab]; [reset] drops that tab's rows and restarts it.
-  Future<void> _fetch(TodoTab tab, {required bool reset}) async {
+  /// Load one batch for [tab]; [reset] restarts that tab from page 1. With
+  /// [atomic] the visible rows stay until the complete batch is ready.
+  Future<void> _fetch(
+    TodoTab tab, {
+    required bool reset,
+    bool atomic = false,
+    bool force = true,
+    bool silent = false,
+  }) async {
     final _TabCursor cursor = _cursors.putIfAbsent(tab, _TabCursor.new);
     final TodoTabData data = _dataOf(tab);
     if (reset) {
       if (cursor.started) return;
+      if (atomic && !force && cursor.fresh) return;
     } else if (!cursor.loaded ||
+        cursor.started ||
         data.loading ||
         data.loadingMore ||
         data.noMore) {
@@ -264,79 +317,193 @@ class TodoController extends Notifier<TodoState> {
     final int seq = ++cursor.seq;
     cursor.started = true;
     final String needle = state.keyword.trim();
+    final bool keepRows = reset && atomic && data.rows.isNotEmpty;
+    // A kept list still paginates from where it was, so the refresh walks a
+    // draft cursor and only commits it once the batch is ready.
+    final _TabCursor working = keepRows ? _TabCursor() : cursor;
+    if (keepRows) working.seq = seq;
     if (reset) {
-      cursor.pageNum = 1;
-      cursor.localFilter = false;
-      state = state.copyWith(
-        selectedIds: const <String>[],
-        fabActive: false,
-      );
-      _setTab(
-        tab,
-        data.copyWith(
-          rows: const <TodoItem>[],
-          total: 0,
-          noMore: false,
-          loading: true,
-          loadingMore: false,
-          error: '',
-        ),
-      );
-    } else {
-      _setTab(tab, data.copyWith(loadingMore: true, error: ''));
-    }
-    try {
-      while (true) {
-        final ApiResult result = await _api.listTodo(
-          pageNum: cursor.pageNum,
-          messageStatus: tab.value,
-          messageTitle: cursor.localFilter
-              ? null
-              : (needle.isEmpty ? null : needle),
-        );
-        if (seq != cursor.seq) return;
-        result.ensureSuccess();
-
-        final List<Map<String, dynamic>> source = result.rows;
-        // Title search hit nothing: drop the param and scan the raw first page.
-        if (!cursor.localFilter &&
-            needle.isNotEmpty &&
-            cursor.pageNum == 1 &&
-            source.isEmpty) {
-          cursor.localFilter = true;
-          cursor.pageNum = 1;
-          continue;
-        }
-
-        cursor.pageNum++;
-        final List<TodoItem> matched = cursor.localFilter
-            ? source
-                  .map(TodoItem.fromJson)
-                  .where((TodoItem row) => row.matchesKeyword(needle))
-                  .toList(growable: false)
-            : source.map(TodoItem.fromJson).toList(growable: false);
-        final TodoTabData current = _dataOf(tab);
-        final List<TodoItem> merged = <TodoItem>[...current.rows, ...matched];
-        final int total = cursor.localFilter ? merged.length : result.total;
-        final bool exhausted =
-            source.length < TodoListConfig.pageSize ||
-            (!cursor.localFilter && merged.length >= total);
+      working.pageNum = 1;
+      working.localFilter = false;
+      if (!keepRows) {
+        state = state.copyWith(selectedIds: const <String>[], fabActive: false);
         _setTab(
           tab,
-          current.copyWith(rows: merged, total: total, noMore: exhausted),
+          data.copyWith(
+            rows: const <TodoItem>[],
+            total: 0,
+            noMore: false,
+            loading: true,
+            loadingMore: false,
+            error: '',
+            refreshError: '',
+          ),
         );
-        if (exhausted) break;
-        // Server mode needs one page only; local mode keeps scanning empty pages.
-        if (!cursor.localFilter || matched.isNotEmpty) break;
       }
+    } else {
+      _setTab(
+        tab,
+        data.copyWith(loadingMore: true, error: '', refreshError: ''),
+      );
+    }
+    try {
+      final _TodoBatch batch = await _fetchRows(
+        tab,
+        working,
+        seq,
+        needle,
+        reset ? const <TodoItem>[] : data.rows,
+      );
+      if (seq != cursor.seq) return;
+      final TodoTabData current = _dataOf(tab);
+      final String signature = _todoSignature(batch.rows);
+      // An automatic refresh that returns the same cards is a no-op: no state
+      // update, no list diff and no animations.
+      final bool unchanged =
+          keepRows &&
+          signature == cursor.rowsSignature &&
+          batch.noMore == current.noMore &&
+          batch.total == current.total;
+      if (!unchanged) {
+        if (keepRows) {
+          final Set<String> ids = <String>{
+            for (final TodoItem row in batch.rows) row.businessId,
+          };
+          final List<String> selected = state.selectedIds
+              .where(ids.contains)
+              .toList(growable: false);
+          state = state.copyWith(
+            tabs: <TodoTab, TodoTabData>{
+              ...state.tabs,
+              tab: current.copyWith(
+                rows: batch.rows,
+                total: batch.total,
+                noMore: batch.noMore,
+                loading: false,
+                loadingMore: false,
+                error: '',
+                refreshError: '',
+              ),
+            },
+            selectedIds: selected,
+            fabActive: selected.isNotEmpty && state.fabActive,
+          );
+        } else {
+          _setTab(
+            tab,
+            current.copyWith(
+              rows: batch.rows,
+              total: batch.total,
+              noMore: batch.noMore,
+              loading: false,
+              loadingMore: false,
+              error: '',
+              refreshError: '',
+            ),
+          );
+        }
+        cursor.rowsSignature = signature;
+      }
+      if (keepRows) {
+        cursor.pageNum = working.pageNum;
+        cursor.localFilter = working.localFilter;
+      }
+      cursor.lastLoadedAt = DateTime.now();
     } catch (error) {
       if (seq != cursor.seq) return;
-      _setTab(tab, _dataOf(tab).copyWith(error: errorMessage(error)));
+      final String message = errorMessage(error);
+      final TodoTabData current = _dataOf(tab);
+      if (reset && atomic && current.rows.isNotEmpty) {
+        // A failed refresh keeps the previous rows; automatic triggers stay
+        // quiet instead of toasting on every resume.
+        if (!silent) {
+          _setTab(
+            tab,
+            current.copyWith(
+              refreshError: message,
+              loading: false,
+              loadingMore: false,
+            ),
+          );
+        }
+      } else {
+        _setTab(
+          tab,
+          current.copyWith(
+            error: message,
+            loading: false,
+            loadingMore: false,
+          ),
+        );
+      }
     } finally {
       if (seq == cursor.seq) {
-        _setTab(tab, _dataOf(tab).copyWith(loading: false, loadingMore: false));
+        final TodoTabData current = _dataOf(tab);
+        if (current.loading || current.loadingMore) {
+          _setTab(
+            tab,
+            current.copyWith(loading: false, loadingMore: false),
+          );
+        }
         cursor.loaded = true;
         cursor.started = false;
+      }
+    }
+  }
+
+  /// Pulls the whole visible batch without committing it, so the caller can
+  /// replace the rows atomically.
+  Future<_TodoBatch> _fetchRows(
+    TodoTab tab,
+    _TabCursor cursor,
+    int seq,
+    String needle,
+    List<TodoItem> base,
+  ) async {
+    final List<TodoItem> merged = <TodoItem>[...base];
+    int total = 0;
+    while (true) {
+      final ApiResult result = await _api.listTodo(
+        pageNum: cursor.pageNum,
+        messageStatus: tab.value,
+        messageTitle: cursor.localFilter
+            ? null
+            : (needle.isEmpty ? null : needle),
+      );
+      if (seq != cursor.seq) {
+        return (rows: merged, total: total, noMore: false);
+      }
+      result.ensureSuccess();
+
+      final List<Map<String, dynamic>> source = result.rows;
+      // Title search hit nothing: drop the param and scan the raw first page.
+      if (!cursor.localFilter &&
+          needle.isNotEmpty &&
+          cursor.pageNum == 1 &&
+          source.isEmpty) {
+        cursor.localFilter = true;
+        cursor.pageNum = 1;
+        continue;
+      }
+
+      cursor.pageNum++;
+      final List<TodoItem> matched = cursor.localFilter
+          ? source
+                .map(TodoItem.fromJson)
+                .where((TodoItem row) => row.matchesKeyword(needle))
+                .toList(growable: false)
+          : source.map(TodoItem.fromJson).toList(growable: false);
+      merged.addAll(matched);
+      total = cursor.localFilter ? merged.length : result.total;
+      final bool exhausted =
+          source.length < TodoListConfig.pageSize ||
+          (!cursor.localFilter && merged.length >= total);
+      if (exhausted) {
+        return (rows: merged, total: total, noMore: true);
+      }
+      // Server mode needs one page only; local mode keeps scanning empty pages.
+      if (!cursor.localFilter || matched.isNotEmpty) {
+        return (rows: merged, total: total, noMore: false);
       }
     }
   }

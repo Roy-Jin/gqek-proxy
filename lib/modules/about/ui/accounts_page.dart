@@ -6,12 +6,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/design/design.dart';
+import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/domain/saved_account.dart';
 import '../../auth/state/accounts_controller.dart';
 import '../../auth/state/session_controller.dart';
+import '../../settings/state/settings_controller.dart';
 import '../data/about_api.dart';
 import '../domain/team_info.dart';
 import 'widgets/about_widgets.dart';
@@ -26,6 +29,9 @@ class AccountsPage extends ConsumerStatefulWidget {
 class _AccountsPageState extends ConsumerState<AccountsPage> {
   TeamInfo? _team;
   bool _teamLoading = true;
+  bool _refreshing = false;
+  bool _loadingInFlight = false;
+  DateTime? _lastLoadedAt;
   String _switchingId = '';
   String _switchError = '';
   String _tempKey = '';
@@ -45,29 +51,60 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    await Future.wait<void>(<Future<void>>[
-      ref
-          .read(sessionProvider.notifier)
-          .refreshCurrentUser()
-          .catchError((Object _) {}),
-      _fetchTeam(),
-    ]);
+  /// Atomic refresh: the current rows stay until both requests finish.
+  /// [force] is false for automatic triggers, which reuse data fetched within
+  /// [pageRefreshThrottle]. [silent] skips the progress state so an automatic
+  /// refresh only rebuilds when the data changes.
+  Future<void> _load({bool force = true, bool silent = false}) async {
+    if (_loadingInFlight) return;
+    if (!force &&
+        _lastLoadedAt != null &&
+        DateTime.now().difference(_lastLoadedAt!) < pageRefreshThrottle) {
+      return;
+    }
+    _loadingInFlight = true;
+    if (mounted && !silent) setState(() => _refreshing = true);
+    try {
+      await Future.wait<void>(<Future<void>>[
+        ref
+            .read(sessionProvider.notifier)
+            .refreshCurrentUser()
+            .catchError((Object _) {}),
+        _fetchTeam(),
+      ]);
+      _lastLoadedAt = DateTime.now();
+    } finally {
+      _loadingInFlight = false;
+      if (mounted && !silent) setState(() => _refreshing = false);
+    }
   }
 
   Future<void> _fetchTeam() async {
-    if (mounted) setState(() => _teamLoading = true);
+    if (mounted && _team == null) {
+      setState(() => _teamLoading = true);
+    }
     try {
       final TeamInfo? team = await ref.read(aboutApiProvider).fetchTeam();
       if (!mounted) return;
+      // A silent refresh that returns the same team skips the rebuild.
+      if (_sameTeam(_team, team)) return;
       setState(() => _team = team);
     } catch (error) {
+      // Keep the previous team on a failed refresh.
       debugPrint('fetchTeam failed: $error');
-      if (!mounted) return;
-      setState(() => _team = null);
     } finally {
-      if (mounted) setState(() => _teamLoading = false);
+      if (mounted && _teamLoading) {
+        setState(() => _teamLoading = false);
+      }
     }
+  }
+
+  static bool _sameTeam(TeamInfo? current, TeamInfo? next) {
+    if (current == null || next == null) return identical(current, next);
+    return current.teamId == next.teamId &&
+        current.teamName == next.teamName &&
+        current.teamAvatar == next.teamAvatar &&
+        current.memberFlag == next.memberFlag;
   }
 
   Future<void> _switchTo(AccountSummary summary) async {
@@ -214,186 +251,218 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final bool isTeamLeader = (_team?.memberFlag ?? 0) == 1;
     final String teamRole = _team == null ? '' : (isTeamLeader ? '队长' : '队员');
     final bool canCreateTempKey = session.loginMethod == 'account';
+    final bool autoRefresh = ref.watch(
+      settingsProvider.select((SettingsState value) => value.autoRefresh),
+    );
+    final bool pullRefresh = ref.watch(
+      settingsProvider.select(
+        (SettingsState value) =>
+            value.manualRefreshMode == ManualRefreshMode.pull,
+      ),
+    );
 
-    return AppSubpageScaffold(
-      title: '账号',
-      actions: <Widget>[
-        AppBarIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: '刷新',
-          onPressed: _load,
-        ),
-      ],
-      body: AppPageBody(
-        children: <Widget>[
-          const AppSectionTitle(title: '当前账号'),
-          AccountIdentityCard(
-            userName: userName,
-            teamLabel: teamNameLabel,
-            schoolLabel: schoolLabel,
-            avatarUrl: _team?.teamAvatar ?? '',
-            teamName: _team?.teamName ?? '',
-            // The two tags stay a Wrap, exactly as this page had them.
-            tags: Wrap(
-              spacing: 6,
-              runSpacing: 4,
+    return PageAutoRefresh(
+      enabled: autoRefresh,
+      onRefresh: (bool force) => _load(force: force, silent: true),
+      child: AppSubpageScaffold(
+        title: '账号',
+        actions: <Widget>[
+          if (!pullRefresh)
+            AppBarIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: '刷新',
+              onPressed: () => _load(),
+            ),
+        ],
+        body: Stack(
+          children: <Widget>[
+            AppPageBody(
+              onRefresh: pullRefresh ? () => _load(silent: true) : null,
               children: <Widget>[
-                if (!_teamLoading && teamRole.isNotEmpty)
-                  AppPill(
-                    label: teamRole,
-                    background: isTeamLeader
-                        ? colors.primaryContainer
-                        : colors.tertiaryContainer,
-                    foreground: isTeamLeader
-                        ? colors.onPrimaryContainer
-                        : colors.onTertiaryContainer,
-                  ),
-                if (session.loginMethod.isNotEmpty)
-                  AppPill(
-                    label: session.loginMethod == 'account' ? '密码登录' : '密钥登录',
-                    background: colors.secondaryContainer,
-                    foreground: colors.onSecondaryContainer,
-                  ),
-              ],
-            ),
-          ),
-          AppSectionTitle(
-            title: '已保存的账号',
-            action: saved.isEmpty
-                ? null
-                : Text(
-                    '共 ${saved.length} 个',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-          ),
-          if (saved.isNotEmpty)
-            AppListGroup(
-              children: <Widget>[
-                for (final AccountSummary summary in saved)
-                  _AccountTile(
-                    summary: summary,
-                    isCurrent: summary.userId == currentUserId,
-                    switching: _switchingId == summary.userId,
-                    switchingAny: _switchingId.isNotEmpty,
-                    onTap: () => _switchTo(summary),
-                    onRemove: () => _removeAccount(summary.userId),
-                  ),
-              ],
-            )
-          else
-            const AppStateView(
-              icon: Icon(Icons.people_outline_rounded),
-              title: '暂无已保存的账号',
-              description: '登录其他账号后，可在这里一键切换',
-            ),
-          if (_switchError.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: colors.errorContainer,
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 16,
-                    color: colors.onErrorContainer,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _switchError,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.45,
-                        color: colors.onErrorContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          AppSectionTitle(title: '账号操作'),
-          AppListGroup(
-            children: <Widget>[
-              AppTile(
-                title: '添加账号',
-                subtitle: '添加和管理新的账号',
-                leading: AppIconBadge(
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                ),
-                trailing: const _Chevron(),
-                onTap: _addAccount,
-              ),
-              AppTile(
-                title: _loggingOut ? '正在退出…' : '退出登录',
-                subtitle: '清除当前账号的登录态',
-                danger: true,
-                leading: AppIconBadge(icon: const Icon(Icons.logout_rounded)),
-                onTap: _loggingOut ? null : _logout,
-              ),
-            ],
-          ),
-          if (canCreateTempKey) ...<Widget>[
-            AppSectionTitle(title: '临时密钥'),
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  TonalButton(label: '生成临时密钥', onPressed: _createTempKey),
-                  if (_tempKey.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: SurfaceLevel.inset.colorOf(colors),
-                        borderRadius: BorderRadius.circular(AppRadii.sm),
-                      ),
-                      child: SelectableText(
-                        _tempKey,
-                        style: TextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          fontFamily: 'monospace',
-                          color: colors.onSurfaceVariant,
+                const AppSectionTitle(title: '当前账号'),
+                AccountIdentityCard(
+                  userName: userName,
+                  teamLabel: teamNameLabel,
+                  schoolLabel: schoolLabel,
+                  avatarUrl: _team?.teamAvatar ?? '',
+                  teamName: _team?.teamName ?? '',
+                  // The two tags stay a Wrap, exactly as this page had them.
+                  tags: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: <Widget>[
+                      if (!_teamLoading && teamRole.isNotEmpty)
+                        AppPill(
+                          label: teamRole,
+                          background: isTeamLeader
+                              ? colors.primaryContainer
+                              : colors.tertiaryContainer,
+                          foreground: isTeamLeader
+                              ? colors.onPrimaryContainer
+                              : colors.onTertiaryContainer,
                         ),
-                      ),
+                      if (session.loginMethod.isNotEmpty)
+                        AppPill(
+                          label: session.loginMethod == 'account' ? '密码登录' : '密钥登录',
+                          background: colors.secondaryContainer,
+                          foreground: colors.onSecondaryContainer,
+                        ),
+                    ],
+                  ),
+                ),
+                AppSectionTitle(
+                  title: '已保存的账号',
+                  action: saved.isEmpty
+                      ? null
+                      : Text(
+                          '共 ${saved.length} 个',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                ),
+                if (saved.isNotEmpty)
+                  AppListGroup(
+                    children: <Widget>[
+                      for (final AccountSummary summary in saved)
+                        _AccountTile(
+                          summary: summary,
+                          isCurrent: summary.userId == currentUserId,
+                          switching: _switchingId == summary.userId,
+                          switchingAny: _switchingId.isNotEmpty,
+                          onTap: () => _switchTo(summary),
+                          onRemove: () => _removeAccount(summary.userId),
+                        ),
+                    ],
+                  )
+                else
+                  const AppStateView(
+                    icon: Icon(Icons.people_outline_rounded),
+                    title: '暂无已保存的账号',
+                    description: '登录其他账号后，可在这里一键切换',
+                  ),
+                if (_switchError.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: colors.errorContainer,
+                      borderRadius: BorderRadius.circular(AppRadii.sm),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
+                    child: Row(
                       children: <Widget>[
                         Icon(
-                          Icons.schedule_rounded,
-                          size: 14,
-                          color: colors.onSurfaceVariant,
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: colors.onErrorContainer,
                         ),
-                        const SizedBox(width: 5),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '有效期至 $_tempKeyExpiry',
+                            _switchError,
                             style: TextStyle(
-                              fontSize: 12,
-                              color: colors.onSurfaceVariant,
+                              fontSize: 12.5,
+                              height: 1.45,
+                              color: colors.onErrorContainer,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ],
-              ),
+                AppSectionTitle(title: '账号操作'),
+                AppListGroup(
+                  children: <Widget>[
+                    AppTile(
+                      title: '添加账号',
+                      subtitle: '添加和管理新的账号',
+                      leading: AppIconBadge(
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                      ),
+                      trailing: const _Chevron(),
+                      onTap: _addAccount,
+                    ),
+                    AppTile(
+                      title: _loggingOut ? '正在退出…' : '退出登录',
+                      subtitle: '清除当前账号的登录态',
+                      danger: true,
+                      leading: AppIconBadge(icon: const Icon(Icons.logout_rounded)),
+                      onTap: _loggingOut ? null : _logout,
+                    ),
+                  ],
+                ),
+                if (canCreateTempKey) ...<Widget>[
+                  AppSectionTitle(title: '临时密钥'),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        TonalButton(label: '生成临时密钥', onPressed: _createTempKey),
+                        if (_tempKey.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: SurfaceLevel.inset.colorOf(colors),
+                              borderRadius: BorderRadius.circular(AppRadii.sm),
+                            ),
+                            child: SelectableText(
+                              _tempKey,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.5,
+                                fontFamily: 'monospace',
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: 14,
+                                color: colors.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  '有效期至 $_tempKeyExpiry',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
+            if (!pullRefresh && _refreshing)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: context.appBarInset,
+                child: const SizedBox(
+                  height: 2,
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    backgroundColor: Color(0x00000000),
+                  ),
+                ),
+              ),
           ],
-        ],
+        ),
       ),
     );
   }

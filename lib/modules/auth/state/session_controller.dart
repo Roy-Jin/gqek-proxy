@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -184,12 +185,32 @@ class SessionController extends Notifier<SessionState> {
     if (state.token.isEmpty) return;
     try {
       final UserBrief user = await _api.getInfo();
+      // An unchanged profile needs no rebuild and no storage write; a refresh
+      // that rewrote SharedPreferences stalled the UI while it fsynced.
+      if (_sameUser(user, state.user) &&
+          _accounts.findByUserId(user.userId) != null) {
+        return;
+      }
       state = state.copyWith(user: user);
       _persist();
       _accounts.remember(user, state.token, state.loginMethod);
     } catch (_) {
       // About page falls back to placeholders when fields are missing.
     }
+  }
+
+  static bool _sameUser(UserBrief user, UserBrief? other) {
+    if (other == null) return false;
+    return user.userId == other.userId &&
+        user.userName == other.userName &&
+        user.nickName == other.nickName &&
+        user.schoolName == other.schoolName &&
+        user.schoolId == other.schoolId &&
+        user.avatar == other.avatar &&
+        user.className == other.className &&
+        user.userType == other.userType &&
+        user.orgName == other.orgName &&
+        listEquals(user.roles, other.roles);
   }
 
   /// Validate a saved token, adopt it, then refresh every account-scoped list.

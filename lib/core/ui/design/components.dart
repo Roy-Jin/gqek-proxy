@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../pull_to_refresh.dart';
 import '../tokens.dart';
 
 /// Section heading: an optional caption above a title, an action on the right.
@@ -599,6 +600,7 @@ class AppPageBody extends StatelessWidget {
     required this.children,
     this.controller,
     this.padding,
+    this.onRefresh,
   });
 
   final List<Widget> children;
@@ -606,6 +608,9 @@ class AppPageBody extends StatelessWidget {
 
   /// Overrides the default page padding, which leaves room for the dock.
   final EdgeInsets? padding;
+
+  /// Enables pull-to-refresh when the page offers it as its manual refresh.
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -621,7 +626,7 @@ class AppPageBody extends StatelessWidget {
           AppSpacing.page,
           dockInset + 20,
         );
-    return ListView(
+    final Widget list = ListView(
       controller: controller,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: resolved,
@@ -637,5 +642,8 @@ class AppPageBody extends StatelessWidget {
         ),
       ],
     );
+    final Future<void> Function()? onRefresh = this.onRefresh;
+    if (onRefresh == null) return list;
+    return PullToRefresh(enabled: true, onRefresh: onRefresh, child: list);
   }
 }

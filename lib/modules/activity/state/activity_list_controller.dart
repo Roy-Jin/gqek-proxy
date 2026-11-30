@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/state/session_controller.dart';
 import '../data/activity_api.dart';
@@ -15,13 +16,18 @@ class ActivityTabData {
     this.loadingMore = false,
     this.noMore = false,
     this.error = '',
+    this.refreshError = '',
   });
 
   final List<ActivityItem> rows;
   final bool loading;
   final bool loadingMore;
+
   final bool noMore;
   final String error;
+
+  /// Failure of an atomic refresh that kept the previous [rows].
+  final String refreshError;
 
   ActivityTabData copyWith({
     List<ActivityItem>? rows,
@@ -29,6 +35,7 @@ class ActivityTabData {
     bool? loadingMore,
     bool? noMore,
     String? error,
+    String? refreshError,
   }) {
     return ActivityTabData(
       rows: rows ?? this.rows,
@@ -36,6 +43,7 @@ class ActivityTabData {
       loadingMore: loadingMore ?? this.loadingMore,
       noMore: noMore ?? this.noMore,
       error: error ?? this.error,
+      refreshError: refreshError ?? this.refreshError,
     );
   }
 }
@@ -67,14 +75,34 @@ activityListProvider =
 
 /// Pagination cursors kept per tab; a tab that has never been shown loads on
 /// first visit instead of holding up the one already on screen.
+typedef _ActivityBatch = ({List<ActivityItem> items, bool noMore});
+
 class _TabCursor {
   int serverPage = 1;
   int seq = 0;
   bool started = false;
   bool loaded = false;
+  DateTime? lastLoadedAt;
+  String rowsSignature = '';
   Set<String> orgMaintainerIds = <String>{};
   Set<String> seenIds = <String>{};
+
+  bool get fresh =>
+      lastLoadedAt != null &&
+      DateTime.now().difference(lastLoadedAt!) < pageRefreshThrottle;
 }
+
+/// Identifies what the cards actually show, so a refresh that returns the
+/// same rows can skip replacing the list and its animations.
+String _activitySignature(List<ActivityItem> rows) => rows
+    .map(
+      (ActivityItem row) =>
+          '${row.activityId}|${row.status}|${row.memberNum}|${row.duration}|'
+          '${row.activityName}|${row.activityAvatarUrl}|${row.maintainerName}|'
+          '${row.activityClassifyName}|${row.activityStartTime}|'
+          '${row.activityEndTime}',
+    )
+    .join('\n');
 
 class ActivityListController extends Notifier<ActivityListState> {
   final Map<ActivityTab, _TabCursor> _cursors = <ActivityTab, _TabCursor>{};
@@ -106,7 +134,20 @@ class ActivityListController extends Notifier<ActivityListState> {
     await _load(tab, reset: true);
   }
 
-  Future<void> refresh() => _load(state.tab, reset: true);
+  /// Atomic refresh: the current rows stay on screen until the new batch is
+  /// complete, then the whole list is replaced in one state change.
+  ///
+  /// [force] is false for automatic triggers, which reuse data fetched within
+  /// [pageRefreshThrottle]. [silent] suppresses failure toasts for automatic
+  /// triggers.
+  Future<void> refresh({bool force = true, bool silent = false}) =>
+      _load(state.tab, reset: true, atomic: true, force: force, silent: silent);
+
+  void clearRefreshError() {
+    final ActivityTabData data = state.data;
+    if (data.refreshError.isEmpty) return;
+    _setTab(state.tab, data.copyWith(refreshError: ''));
+  }
 
   Future<void> loadMore() async {
     final ActivityTabData data = state.data;
@@ -131,12 +172,20 @@ class ActivityListController extends Notifier<ActivityListState> {
     );
   }
 
-  Future<void> _load(ActivityTab tab, {required bool reset}) async {
+  Future<void> _load(
+    ActivityTab tab, {
+    required bool reset,
+    bool atomic = false,
+    bool force = true,
+    bool silent = false,
+  }) async {
     final _TabCursor cursor = _cursors.putIfAbsent(tab, _TabCursor.new);
     final ActivityTabData data = _dataOf(tab);
     if (reset) {
       if (cursor.started) return;
+      if (atomic && !force && cursor.fresh) return;
     } else if (!cursor.loaded ||
+        cursor.started ||
         data.loading ||
         data.loadingMore ||
         data.noMore) {
@@ -144,41 +193,116 @@ class ActivityListController extends Notifier<ActivityListState> {
     }
     final int seq = ++cursor.seq;
     cursor.started = true;
+    // An atomic refresh with rows on screen keeps them until the new batch is
+    // ready; a first load still shows the skeleton.
+    final bool keepRows = reset && atomic && data.rows.isNotEmpty;
+    // A kept list still paginates from where it was, so the refresh walks a
+    // draft cursor and only commits it once the batch is ready.
+    final _TabCursor working = keepRows ? _TabCursor() : cursor;
+    if (keepRows) working.seq = seq;
     if (reset) {
-      cursor.serverPage = 1;
-      cursor.orgMaintainerIds = <String>{};
-      cursor.seenIds = <String>{};
+      working.serverPage = 1;
+      working.orgMaintainerIds = <String>{};
+      working.seenIds = <String>{};
     }
-    _setTab(
-      tab,
-      data.copyWith(
-        rows: reset ? const <ActivityItem>[] : data.rows,
-        loading: reset,
-        loadingMore: !reset,
-        noMore: false,
-        error: '',
-      ),
-    );
+    if (!keepRows) {
+      _setTab(
+        tab,
+        data.copyWith(
+          rows: reset ? const <ActivityItem>[] : data.rows,
+          loading: reset,
+          loadingMore: !reset,
+          noMore: false,
+          error: '',
+          refreshError: '',
+        ),
+      );
+    }
     try {
-      await _fetchBatch(tab, cursor, seq);
+      final _ActivityBatch batch = await _fetchRows(tab, working, seq);
+      if (seq != cursor.seq) return;
+      final ActivityTabData current = _dataOf(tab);
+      final List<ActivityItem> rows = reset
+          ? batch.items
+          : <ActivityItem>[...current.rows, ...batch.items];
+      final String signature = _activitySignature(rows);
+      // An automatic refresh that returns the same cards is a no-op: no state
+      // update, no list diff and no animations.
+      final bool unchanged =
+          keepRows &&
+          signature == cursor.rowsSignature &&
+          batch.noMore == current.noMore;
+      if (!unchanged) {
+        _setTab(
+          tab,
+          current.copyWith(
+            rows: rows,
+            noMore: batch.noMore,
+            loading: false,
+            loadingMore: false,
+            error: '',
+            refreshError: '',
+          ),
+        );
+        cursor.rowsSignature = signature;
+      }
+      if (keepRows) {
+        cursor.serverPage = working.serverPage;
+        cursor.orgMaintainerIds = working.orgMaintainerIds;
+        cursor.seenIds = working.seenIds;
+      }
+      cursor.lastLoadedAt = DateTime.now();
     } catch (error) {
       if (seq != cursor.seq) return;
-      _setTab(tab, _dataOf(tab).copyWith(error: errorMessage(error)));
+      final String message = errorMessage(error);
+      final ActivityTabData current = _dataOf(tab);
+      if (reset && atomic && current.rows.isNotEmpty) {
+        // A failed refresh keeps the previous rows; automatic triggers stay
+        // quiet instead of toasting on every resume.
+        if (!silent) {
+          _setTab(
+            tab,
+            current.copyWith(
+              refreshError: message,
+              loading: false,
+              loadingMore: false,
+            ),
+          );
+        }
+      } else {
+        _setTab(
+          tab,
+          current.copyWith(
+            error: message,
+            loading: false,
+            loadingMore: false,
+          ),
+        );
+      }
     } finally {
       if (seq == cursor.seq) {
-        _setTab(tab, _dataOf(tab).copyWith(loading: false, loadingMore: false));
+        final ActivityTabData current = _dataOf(tab);
+        if (current.loading || current.loadingMore) {
+          _setTab(
+            tab,
+            current.copyWith(loading: false, loadingMore: false),
+          );
+        }
         cursor.loaded = true;
         cursor.started = false;
       }
     }
   }
 
-  Future<void> _fetchBatch(
+  /// Pulls one batch without touching the visible rows, so the caller can
+  /// commit it atomically.
+  Future<_ActivityBatch> _fetchRows(
     ActivityTab tab,
     _TabCursor cursor,
     int seq,
   ) async {
     final List<Map<String, dynamic>> collected = <Map<String, dynamic>>[];
+    bool noMore = false;
 
     Future<bool> pullPage() async {
       final ApiResult result = await _api.listActivities(
@@ -190,28 +314,30 @@ class ActivityListController extends Notifier<ActivityListState> {
       result.ensureSuccess();
       cursor.serverPage++;
       if (result.rows.length < ActivityListConfig.pageSize) {
-        _setTab(tab, _dataOf(tab).copyWith(noMore: true));
+        noMore = true;
       }
       collected.addAll(result.rows);
       return true;
     }
 
-    if (!await pullPage()) return;
+    if (!await pullPage()) {
+      return (items: const <ActivityItem>[], noMore: noMore);
+    }
     _collectAnchors(cursor, collected);
     List<ActivityItem> items = _selectOrgRows(tab, cursor, collected);
 
-    if (items.length < ActivityListConfig.minBatchItems &&
-        !_dataOf(tab).noMore) {
-      if (!await pullPage()) return;
+    if (items.length < ActivityListConfig.minBatchItems && !noMore) {
+      if (!await pullPage()) {
+        return (items: items, noMore: noMore);
+      }
       _collectAnchors(cursor, collected);
       items = _selectOrgRows(tab, cursor, collected);
     }
 
-    final ActivityTabData data = _dataOf(tab);
-    _setTab(tab, data.copyWith(rows: <ActivityItem>[...data.rows, ...items]));
     for (final ActivityItem item in items) {
       cursor.seenIds.add(item.activityId);
     }
+    return (items: items, noMore: noMore);
   }
 
   /// Org anchor: maintainerId of rows the current user created.

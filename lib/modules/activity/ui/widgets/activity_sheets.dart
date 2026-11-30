@@ -69,6 +69,29 @@ Future<T?> _openSheet<T>(BuildContext context, Widget child) {
   );
 }
 
+/// A destructive filled button: tinted glass when glass is on, a flat fill otherwise.
+ButtonStyle _dangerFilledStyle(BuildContext context, ColorScheme colors) {
+  if (!LiquidGlassScope.of(context)) {
+    return ButtonStyle.from(
+      backgroundColor: colors.errorContainer,
+      foregroundColor: colors.onErrorContainer,
+      disabledBackgroundColor: colors.surfaceContainerHighest,
+      disabledForegroundColor: colors.onSurfaceVariant,
+    );
+  }
+  return ButtonStyle.from(
+    backgroundColor: Colors.transparent,
+    foregroundColor: colors.onErrorContainer,
+    disabledBackgroundColor: Colors.transparent,
+    disabledForegroundColor: colors.onSurfaceVariant,
+    backgroundBuilder: LiquidGlass.buttonBackground(
+      (Set<WidgetState> states) => states.contains(WidgetState.disabled)
+          ? LiquidGlassStyle.regular(colors)
+          : LiquidGlassStyle.tinted(colors, colors.errorContainer),
+    ),
+  );
+}
+
 class _SheetHeader extends StatelessWidget {
   const _SheetHeader({required this.title, this.actions = const <Widget>[]});
 
@@ -598,7 +621,6 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      flex: 2,
                       child: FilledButton(
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
@@ -611,13 +633,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        style: ButtonStyle.from(
-                          backgroundColor: colors.errorContainer,
-                          foregroundColor: colors.onErrorContainer,
-                          disabledBackgroundColor:
-                              colors.surfaceContainerHighest,
-                          disabledForegroundColor: colors.onSurfaceVariant,
-                        ),
+                        style: _dangerFilledStyle(context, colors),
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
                             : () => _doCountersign('1'),
@@ -1429,18 +1445,6 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                                     color: titleColor,
                                   ),
                                 ),
-                                if (row.messageContent.isNotEmpty) ...<Widget>[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    row.messageContent,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: subtitleColor,
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
@@ -1493,13 +1497,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                   children: <Widget>[
                     Expanded(
                       child: FilledButton(
-                        style: ButtonStyle.from(
-                          backgroundColor: colors.errorContainer,
-                          foregroundColor: colors.onErrorContainer,
-                          disabledBackgroundColor:
-                              colors.surfaceContainerHighest,
-                          disabledForegroundColor: colors.onSurfaceVariant,
-                        ),
+                        style: _dangerFilledStyle(context, colors),
                         onPressed: _selected.isEmpty || _approving
                             ? null
                             : () => _askAudit(2),

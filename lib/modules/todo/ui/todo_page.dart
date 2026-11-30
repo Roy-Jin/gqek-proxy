@@ -4,11 +4,15 @@ import 'package:material_ui/material_ui.dart' show Icon, Icons;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/ui/design/design.dart';
+import '../../../core/ui/page_auto_refresh.dart';
+import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/scroll_registry.dart';
+import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
 import '../../activity/domain/activity_models.dart';
 import '../../activity/state/activity_list_controller.dart';
 import '../../activity/ui/activity_detail_page.dart';
+import '../../settings/state/settings_controller.dart';
 import '../domain/todo_models.dart';
 import '../state/todo_controller.dart';
 
@@ -26,6 +30,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
       <TodoTab, ScrollController>{};
   final TextEditingController _searchController = TextEditingController();
   bool _searching = false;
+  final ValueNotifier<bool> _manualRefreshing = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -48,8 +53,25 @@ class _TodoPageState extends ConsumerState<TodoPage> {
       ScrollRegistry.detach('todo', controller);
     }
     _searchController.dispose();
+    _manualRefreshing.dispose();
     super.dispose();
   }
+
+  /// The progress line lives outside the page state, so showing it does not
+  /// rebuild the list. Automatic refreshes stay silent.
+  Future<void> _refreshManually() async {
+    if (_manualRefreshing.value) return;
+    _manualRefreshing.value = true;
+    try {
+      await ref.read(todoControllerProvider.notifier).refresh();
+    } finally {
+      if (mounted) _manualRefreshing.value = false;
+    }
+  }
+
+  /// Pull-to-refresh keeps the spinner on the list, so it skips the top line.
+  Future<void> _pullRefresh() =>
+      ref.read(todoControllerProvider.notifier).refresh();
 
   void _onScroll(TodoTab tab) {
     final ScrollController controller = _scroll[tab]!;
@@ -135,90 +157,152 @@ class _TodoPageState extends ConsumerState<TodoPage> {
         ScrollRegistry.attach('todo', _scroll[next]!);
       },
     );
+    ref.listen<String>(
+      todoControllerProvider.select(
+        (TodoState value) => value.data.refreshError,
+      ),
+      (String? previous, String next) {
+        if (next.isEmpty) return;
+        ToastService.error(next);
+        ref.read(todoControllerProvider.notifier).clearRefreshError();
+      },
+    );
 
-    final TodoState state = ref.watch(todoControllerProvider);
+    final TodoTab tab = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.tab),
+    );
+    final String keyword = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.keyword),
+    );
+    final List<String> selectedIds = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.selectedIds),
+    );
+    final bool approving = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.approving),
+    );
+    final bool listLoading = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.data.loading),
+    );
+    final bool hasRows = ref.watch(
+      todoControllerProvider.select(
+        (TodoState value) => value.data.rows.isNotEmpty,
+      ),
+    );
+    final bool allSelected = ref.watch(
+      todoControllerProvider.select((TodoState value) => value.allSelected),
+    );
+    final bool autoRefresh = ref.watch(
+      settingsProvider.select((SettingsState value) => value.autoRefresh),
+    );
+    final ManualRefreshMode manualMode = ref.watch(
+      settingsProvider.select(
+        (SettingsState value) => value.manualRefreshMode,
+      ),
+    );
+    final bool pullRefresh = manualMode == ManualRefreshMode.pull;
     final TodoController notifier = ref.read(todoControllerProvider.notifier);
     // The audit bar doubles as the select-all entry, so it only appears
     // once the todo tab actually has rows.
-    final bool showBar =
-        state.tab == TodoTab.todo &&
-        state.data.rows.isNotEmpty &&
-        !state.data.loading;
-    final bool canAudit = state.selectedIds.isNotEmpty && !state.approving;
+    final bool showBar = tab == TodoTab.todo && hasRows && !listLoading;
+    final bool canAudit = selectedIds.isNotEmpty && !approving;
 
-    return AppPageScaffold(
-      title: '待办',
-      onTitleTap: _scrollToTop,
-      search: AppBarSearch(
-        controller: _searchController,
-        hintText: '搜索申请人、标题或内容',
-        onChanged: notifier.setKeyword,
-      ),
-      searching: _searching,
-      onSearchingChanged: _setSearching,
-      actions: <Widget>[
-        AppBarIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: '刷新',
-          onPressed: notifier.refresh,
+    return PageAutoRefresh(
+      enabled: autoRefresh,
+      onRefresh: (bool force) => ref
+          .read(todoControllerProvider.notifier)
+          .refresh(force: force, silent: true),
+      child: AppPageScaffold(
+        title: '待办',
+        onTitleTap: _scrollToTop,
+        search: AppBarSearch(
+          controller: _searchController,
+          hintText: '搜索申请人、标题或内容',
+          onChanged: notifier.setKeyword,
         ),
-      ],
-      body: Stack(
-        children: <Widget>[
-          Column(
-            children: <Widget>[
-              SizedBox(height: context.appBarInset + 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.page,
-                ),
-                child: AppTabStrip(
-                  controller: _pages,
-                  labels: TodoTab.values
-                      .map((TodoTab tab) => tab.label)
-                      .toList(growable: false),
-                  selected: state.tab.index,
-                  onSelected: _selectTab,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Expanded(
-                child: PageView(
-                  controller: _pages,
-                  onPageChanged: (int index) =>
-                      notifier.switchTab(TodoTab.values[index]),
-                  children: <Widget>[
-                    for (final TodoTab tab in TodoTab.values)
-                      _TodoTabList(
-                        tab: tab,
-                        controller: _scroll[tab]!,
-                        keyword: state.keyword,
-                        barRoom: showBar && tab == TodoTab.todo,
-                        selectedIds: state.selectedIds,
-                        onRefresh: notifier.refresh,
-                        onRetryLoadMore: notifier.retryLoadMore,
-                        onToggle: notifier.toggleSelect,
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (showBar)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: BottomInsetScope.of(context),
-              child: _AuditBar(
-                selectedCount: state.selectedIds.length,
-                allSelected: state.allSelected,
-                canAudit: canAudit,
-                onToggleAll: notifier.toggleSelectAll,
-                onApprove: () => _confirmAudit(TodoAuditStatus.approve),
-                onReject: () => _confirmAudit(TodoAuditStatus.reject),
-              ),
+        searching: _searching,
+        onSearchingChanged: _setSearching,
+        actions: <Widget>[
+          if (!pullRefresh)
+            AppBarIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: '刷新',
+              onPressed: _refreshManually,
             ),
         ],
+        body: Stack(
+          children: <Widget>[
+            Column(
+              children: <Widget>[
+                SizedBox(height: context.appBarInset + 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.page,
+                  ),
+                  child: AppTabStrip(
+                    controller: _pages,
+                    labels: TodoTab.values
+                        .map((TodoTab tab) => tab.label)
+                        .toList(growable: false),
+                    selected: tab.index,
+                    onSelected: _selectTab,
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _manualRefreshing,
+                  builder: (BuildContext context, bool refreshing, Widget? _) {
+                    return SizedBox(
+                      height: 2,
+                      width: double.infinity,
+                      child: refreshing
+                          ? const LinearProgressIndicator(
+                              minHeight: 2,
+                              backgroundColor: Color(0x00000000),
+                            )
+                          : null,
+                    );
+                  },
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: PageView(
+                    controller: _pages,
+                    onPageChanged: (int index) =>
+                        notifier.switchTab(TodoTab.values[index]),
+                    children: <Widget>[
+                      for (final TodoTab tab in TodoTab.values)
+                        _TodoTabList(
+                          tab: tab,
+                          controller: _scroll[tab]!,
+                          keyword: keyword,
+                          barRoom: showBar && tab == TodoTab.todo,
+                          selectedIds: selectedIds,
+                          pullRefresh: pullRefresh,
+                          onPullRefresh: _pullRefresh,
+                          onRefresh: _refreshManually,
+                          onRetryLoadMore: notifier.retryLoadMore,
+                          onToggle: notifier.toggleSelect,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (showBar)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: BottomInsetScope.of(context),
+                child: _AuditBar(
+                  selectedCount: selectedIds.length,
+                  allSelected: allSelected,
+                  canAudit: canAudit,
+                  onToggleAll: notifier.toggleSelectAll,
+                  onApprove: () => _confirmAudit(TodoAuditStatus.approve),
+                  onReject: () => _confirmAudit(TodoAuditStatus.reject),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -231,6 +315,8 @@ class _TodoTabList extends ConsumerWidget {
     required this.keyword,
     required this.barRoom,
     required this.selectedIds,
+    required this.pullRefresh,
+    required this.onPullRefresh,
     required this.onRefresh,
     required this.onRetryLoadMore,
     required this.onToggle,
@@ -241,6 +327,8 @@ class _TodoTabList extends ConsumerWidget {
   final String keyword;
   final bool barRoom;
   final List<String> selectedIds;
+  final bool pullRefresh;
+  final Future<void> Function() onPullRefresh;
   final VoidCallback onRefresh;
   final VoidCallback onRetryLoadMore;
   final ValueChanged<String> onToggle;
@@ -256,102 +344,135 @@ class _TodoTabList extends ConsumerWidget {
     final bool selectable = tab == TodoTab.todo;
     final ActivityListState activityLists = ref.watch(activityListProvider);
 
-    return CustomScrollView(
+    if (data.rows.isEmpty) {
+      final Widget empty = CustomScrollView(
+        controller: controller,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: <Widget>[
+          ..._buildEmptySlivers(context, data),
+          SliverToBoxAdapter(child: SizedBox(height: barRoom ? 132 : 120)),
+        ],
+      );
+      return PullToRefresh(
+        enabled: pullRefresh,
+        onRefresh: onPullRefresh,
+        child: empty,
+      );
+    }
+
+    return _TodoRows(
+      rows: data.rows,
+      data: data,
+      tab: tab,
       controller: controller,
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: <Widget>[
-        ..._buildSlivers(context, data, selectable, activityLists),
-        SliverToBoxAdapter(child: SizedBox(height: barRoom ? 132 : 120)),
-      ],
+      barRoom: barRoom,
+      selectable: selectable,
+      selectedIds: selectedIds,
+      activityLists: activityLists,
+      pullRefresh: pullRefresh,
+      onPullRefresh: onPullRefresh,
+      onRetryLoadMore: onRetryLoadMore,
+      onToggle: onToggle,
     );
   }
 
-  List<Widget> _buildSlivers(
-    BuildContext context,
-    TodoTabData data,
-    bool selectable,
-    ActivityListState activityLists,
-  ) {
-    if (data.rows.isEmpty) {
-      if (data.loading) {
-        return const <Widget>[
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(child: _TodoSkeleton()),
-          ),
-        ];
-      }
-      if (data.error.isNotEmpty) {
-        return <Widget>[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 40),
-              child: AppStateView(
-                title: '加载失败',
-                description: data.error,
-                icon: const Icon(Icons.cloud_off_rounded, size: 30),
-                action: TonalButton(label: '重新加载', onPressed: onRefresh),
-              ),
-            ),
-          ),
-        ];
-      }
+  List<Widget> _buildEmptySlivers(BuildContext context, TodoTabData data) {
+    if (data.loading) {
+      return const <Widget>[
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverToBoxAdapter(child: _TodoSkeleton()),
+        ),
+      ];
+    }
+    if (data.error.isNotEmpty) {
       return <Widget>[
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(top: 48),
+            padding: const EdgeInsets.only(top: 40),
             child: AppStateView(
-              title: keyword.trim().isNotEmpty
-                  ? '没有匹配的${tab.label}'
-                  : '暂无${tab.label}消息',
-              description: keyword.trim().isNotEmpty
-                  ? '换个关键词再搜搜看'
-                  : '有人发起需要你审核的申请时，会出现在这里',
-              icon: const Icon(Icons.inbox_rounded, size: 30),
+              title: '加载失败',
+              description: data.error,
+              icon: const Icon(Icons.cloud_off_rounded, size: 30),
+              action: TonalButton(label: '重新加载', onPressed: onRefresh),
             ),
           ),
         ),
       ];
     }
-
     return <Widget>[
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        sliver: SliverList.builder(
-          itemCount: data.rows.length,
-          itemBuilder: (BuildContext context, int index) {
-            final TodoItem item = data.rows[index];
-            final ({
-              String id,
-              ActivityTab? tab,
-              String duration,
-              String cover,
-            })?
-            target = item.isActivitySignup
-                ? _activityTarget(item, activityLists)
-                : null;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.gap),
-              child: _TodoCard(
-                item: item,
-                selectable: selectable,
-                selected: selectedIds.contains(item.businessId),
-                activityId: target?.id,
-                activityTab: target?.tab,
-                activityDuration: target?.duration,
-                activityCover: target?.cover,
-                onToggle: selectable
-                    ? () => onToggle(item.businessId)
-                    : null,
-              ),
-            );
-          },
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 48),
+          child: AppStateView(
+            title: keyword.trim().isNotEmpty
+                ? '没有匹配的${tab.label}'
+                : '暂无${tab.label}消息',
+            description: keyword.trim().isNotEmpty
+                ? '换个关键词再搜搜看'
+                : '有人发起需要你审核的申请时，会出现在这里',
+            icon: const Icon(Icons.inbox_rounded, size: 30),
+          ),
         ),
       ),
-      SliverToBoxAdapter(
-        child: _Footer(data: data, onRetry: onRetryLoadMore),
-      ),
     ];
+  }
+}
+
+/// Holds the animated entries for one tab. The entries list only changes when
+/// the source rows change, so selection or activity-cache rebuilds never
+/// restart the diff.
+class _TodoRows extends StatefulWidget {
+  const _TodoRows({
+    required this.rows,
+    required this.data,
+    required this.tab,
+    required this.controller,
+    required this.barRoom,
+    required this.selectable,
+    required this.selectedIds,
+    required this.activityLists,
+    required this.pullRefresh,
+    required this.onPullRefresh,
+    required this.onRetryLoadMore,
+    required this.onToggle,
+  });
+
+  final List<TodoItem> rows;
+  final TodoTabData data;
+  final TodoTab tab;
+  final ScrollController controller;
+  final bool barRoom;
+  final bool selectable;
+  final List<String> selectedIds;
+  final ActivityListState activityLists;
+  final bool pullRefresh;
+  final Future<void> Function() onPullRefresh;
+  final VoidCallback onRetryLoadMore;
+  final ValueChanged<String> onToggle;
+
+  @override
+  State<_TodoRows> createState() => _TodoRowsState();
+}
+
+class _TodoRowsState extends State<_TodoRows> {
+  late List<_TodoEntry> _entries = _buildEntries();
+
+  List<_TodoEntry> _buildEntries() {
+    // The keyed list diffs a replaced batch: kept rows glide to their new slot
+    // while new rows grow in and removed ones collapse out.
+    return <_TodoEntry>[
+      for (final TodoItem item in widget.rows) _TodoEntry.item(item),
+      const _TodoEntry.footer(),
+    ];
+  }
+
+  @override
+  void didUpdateWidget(_TodoRows oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.rows, widget.rows)) {
+      _entries = _buildEntries();
+    }
   }
 
   /// Prefer the id in the message link; fall back to the cached activity name.
@@ -379,6 +500,64 @@ class _TodoTabList extends ConsumerWidget {
       }
     }
     return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget list = KeyedAnimatedList<_TodoEntry>(
+      items: _entries,
+      keyOf: (_TodoEntry entry) => entry.key,
+      controller: widget.controller,
+      estimatedItemExtent: 118,
+      padding: EdgeInsets.fromLTRB(16, 12, 16, widget.barRoom ? 132 : 120),
+      itemBuilder: (BuildContext context, _TodoEntry entry) {
+        if (entry.footer) {
+          return _Footer(data: widget.data, onRetry: widget.onRetryLoadMore);
+        }
+        final TodoItem item = entry.item!;
+        final ({String id, ActivityTab? tab, String duration, String cover})?
+        target = item.isActivitySignup
+            ? _activityTarget(item, widget.activityLists)
+            : null;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.gap),
+          child: _TodoCard(
+            item: item,
+            selectable: widget.selectable,
+            selected: widget.selectedIds.contains(item.businessId),
+            activityId: target?.id,
+            activityTab: target?.tab,
+            activityDuration: target?.duration,
+            activityCover: target?.cover,
+            onToggle: widget.selectable
+                ? () => widget.onToggle(item.businessId)
+                : null,
+          ),
+        );
+      },
+    );
+    return PullToRefresh(
+      enabled: widget.pullRefresh,
+      onRefresh: widget.onPullRefresh,
+      child: list,
+    );
+  }
+}
+
+/// One slot of the animated list: a todo row or the paging footer.
+class _TodoEntry {
+  const _TodoEntry.item(this.item) : footer = false;
+  const _TodoEntry.footer() : item = null, footer = true;
+
+  final TodoItem? item;
+  final bool footer;
+
+  String get key {
+    if (footer) return '__footer__';
+    final TodoItem row = item!;
+    return row.id.isNotEmpty
+        ? 'todo:${row.id}'
+        : 'todo:${row.businessId}:${row.createTime}';
   }
 }
 
@@ -520,7 +699,6 @@ class _TodoCard extends StatelessWidget {
     final Color subtitleColor = selected
         ? colors.onPrimaryContainer.withValues(alpha: 0.72)
         : colors.onSurfaceVariant;
-    final bool openable = activityId != null && activityId!.isNotEmpty;
 
     return AppCard(
       padding: EdgeInsets.fromLTRB(14, 14, selectable ? 4 : 16, 14),
@@ -597,17 +775,6 @@ class _TodoCard extends StatelessWidget {
               ],
             ),
           ),
-          if (openable) ...<Widget>[
-            const SizedBox(width: 4),
-            Padding(
-              padding: const EdgeInsets.only(top: 11),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: subtitleColor,
-              ),
-            ),
-          ],
           if (selectable) ...<Widget>[
             const SizedBox(width: 2),
             Padding(
@@ -712,23 +879,20 @@ class _AuditBar extends StatelessWidget {
       ),
     );
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: glass
-            ? LiquidGlass(
-                style: LiquidGlassStyle.pill(colors),
-                borderRadius: shape,
-                shadows: menuShadows(colors, 0.8),
-                child: content,
-              )
-            : Surface(
-                color: colors.surfaceContainer,
-                shape: RoundedSuperellipseBorder(borderRadius: shape),
-                child: content,
-              ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: glass
+          ? LiquidGlass(
+              style: LiquidGlassStyle.pill(colors),
+              borderRadius: shape,
+              shadows: menuShadows(colors, 0.8),
+              child: content,
+            )
+          : Surface(
+              color: colors.surfaceContainer,
+              shape: RoundedSuperellipseBorder(borderRadius: shape),
+              child: content,
+            ),
     );
   }
 }

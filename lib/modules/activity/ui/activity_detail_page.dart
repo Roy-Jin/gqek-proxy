@@ -9,12 +9,16 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/design/design.dart';
+import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/prism_widgets.dart';
+import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/widgets/app_states.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
 import '../../../core/utils/error_message.dart';
+import '../../settings/state/settings_controller.dart';
 import '../data/activity_api.dart';
 import '../domain/activity_models.dart';
 import 'widgets/activity_sheets.dart';
@@ -46,9 +50,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   ActivityDetail? _detail;
   ActivityTab? _resolvedTab;
   bool _loading = true;
+  bool _fetching = false;
+  DateTime? _lastLoadedAt;
   String _error = '';
   bool _signing = false;
   String _ossCover = '';
+  String _payloadSignature = '';
 
   ActivityApi get _api => ref.read(activityApiProvider);
 
@@ -58,7 +65,17 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     _fetchDetail();
   }
 
-  Future<void> _fetchDetail() async {
+  /// Atomic refresh: the current detail stays on screen until the new one
+  /// arrives. [force] is false for automatic triggers, which reuse a detail
+  /// fetched within [pageRefreshThrottle]. [silent] skips the progress state
+  /// so an automatic refresh only rebuilds when the data changes.
+  Future<void> _fetchDetail({bool force = true, bool silent = false}) async {
+    if (_fetching) return;
+    if (!force &&
+        _lastLoadedAt != null &&
+        DateTime.now().difference(_lastLoadedAt!) < pageRefreshThrottle) {
+      return;
+    }
     if (widget.activityId.isEmpty) {
       setState(() {
         _loading = false;
@@ -66,16 +83,20 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       });
       return;
     }
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+    _fetching = true;
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = '';
+      });
+    }
     final ActivityTab? preferred = _resolvedTab ?? widget.tab;
     final List<ActivityTab> candidates = preferred == null
         ? ActivityTab.values
         : <ActivityTab>[preferred];
     ActivityDetail? detail;
     String lastError = '';
+    String nextSignature = '';
     try {
       for (final ActivityTab tab in candidates) {
         try {
@@ -90,6 +111,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             throw StateError('当前分类下没有该活动');
           }
           detail = ActivityDetail.fromJson(data);
+          nextSignature = jsonEncode(data);
           _resolvedTab = tab;
           break;
         } catch (error) {
@@ -98,15 +120,31 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       }
       if (!mounted) return;
       if (detail != null) {
-        setState(() => _detail = detail);
+        // A refresh that returns the same payload skips the rebuild, so an
+        // automatic refresh never re-lays out the page.
+        final bool unchanged =
+            _detail != null && nextSignature == _payloadSignature;
+        _payloadSignature = nextSignature;
+        if (!unchanged) setState(() => _detail = detail);
+        _lastLoadedAt = DateTime.now();
         unawaited(_resolveOssCover(detail));
       } else {
-        setState(
-          () => _error = lastError.isEmpty ? '暂无活动数据' : lastError,
-        );
+        final String message = lastError.isEmpty ? '暂无活动数据' : lastError;
+        final bool hadDetail = _detail != null;
+        if (hadDetail) {
+          // A failed refresh keeps the previous detail; automatic triggers
+          // stay quiet instead of toasting on every resume.
+          if (!silent) {
+            setState(() => _error = message);
+            ToastService.error(message);
+          }
+        } else {
+          setState(() => _error = message);
+        }
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      _fetching = false;
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
@@ -253,33 +291,71 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   @override
   Widget build(BuildContext context) {
     final ActivityDetail? detail = _detail;
-    return AppSubpageScaffold(
-      title: '活动详情',
-      actions: <Widget>[
-        AppBarIconButton(
-          icon: Icons.refresh_rounded,
-          tooltip: '刷新',
-          onPressed: _fetchDetail,
-        ),
+    final bool autoRefresh = ref.watch(
+      settingsProvider.select((SettingsState value) => value.autoRefresh),
+    );
+    final bool pullRefresh = ref.watch(
+      settingsProvider.select(
+        (SettingsState value) =>
+            value.manualRefreshMode == ManualRefreshMode.pull,
+      ),
+    );
+    final Widget scroll = CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: <Widget>[
+        SliverToBoxAdapter(child: _HeroCover(cover: _cover)),
+        if (detail != null)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              14,
+              AppSpacing.page,
+              0,
+            ),
+            sliver: SliverList.list(children: _sections(detail)),
+          )
+        else
+          _stateSliver(),
+        const SliverToBoxAdapter(child: SizedBox(height: 44)),
       ],
-      body: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          SliverToBoxAdapter(child: _HeroCover(cover: _cover)),
-          if (detail != null)
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                14,
-                AppSpacing.page,
-                0,
-              ),
-              sliver: SliverList.list(children: _sections(detail)),
-            )
-          else
-            _stateSliver(),
-          const SliverToBoxAdapter(child: SizedBox(height: 44)),
+    );
+    return PageAutoRefresh(
+      enabled: autoRefresh,
+      onRefresh: (bool force) => _fetchDetail(force: force, silent: true),
+      child: AppSubpageScaffold(
+        title: '活动详情',
+        actions: <Widget>[
+          if (!pullRefresh)
+            AppBarIconButton(
+              icon: Icons.refresh_rounded,
+              tooltip: '刷新',
+              onPressed: () => _fetchDetail(),
+            ),
         ],
+        body: Stack(
+          children: <Widget>[
+            // Pull mode shows its own spinner, so the top line joins only the
+            // title-bar button.
+            PullToRefresh(
+              enabled: pullRefresh,
+              onRefresh: _fetchDetail,
+              child: scroll,
+            ),
+            if (!pullRefresh && _loading && detail != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: context.appBarInset,
+                child: const SizedBox(
+                  height: 2,
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    backgroundColor: Color(0x00000000),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
