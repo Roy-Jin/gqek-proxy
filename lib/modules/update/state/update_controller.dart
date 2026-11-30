@@ -206,6 +206,31 @@ class UpdateController extends Notifier<UpdateState> {
     );
   }
 
+  /// Stops the running download and returns to the re-downloadable state.
+  Future<void> cancelDownload() async {
+    if (state.downloadPhase != DownloadPhase.downloading) return;
+    // A restored download has no release metadata; re-check so the dialog can
+    // offer a fresh download instead of going blank.
+    final bool needsRelease = state.release == null;
+    _prepareToken?.cancel();
+    _prepareToken = null;
+    _stopPolling();
+    await NativeService.cancelUpdateDownload();
+    if (_disposed) return;
+    state = state.copyWith(
+      downloadPhase: DownloadPhase.idle,
+      clearProgress: true,
+      downloadedBytes: 0,
+      totalBytes: state.asset?.size ?? 0,
+      fileName: '',
+      downloadedVersion: '',
+      downloadError: '',
+      readyPrompt: false,
+    );
+    ToastService.info('已取消下载');
+    if (needsRelease) unawaited(check());
+  }
+
   /// Dialog close: only closes the prompt. A running download keeps going in
   /// the background and is not cancelled here.
   void dismiss() {
@@ -417,6 +442,11 @@ class UpdateController extends Notifier<UpdateState> {
     final DownloadSnapshot snapshot =
         await NativeService.updateDownloadProgress();
     if (_disposed) return;
+    // A cancel clears the phase; drop progress that arrives afterwards.
+    if (state.downloadPhase != DownloadPhase.downloading) {
+      _stopPolling();
+      return;
+    }
 
     if (snapshot.fileName.isNotEmpty && snapshot.fileName != fileName) {
       _stopPolling();

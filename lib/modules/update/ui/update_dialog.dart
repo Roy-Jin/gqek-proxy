@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons;
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/design/design.dart';
 import '../domain/update_models.dart';
 import '../state/update_controller.dart';
 import 'widgets/release_notes_view.dart';
@@ -12,6 +13,23 @@ import 'widgets/release_notes_view.dart';
 /// True while an update dialog is on screen, so the completion prompt does not
 /// stack a second copy on top.
 bool _updateDialogOpen = false;
+
+/// Cancelling is irreversible for the current transfer, so it asks first.
+Future<void> _confirmCancelDownload(
+  BuildContext context,
+  UpdateController controller,
+) async {
+  final bool confirmed = await showAppConfirm(
+    context,
+    title: '取消下载',
+    message: '取消后本次下载进度将丢失，需要重新下载安装包。',
+    confirmText: '取消下载',
+    cancelText: '继续下载',
+    danger: true,
+  );
+  if (!confirmed) return;
+  await controller.cancelDownload();
+}
 
 /// Startup/manual entry. The automatic path runs only when "启动时自动检查更新"
 /// is on: it downloads any update silently and never opens a dialog on
@@ -304,12 +322,22 @@ class _AvailableContent extends ConsumerWidget {
 
     switch (state.downloadPhase) {
       case DownloadPhase.downloading:
-        return SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: close,
-            child: const Text('后台下载'),
-          ),
+        return Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _confirmCancelDownload(context, controller),
+                child: const Text('取消下载'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: close,
+                child: const Text('后台下载'),
+              ),
+            ),
+          ],
         );
       case DownloadPhase.ready:
         return Row(
@@ -456,8 +484,25 @@ class _ProgressContent extends ConsumerWidget {
             child: const Text('关闭'),
           ),
         );
-      case DownloadPhase.idle:
       case DownloadPhase.downloading:
+        return Row(
+          children: <Widget>[
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _confirmCancelDownload(context, controller),
+                child: const Text('取消下载'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: close,
+                child: const Text('后台下载'),
+              ),
+            ),
+          ],
+        );
+      case DownloadPhase.idle:
         return SizedBox(
           width: double.infinity,
           child: OutlinedButton(
