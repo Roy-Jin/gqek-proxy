@@ -308,7 +308,8 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
   Set<String> _selected = <String>{};
   String _filter = '';
   bool _loading = true;
-  bool _counterSigning = false;
+  String _counterSigningType = '';
+  bool get _counterSigning => _counterSigningType.isNotEmpty;
   String _error = '';
 
   ActivityApi get _api => ref.read(activityApiProvider);
@@ -381,7 +382,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
     if (_selected.isEmpty || _counterSigning) return;
     final int count = _selected.length;
     final String action = signType == '0' ? '补签到' : '补签退';
-    setState(() => _counterSigning = true);
+    setState(() => _counterSigningType = signType);
     try {
       final ApiResult result = await _api.countersign(
         activityId: widget.activityId,
@@ -405,7 +406,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
       );
     } finally {
       _fetch();
-      if (mounted) setState(() => _counterSigning = false);
+      if (mounted) setState(() => _counterSigningType = '');
     }
   }
 
@@ -625,7 +626,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
                             : () => _doCountersign('0'),
-                        child: _counterSigning
+                        child: _counterSigningType == '0'
                             ? const ActivityIndicator(size: 16)
                             : const Text('补签到'),
                       ),
@@ -637,7 +638,9 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
                             : () => _doCountersign('1'),
-                        child: const Text('补签退'),
+                        child: _counterSigningType == '1'
+                            ? const ActivityIndicator(size: 16)
+                            : const Text('补签退'),
                       ),
                     ),
                   ],
@@ -1238,7 +1241,8 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
   List<SignupAuditRow> _rows = const <SignupAuditRow>[];
   Set<String> _selected = <String>{};
   bool _loading = true;
-  bool _approving = false;
+  int _approvingStatus = 0;
+  bool get _approving => _approvingStatus != 0;
   String _error = '';
 
   ActivityApi get _api => ref.read(activityApiProvider);
@@ -1306,7 +1310,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
     if (!confirmed || !mounted) return;
 
     final int count = _selected.length;
-    setState(() => _approving = true);
+    setState(() => _approvingStatus = auditStatus);
     try {
       final ApiResult result = await _api.auditInfo(
         ids: _selected.toList(growable: false),
@@ -1330,7 +1334,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
       );
     } finally {
       _fetch();
-      if (mounted) setState(() => _approving = false);
+      if (mounted) setState(() => _approvingStatus = 0);
     }
   }
 
@@ -1501,7 +1505,9 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                         onPressed: _selected.isEmpty || _approving
                             ? null
                             : () => _askAudit(2),
-                        child: const Text('驳回'),
+                        child: _approvingStatus == 2
+                            ? const ActivityIndicator(size: 16)
+                            : const Text('驳回'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1511,7 +1517,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                         onPressed: _selected.isEmpty || _approving
                             ? null
                             : () => _askAudit(1),
-                        child: _approving
+                        child: _approvingStatus == 1
                             ? const ActivityIndicator(size: 16)
                             : const Text('通过'),
                       ),
