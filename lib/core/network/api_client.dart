@@ -48,6 +48,7 @@ class ApiClient {
     String? token,
     int timeout = 30000,
     int timestampDifference = 0,
+    bool skipCrypto = false,
   }) async {
     // Only reads are retried; replaying writes could duplicate side effects.
     final bool canRetry = method.toLowerCase() == 'get';
@@ -65,6 +66,7 @@ class ApiClient {
           token: token,
           timeout: timeout,
           timestampDifference: timestampDifference,
+          skipCrypto: skipCrypto,
         );
         return _toResult(response);
       } on TimeoutException {
@@ -111,6 +113,7 @@ class ApiClient {
     String? token,
     required int timeout,
     required int timestampDifference,
+    bool skipCrypto = false,
   }) {
     return _dio
         .request<dynamic>(
@@ -130,6 +133,7 @@ class ApiClient {
                 isEncrypt: isEncrypt,
                 token: token,
                 timestampDifference: timestampDifference,
+                skipCrypto: skipCrypto,
               ),
             },
           ),
@@ -180,6 +184,7 @@ class ApiClient {
     String? token,
     int timeout = 30000,
     int timestampDifference = 0,
+    bool skipCrypto = false,
   }) {
     return request(
       url,
@@ -192,6 +197,7 @@ class ApiClient {
       token: token,
       timeout: timeout,
       timestampDifference: timestampDifference,
+      skipCrypto: skipCrypto,
     );
   }
 

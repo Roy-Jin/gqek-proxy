@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/utils/json_read.dart';
@@ -176,6 +180,50 @@ class ActivityApi {
         'ids': ids,
         'auditStatus': auditStatus,
         'auditOption': '',
+      },
+    );
+  }
+
+  /// Uploads one attachment as multipart, so it skips request encryption.
+  Future<ApiResult> uploadAttachment({
+    required String fileName,
+    String? filePath,
+    Uint8List? bytes,
+  }) async {
+    final MultipartFile part = bytes != null
+        ? MultipartFile.fromBytes(bytes, filename: fileName)
+        : await MultipartFile.fromFile(filePath!, filename: fileName);
+    final FormData form = FormData.fromMap(<String, Object?>{'file': part});
+    return _client.post(
+      '/system/oss/upload',
+      data: form,
+      skipCrypto: true,
+      timeout: 120000,
+    );
+  }
+
+  /// Recycles an uploaded attachment that was never submitted.
+  Future<ApiResult> deleteAttachment(String ossId) {
+    return _client.delete('/system/oss/$ossId');
+  }
+
+  Future<ApiResult> listOssByIds(List<String> ossIds) {
+    return _client.get('/system/oss/listByIds/${ossIds.join(',')}');
+  }
+
+  Future<ApiResult> finishActivity({
+    required String activityId,
+    required num fund,
+    required String reportContent,
+    required List<String> attachmentIds,
+  }) {
+    return _client.post(
+      '/activity/activityInfo/finish',
+      data: <String, Object?>{
+        'activityId': activityId,
+        'fund': fund,
+        'reportContent': reportContent,
+        'reportAttchment': attachmentIds.join(','),
       },
     );
   }

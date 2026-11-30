@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../crypto/crypto_service.dart';
 import '../utils/app_logger.dart';
 import 'request_crypto.dart';
 
@@ -10,6 +11,7 @@ class CryptoMeta {
     this.isEncrypt,
     this.timestampDifference = 0,
     this.token,
+    this.skipCrypto = false,
   });
 
   final bool isToken;
@@ -18,6 +20,10 @@ class CryptoMeta {
   final bool? isEncrypt;
   final int timestampDifference;
   final String? token;
+
+  /// Multipart uploads cannot be serialized or encrypted; they still carry the
+  /// token and a signature.
+  final bool skipCrypto;
 }
 
 /// Port of the axios request interceptor: encrypts payloads, signs and decrypts responses.
@@ -43,6 +49,26 @@ class CryptoInterceptor extends Interceptor {
     final String? token = meta.token ?? resolveToken();
     final bool tokenFlag = meta.isToken;
     final bool needEncrypt = meta.isEncrypt != true;
+
+    if (meta.skipCrypto) {
+      if (tokenFlag && token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
+      // Multipart bodies cannot be encrypted, but the gateway still expects a
+      // signature; the H5 client signs the empty object a FormData serializes to.
+      final int timestamp =
+          DateTime.now().millisecondsSinceEpoch - meta.timestampDifference;
+      final String digest = CryptoService.md5(Uri.encodeComponent('{}'));
+      options.headers['Signature'] = CryptoService.rsaEncrypt(
+        '$digest|$timestamp',
+      );
+      AppLogger.instance.add(
+        'http',
+        '${options.method.toUpperCase()} ${options.path} (multipart)',
+      );
+      handler.next(options);
+      return;
+    }
 
     final Map<String, String> headers = <String, String>{};
     for (final MapEntry<String, dynamic> entry in options.headers.entries) {

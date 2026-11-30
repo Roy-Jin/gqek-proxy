@@ -373,6 +373,23 @@ class StudentUser {
   String get displayName => nickName.isNotEmpty ? nickName : userName;
 }
 
+/// File metadata returned by the OSS upload and lookup endpoints.
+class OSSFileInfo {
+  const OSSFileInfo({required this.ossId, this.url = '', this.name = ''});
+
+  final String ossId;
+  final String url;
+  final String name;
+
+  factory OSSFileInfo.fromJson(Map<String, dynamic> json) {
+    return OSSFileInfo(
+      ossId: jsonText(json['ossId']),
+      url: jsonText(json['url']),
+      name: jsonText(json['name']),
+    );
+  }
+}
+
 /// Pending signup audit row from the todo list endpoint.
 class SignupAuditRow {
   const SignupAuditRow({

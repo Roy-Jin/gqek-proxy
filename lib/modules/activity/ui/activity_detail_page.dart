@@ -23,6 +23,7 @@ import '../data/activity_api.dart';
 import '../domain/activity_models.dart';
 import 'widgets/activity_sheets.dart';
 import 'widgets/activity_status_chip.dart';
+import 'widgets/finish_report_sheet.dart';
 import 'widgets/qr_preview.dart';
 
 class ActivityDetailPage extends ConsumerStatefulWidget {
@@ -56,13 +57,26 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   bool _signing = false;
   String _ossCover = '';
   String _payloadSignature = '';
+  final List<OSSFileInfo> _reportAttachments = <OSSFileInfo>[];
+
+  late final ActivityApi _cleanupApi;
 
   ActivityApi get _api => ref.read(activityApiProvider);
 
   @override
   void initState() {
     super.initState();
+    _cleanupApi = ref.read(activityApiProvider);
     _fetchDetail();
+  }
+
+  @override
+  void dispose() {
+    // Unsaved report uploads are recycled once the detail page leaves.
+    for (final OSSFileInfo file in _reportAttachments) {
+      unawaited(_cleanupApi.deleteAttachment(file.ossId));
+    }
+    super.dispose();
   }
 
   /// Atomic refresh: the current detail stays on screen until the new one
@@ -288,6 +302,15 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     );
   }
 
+  Future<void> _openFinishReport() async {
+    await showFinishReportSheet(
+      context,
+      activityId: widget.activityId,
+      attachments: _reportAttachments,
+      onChanged: _fetchDetail,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ActivityDetail? detail = _detail;
@@ -495,6 +518,22 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               ),
             ),
           ),
+      ],
+      if (detail.status == 6) ...<Widget>[
+        const SectionHeader(title: '活动结项'),
+        AppListGroup(
+          children: <Widget>[
+            AppTile(
+              leading: AppIconBadge(
+                icon: Icon(Icons.assignment_turned_in_outlined),
+              ),
+              title: '活动完结报告',
+              subtitle: '提交活动总结、经费与附件',
+              trailing: const _Chevron(),
+              onTap: _openFinishReport,
+            ),
+          ],
+        ),
       ],
       const SectionHeader(title: '时间与地点'),
       AppListGroup(
