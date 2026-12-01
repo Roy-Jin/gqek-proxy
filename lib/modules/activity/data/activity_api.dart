@@ -211,6 +211,84 @@ class ActivityApi {
     return _client.get('/system/oss/listByIds/${ossIds.join(',')}');
   }
 
+  Future<ApiResult> listTeams() {
+    return _client.get(
+      '/system/team/list',
+      params: <String, Object?>{'pageSize': 9999, 'pageNum': 1},
+    );
+  }
+
+  Future<ApiResult> listClassifies(String schoolId) {
+    return _client.get(
+      '/system/classify/list/all',
+      params: <String, Object?>{'schoolId': schoolId},
+    );
+  }
+
+  Future<ApiResult> listActivityProcesses(
+    String schoolId, {
+    required String proType,
+    String? status,
+    int? opeType,
+  }) {
+    return _client.get(
+      '/system/definition/definitionList',
+      params: <String, Object?>{
+        'schoolId': schoolId,
+        'proType': proType,
+        if (status != null) 'status': status,
+        if (opeType != null) 'opeType': opeType,
+      },
+    );
+  }
+
+  Future<ApiResult> listDepartments(String schoolId, {String? depId}) {
+    return _client.get(
+      '/system/dept/list',
+      params: <String, Object?>{
+        'schoolId': schoolId,
+        if (depId != null && depId.isNotEmpty) 'depId': depId,
+      },
+    );
+  }
+
+  Future<ApiResult> searchUsers({
+    required String schoolId,
+    required String userName,
+  }) {
+    return _client.get(
+      '/system/user/getPageUserList',
+      params: <String, Object?>{
+        'schoolId': schoolId,
+        'userName': userName,
+        'pageNum': 1,
+        'pageSize': 20,
+      },
+    );
+  }
+
+  Future<ApiResult> searchTeachers({
+    required String schoolId,
+    required String nameOrNo,
+  }) {
+    return _client.post(
+      '/qualityexpansion/blacklist/studentList',
+      data: <String, Object?>{
+        'schoolId': schoolId,
+        'nameOrNo': nameOrNo,
+        'userType': 0,
+      },
+    );
+  }
+
+  Future<ApiResult> createVolunteerActivity(Map<String, Object?> data) {
+    return _client.post('/activity/volunteer', data: data);
+  }
+
+  Future<ApiResult> createCulturalActivity(Map<String, Object?> data) {
+    return _client.post('/activity/activityInfo', data: data);
+  }
+
   Future<ApiResult> finishActivity({
     required String activityId,
     required num fund,

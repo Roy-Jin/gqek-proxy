@@ -143,6 +143,13 @@ class ActivityListController extends Notifier<ActivityListState> {
   Future<void> refresh({bool force = true, bool silent = false}) =>
       _load(state.tab, reset: true, atomic: true, force: force, silent: silent);
 
+  /// Refreshes one tab even when another tab is currently visible.
+  Future<void> refreshTab(
+    ActivityTab tab, {
+    bool force = true,
+    bool silent = false,
+  }) => _load(tab, reset: true, atomic: true, force: force, silent: silent);
+
   void clearRefreshError() {
     final ActivityTabData data = state.data;
     if (data.refreshError.isEmpty) return;

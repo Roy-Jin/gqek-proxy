@@ -10,6 +10,8 @@ class UserBrief {
     this.className = '',
     this.userType = '',
     this.orgName = '',
+    this.orgId = '',
+    this.deptId = '',
     this.roles = const <String>[],
   });
 
@@ -22,6 +24,8 @@ class UserBrief {
   final String className;
   final String userType;
   final String orgName;
+  final String orgId;
+  final String deptId;
   final List<String> roles;
 
   static UserBrief fromInfo(Map<String, dynamic> info) {
@@ -41,6 +45,8 @@ class UserBrief {
       className: _readString(raw['className']),
       userType: _readString(raw['userType']),
       orgName: _readString(raw['orgName']),
+      orgId: _readString(raw['orgId']),
+      deptId: _readString(raw['deptId']),
       roles: topRoles.isNotEmpty ? topRoles : userRoles,
     );
   }
@@ -56,6 +62,8 @@ class UserBrief {
       className: _readString(json['className']),
       userType: _readString(json['userType']),
       orgName: _readString(json['orgName']),
+      orgId: _readString(json['orgId']),
+      deptId: _readString(json['deptId']),
       roles: _readRoles(json['roles']),
     );
   }
@@ -70,6 +78,8 @@ class UserBrief {
     'className': className,
     'userType': userType,
     'orgName': orgName,
+    'orgId': orgId,
+    'deptId': deptId,
     'roles': roles,
   };
 

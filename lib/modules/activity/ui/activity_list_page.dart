@@ -11,8 +11,10 @@ import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
 import '../../settings/state/settings_controller.dart';
 import '../domain/activity_models.dart';
+import '../domain/create_activity_models.dart';
 import '../state/activity_list_controller.dart';
 import 'activity_detail_page.dart';
+import 'create_activity_page.dart';
 import 'widgets/activity_status_chip.dart';
 
 class ActivityListPage extends ConsumerStatefulWidget {
@@ -117,6 +119,23 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
     );
   }
 
+  Future<void> _openCreateActivity(ActivityCreateKind kind) async {
+    final bool? created = await BaseNavigator.push<bool>(
+      context,
+      CreateActivityFormPage(kind: kind),
+    );
+    if (created != true || !mounted) return;
+    final ActivityTab tab = kind.isCultural
+        ? ActivityTab.sports
+        : ActivityTab.volunteer;
+    final ActivityListController notifier = ref.read(
+      activityListProvider.notifier,
+    );
+    await notifier.refreshTab(tab, force: true, silent: true);
+    if (!mounted) return;
+    _selectTab(tab.index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ActivityTab tab = ref.watch(
@@ -167,6 +186,29 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         searching: _searching,
         onSearchingChanged: _setSearching,
         actions: <Widget>[
+          PopupAnchor(
+            targetBuilder: (open) => AppBarIconButton(
+              icon: Icons.add_rounded,
+              tooltip: '创建活动',
+              onPressed: open,
+            ),
+            popupBuilder: (_) => PopupMenu(
+              items: <PopupMenuItem>[
+                PopupMenuItem(
+                  label: '志愿活动',
+                  subtitle: '创建志愿服务活动',
+                  onPressed: () =>
+                      _openCreateActivity(ActivityCreateKind.volunteer),
+                ),
+                PopupMenuItem(
+                  label: '文体活动',
+                  subtitle: '创建文体活动',
+                  onPressed: () =>
+                      _openCreateActivity(ActivityCreateKind.cultural),
+                ),
+              ],
+            ),
+          ),
           if (!pullRefresh)
             AppBarIconButton(
               icon: Icons.refresh_rounded,
