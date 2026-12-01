@@ -3,8 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart'
-    show Icon, Icons, IconData;
+import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -12,7 +11,6 @@ import '../../../core/network/api_result.dart';
 import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
-import '../../../core/ui/prism_widgets.dart';
 import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/widgets/app_states.dart';
 import '../../../core/ui/toast_service.dart';
@@ -20,7 +18,10 @@ import '../../../core/ui/widgets/app_network_image.dart';
 import '../../../core/utils/error_message.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/activity_api.dart';
+import '../data/activity_edit_mapper.dart';
 import '../domain/activity_models.dart';
+import '../domain/create_activity_models.dart';
+import 'create_activity_page.dart';
 import 'widgets/activity_sheets.dart';
 import 'widgets/activity_status_chip.dart';
 import 'widgets/finish_report_sheet.dart';
@@ -49,6 +50,7 @@ class ActivityDetailPage extends ConsumerStatefulWidget {
 
 class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   ActivityDetail? _detail;
+  Map<String, dynamic>? _rawDetail;
   ActivityTab? _resolvedTab;
   bool _loading = true;
   bool _fetching = false;
@@ -57,6 +59,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   bool _signing = false;
   String _ossCover = '';
   String _payloadSignature = '';
+  // bool _cancelling = false;
   final List<OSSFileInfo> _reportAttachments = <OSSFileInfo>[];
 
   late final ActivityApi _cleanupApi;
@@ -109,6 +112,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         ? ActivityTab.values
         : <ActivityTab>[preferred];
     ActivityDetail? detail;
+    Map<String, dynamic>? rawDetail;
     String lastError = '';
     String nextSignature = '';
     try {
@@ -121,10 +125,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           result.ensureSuccess();
           final Map<String, dynamic>? data = (result.payload as Map?)
               ?.cast<String, dynamic>();
-          if (data == null || '${data['activityId'] ?? ''}' != widget.activityId) {
+          if (data == null ||
+              '${data['activityId'] ?? ''}' != widget.activityId) {
             throw StateError('当前分类下没有该活动');
           }
           detail = ActivityDetail.fromJson(data);
+          rawDetail = data;
           nextSignature = jsonEncode(data);
           _resolvedTab = tab;
           break;
@@ -134,6 +140,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       }
       if (!mounted) return;
       if (detail != null) {
+        _rawDetail = rawDetail;
         // A refresh that returns the same payload skips the rebuild, so an
         // automatic refresh never re-lays out the page.
         final bool unchanged =
@@ -274,8 +281,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     );
   }
 
-  String get _signQrAction =>
-      _signMode == _SignMode.signOut ? '签退' : '签到';
+  String get _signQrAction => _signMode == _SignMode.signOut ? '签退' : '签到';
 
   Future<void> _openMembers() async {
     await showCountersignSheet(context, activityId: widget.activityId);
@@ -309,6 +315,73 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       attachments: _reportAttachments,
       onChanged: _fetchDetail,
     );
+  }
+
+  /// Only activities that have not finished the creation audit can be edited.
+  bool get _canEdit => _detail?.status == 1;
+
+  // Cancel stays disabled until the backend audit-record requirement is
+  // confirmed; the request below already matches the H5 client.
+  //
+  // /// The entry stays until the activity is completed; the H5 client offers it
+  // /// for the same 1..6 run. Cancelled and rejected use the high codes.
+  // bool get _canCancel {
+  //   final int status = _detail?.status ?? 0;
+  //   return status >= 1 && status <= 6;
+  // }
+  //
+  // Future<void> _cancelActivity() async {
+  //   final ActivityDetail? detail = _detail;
+  //   if (detail == null || _cancelling) return;
+  //   final String? reason = await showFloatingDialog<String>(
+  //     context: context,
+  //     child: const _CancelReasonDialog(),
+  //   );
+  //   if (reason == null || !mounted) return;
+  //   setState(() => _cancelling = true);
+  //   try {
+  //     final ApiResult result = await _api.cancelActivity(
+  //       detail.activityId,
+  //       reason: reason,
+  //     );
+  //     result.ensureSuccess();
+  //     if (!mounted) return;
+  //     ToastService.success('活动已取消');
+  //     await _fetchDetail();
+  //   } catch (error) {
+  //     if (mounted) ToastService.error(errorMessage(error));
+  //   } finally {
+  //     if (mounted) setState(() => _cancelling = false);
+  //   }
+  // }
+
+  Future<void> _openEditActivity() async {
+    final ActivityDetail? detail = _detail;
+    final Map<String, dynamic>? raw = _rawDetail;
+    final ActivityTab? tab = _resolvedTab ?? widget.tab;
+    if (detail == null || raw == null || tab == null) return;
+    final ActivityEditForm form = activityEditFormFromDetail(
+      raw,
+      tab: tab,
+      coverUrl: _cover,
+    );
+    final bool? updated = await BaseNavigator.push<bool>(
+      context,
+      CreateActivityFormPage(
+        kind: tab == ActivityTab.sports
+            ? ActivityCreateKind.cultural
+            : ActivityCreateKind.volunteer,
+        editActivityId: detail.activityId,
+        initialSnapshot: form.snapshot,
+        initialProcessId: form.processId,
+        initialCover: form.cover,
+        initialAttachments: form.attachments,
+        editRaw: raw,
+      ),
+    );
+    if (updated == true && mounted) {
+      unawaited(_fetchDetail());
+    }
   }
 
   @override
@@ -348,6 +421,32 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       child: AppSubpageScaffold(
         title: '活动详情',
         actions: <Widget>[
+          if (_canEdit)
+            PopupAnchor(
+              targetBuilder: (PopupOpen open) => AppBarIconButton(
+                icon: Icons.more_horiz_rounded,
+                tooltip: '更多操作',
+                onPressed: open,
+              ),
+              popupBuilder: (_) => PopupMenu(
+                items: <PopupMenuItem>[
+                  if (_canEdit)
+                    PopupMenuItem(
+                      label: '编辑活动',
+                      subtitle: '修改待审核活动的信息',
+                      onPressed: _openEditActivity,
+                    ),
+                  // Cancel is hidden until the backend flow is confirmed.
+                  // if (_canCancel)
+                  //   PopupMenuItem(
+                  //     label: '取消活动',
+                  //     subtitle: '取消后活动将不再展示',
+                  //     danger: true,
+                  //     onPressed: _cancelActivity,
+                  //   ),
+                ],
+              ),
+            ),
           if (!pullRefresh)
             AppBarIconButton(
               icon: Icons.refresh_rounded,
@@ -416,14 +515,10 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     final ActivityTab? tab = _resolvedTab ?? widget.tab;
 
     return <Widget>[
-      _HeaderCard(
-        detail: detail,
-        tab: tab,
-        listDuration: widget.listDuration,
-      ),
-      const SectionHeader(title: '成员与报名'),
-      AppListGroup(
-        children: <Widget>[
+      _HeaderCard(detail: detail, tab: tab, listDuration: widget.listDuration),
+      AppSection(
+        title: '成员与报名',
+        items: <Widget>[
           AppTile(
             leading: AppIconBadge(icon: Icon(Icons.groups_2_outlined)),
             title: '活动成员',
@@ -463,9 +558,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         ],
       ),
       if (_showSign) ...<Widget>[
-        const SectionHeader(title: '签到管理'),
-        AppListGroup(
-          children: <Widget>[
+        AppSection(
+          title: '签到管理',
+          items: <Widget>[
             AppSegmentedTile<_SignMode>(
               title: '签到签退',
               subtitle: '开启后参与者可扫码签到',
@@ -520,9 +615,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ),
       ],
       if (detail.status == 6) ...<Widget>[
-        const SectionHeader(title: '活动结项'),
-        AppListGroup(
-          children: <Widget>[
+        AppSection(
+          title: '活动结项',
+          items: <Widget>[
             AppTile(
               leading: AppIconBadge(
                 icon: Icon(Icons.assignment_turned_in_outlined),
@@ -535,20 +630,18 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ],
         ),
       ],
-      const SectionHeader(title: '时间与地点'),
-      AppListGroup(
-        children: <Widget>[
+      AppSection(
+        title: '时间与地点',
+        items: <Widget>[
           AppTile(
             leading: AppIconBadge(icon: Icon(Icons.event_note_rounded)),
             title: '报名时间',
-            subtitle:
-                '${detail.registerStartTime} ~ ${detail.registerEndTime}',
+            subtitle: '${detail.registerStartTime} ~ ${detail.registerEndTime}',
           ),
           AppTile(
             leading: AppIconBadge(icon: Icon(Icons.calendar_month_rounded)),
             title: '活动时间',
-            subtitle:
-                '${detail.activityStartTime} ~ ${detail.activityEndTime}',
+            subtitle: '${detail.activityStartTime} ~ ${detail.activityEndTime}',
           ),
           AppTile(
             leading: AppIconBadge(icon: Icon(Icons.place_outlined)),
@@ -559,10 +652,10 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ),
         ],
       ),
-      if (detail.teachers.any((ActivityTeacher t) => t.name.isNotEmpty)) ...<Widget>[
-        const SectionHeader(title: '指导教师'),
-        AppListGroup(
-          children: <Widget>[
+      if (detail.teachers.any((ActivityTeacher t) => t.name.isNotEmpty))
+        AppSection(
+          title: '指导教师',
+          items: <Widget>[
             for (final ActivityTeacher teacher in detail.teachers)
               if (teacher.name.isNotEmpty)
                 AppTile(
@@ -572,38 +665,116 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                 ),
           ],
         ),
-      ],
-      if (detail.classHours.isNotEmpty) ...<Widget>[
-        const SectionHeader(title: '学时明细'),
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final String hour in detail.classHours)
-                AppPill(
-                  label: '$hour 学时',
-                  background: colors.primaryContainer,
-                  foreground: colors.onPrimaryContainer,
+      if (detail.classHours.isNotEmpty)
+        AppSection(
+          title: '学时明细',
+          items: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final String hour in detail.classHours)
+                    AppPill(
+                      label: '$hour 学时',
+                      background: colors.primaryContainer,
+                      foreground: colors.onPrimaryContainer,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      if (detail.content.isNotEmpty || detail.purpose.isNotEmpty)
+        AppSection(
+          title: '活动简介',
+          items: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Text(
+                detail.content.isNotEmpty ? detail.content : detail.purpose,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.75,
+                  color: colors.onSurface,
                 ),
-            ],
-          ),
+              ),
+            ),
+          ],
         ),
-      ],
-      if (detail.content.isNotEmpty || detail.purpose.isNotEmpty) ...<Widget>[
-        const SectionHeader(title: '活动说明'),
-        AppCard(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-          child: Text(
-            detail.content.isNotEmpty ? detail.content : detail.purpose,
-            style: TextStyle(fontSize: 13, height: 1.75, color: colors.onSurface),
-          ),
-        ),
-      ],
     ];
   }
 }
+
+// Cancel stays disabled until the backend audit-record requirement is
+// confirmed; kept here for when the entry is re-enabled.
+/*
+/// Asks for the cancellation reason, matching the H5 client's bottom sheet.
+class _CancelReasonDialog extends StatefulWidget {
+  const _CancelReasonDialog();
+
+  @override
+  State<_CancelReasonDialog> createState() => _CancelReasonDialogState();
+}
+
+class _CancelReasonDialogState extends State<_CancelReasonDialog> {
+  final TextEditingController _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  void _confirm() => Navigator.of(context).pop(_reason.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return AlertDialog(
+      title: '取消活动',
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('再想想'),
+        ),
+        FilledButton(onPressed: _confirm, child: const Text('提交')),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            '取消后活动将不再展示，且无法恢复。',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledInputTheme(
+            fillColor: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            child: TextField(
+              controller: _reason,
+              autofocus: true,
+              minLines: 3,
+              maxLines: 3,
+              maxLength: 300,
+              decoration: const InputDecoration(
+                hintText: '请输入取消理由',
+                isDense: true,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+*/
 
 /// Cover fading into the page: the bar stays legible on bright photos and the
 /// glass card below reads as a pane lifted off the image.
@@ -741,14 +912,13 @@ class _HeaderCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 16),
-          Container(
-            height: 1,
-            color: colors.onSurface.withValues(alpha: 0.06),
-          ),
+          Container(height: 1, color: colors.onSurface.withValues(alpha: 0.06)),
           const SizedBox(height: 14),
           Row(
             children: <Widget>[
-              Expanded(child: _Stat(label: '参与人数', value: people, unit: '人')),
+              Expanded(
+                child: _Stat(label: '参与人数', value: people, unit: '人'),
+              ),
               const _StatRule(),
               Expanded(
                 child: sports
@@ -764,7 +934,13 @@ class _HeaderCard extends StatelessWidget {
                       ),
               ),
               const _StatRule(),
-              Expanded(child: _Stat(label: '活动经费', value: fund, unit: fund == '—' ? '' : '元')),
+              Expanded(
+                child: _Stat(
+                  label: '活动经费',
+                  value: fund,
+                  unit: fund == '—' ? '' : '元',
+                ),
+              ),
             ],
           ),
         ],
@@ -916,11 +1092,7 @@ class _ActivityCover extends StatelessWidget {
               color: colors.onPrimaryContainer.withValues(alpha: 0.7),
             ),
           )
-        : AppNetworkImage(
-            url: url,
-            fit: BoxFit.cover,
-            memCacheWidth: 1080,
-          );
+        : AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 1080);
 
     return SizedBox.expand(child: image);
   }

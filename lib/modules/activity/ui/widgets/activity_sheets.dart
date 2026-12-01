@@ -276,6 +276,7 @@ class _SheetCard extends StatelessWidget {
       padding: padding,
       radius: radius,
       color: color,
+      glass: false,
       onTap: onTap,
       child: child,
     );
@@ -722,6 +723,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
   }
 
   bool _isAdmin(MemberInfo member) {
+    if (member.studentIdentity == 1) return true;
     final String adminName = widget.adminName.trim();
     final String adminPhone = widget.adminPhone.trim();
     final String memberPhone = member.phone.trim();
@@ -730,6 +732,10 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
     }
     return adminName.isNotEmpty && member.studentName.trim() == adminName;
   }
+
+  /// The activity admin and its assistants must stay in the activity.
+  bool _isProtected(MemberInfo member) =>
+      _isAdmin(member) || member.studentIdentity == 2;
 
   Future<void> _fetchMembers() async {
     setState(() {
@@ -860,6 +866,10 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
       ToastService.error('不可以移除活动管理员');
       return;
     }
+    if (member.studentIdentity == 2) {
+      ToastService.error('不可以移除协管员');
+      return;
+    }
     final bool confirmed = await showConfirmDialog(
       context,
       title: '移除成员',
@@ -986,6 +996,15 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                                       icon: Icons.shield_rounded,
                                     ),
                                   ],
+                                  if (member.studentIdentity == 2) ...<Widget>[
+                                    const SizedBox(width: 8),
+                                    StatusChip(
+                                      label: '协管员',
+                                      background: colors.secondaryContainer,
+                                      foreground: colors.onSecondaryContainer,
+                                      icon: Icons.support_agent_rounded,
+                                    ),
+                                  ],
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -1013,7 +1032,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                             ],
                           ),
                         ),
-                        if (widget.manageable && !admin)
+                        if (widget.manageable && !_isProtected(member))
                           IconButton(
                             tooltip: '移除成员',
                             onPressed: () => _askRemove(member),

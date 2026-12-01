@@ -310,21 +310,17 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     ],
                   ),
                 ),
-                AppSectionTitle(
-                  title: '已保存的账号',
-                  action: saved.isEmpty
-                      ? null
-                      : Text(
-                          '共 ${saved.length} 个',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                ),
                 if (saved.isNotEmpty)
-                  AppListGroup(
-                    children: <Widget>[
+                  AppSection(
+                    title: '已保存的账号',
+                    trailing: Text(
+                      '共 ${saved.length} 个',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    items: <Widget>[
                       for (final AccountSummary summary in saved)
                         _AccountTile(
                           summary: summary,
@@ -336,12 +332,14 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                         ),
                     ],
                   )
-                else
+                else ...<Widget>[
+                  const AppSectionTitle(title: '已保存的账号'),
                   const AppStateView(
                     icon: Icon(Icons.people_outline_rounded),
                     title: '暂无已保存的账号',
                     description: '登录其他账号后，可在这里一键切换',
                   ),
+                ],
                 if (_switchError.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 12),
                   Container(
@@ -373,9 +371,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     ),
                   ),
                 ],
-                AppSectionTitle(title: '账号操作'),
-                AppListGroup(
-                  children: <Widget>[
+                AppSection(
+                  title: '账号操作',
+                  items: <Widget>[
                     AppTile(
                       title: '添加账号',
                       subtitle: '添加和管理新的账号',
@@ -394,58 +392,67 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     ),
                   ],
                 ),
-                if (canCreateTempKey) ...<Widget>[
-                  AppSectionTitle(title: '临时密钥'),
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        TonalButton(label: '生成临时密钥', onPressed: _createTempKey),
-                        if (_tempKey.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 12),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: SurfaceLevel.inset.colorOf(colors),
-                              borderRadius: BorderRadius.circular(AppRadii.sm),
+                if (canCreateTempKey)
+                  AppSection(
+                    title: '临时密钥',
+                    items: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.all(AppSpacing.card),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            TonalButton(
+                              label: '生成临时密钥',
+                              onPressed: _createTempKey,
                             ),
-                            child: SelectableText(
-                              _tempKey,
-                              style: TextStyle(
-                                fontSize: 12,
-                                height: 1.5,
-                                fontFamily: 'monospace',
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: <Widget>[
-                              Icon(
-                                Icons.schedule_rounded,
-                                size: 14,
-                                color: colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 5),
-                              Expanded(
-                                child: Text(
-                                  '有效期至 $_tempKeyExpiry',
+                            if (_tempKey.isNotEmpty) ...<Widget>[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: SurfaceLevel.inset.colorOf(colors),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.sm,
+                                  ),
+                                ),
+                                child: SelectableText(
+                                  _tempKey,
                                   style: TextStyle(
                                     fontSize: 12,
+                                    height: 1.5,
+                                    fontFamily: 'monospace',
                                     color: colors.onSurfaceVariant,
                                   ),
                                 ),
                               ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: <Widget>[
+                                  Icon(
+                                    Icons.schedule_rounded,
+                                    size: 14,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      '有效期至 $_tempKeyExpiry',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ],
-                          ),
-                        ],
-                      ],
-                    ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
               ],
             ),
             if (!pullRefresh && _refreshing)

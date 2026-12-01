@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/app_storage.dart';
 import '../../modules/activity/data/activity_api.dart';
+import '../../modules/activity/data/activity_form_store.dart';
 import '../../modules/auth/data/auth_api.dart';
 import '../../modules/auth/state/session_controller.dart';
 
@@ -24,6 +25,11 @@ final Provider<AuthApi> authApiProvider = Provider<AuthApi>(
 final Provider<ActivityApi> activityApiProvider = Provider<ActivityApi>(
   (Ref ref) => ActivityApi(ref.watch(apiClientProvider)),
 );
+
+final Provider<ActivityFormStore> activityFormStoreProvider =
+    Provider<ActivityFormStore>(
+      (Ref ref) => ActivityFormStore(ref.watch(appStorageProvider)),
+    );
 
 /// Reads the token lazily so a session change never rebuilds the HTTP client.
 final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((Ref ref) {

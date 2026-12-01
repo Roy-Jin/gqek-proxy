@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/ui/design/design.dart';
-import '../../../core/ui/prism_widgets.dart';
 import 'debug_account_page.dart';
 import 'debug_bridge_page.dart';
 import 'debug_log_page.dart';
@@ -94,9 +93,9 @@ class DebugHomePage extends StatelessWidget {
               ],
             ),
           ),
-          const SectionHeader(title: '工具'),
-          AppListGroup(
-            children: <Widget>[
+          AppSection(
+            title: '工具',
+            items: <Widget>[
               for (final _DebugEntry entry in _entries)
                 AppTile(
                   leading: AppIconBadge(icon: Icon(entry.icon)),

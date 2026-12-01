@@ -392,32 +392,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-          child: Row(
-            children: <Widget>[
-              Text(
-                '已保存账号',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${saved.length}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: colors.primary,
-                ),
-              ),
-            ],
+        AppSection(
+          title: '已保存账号',
+          trailing: Text(
+            '${saved.length}',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
+            ),
           ),
-        ),
-        AppListGroup(
-          children: <Widget>[
+          items: <Widget>[
             for (final SavedAccount account in saved)
               AppTile(
                 leading: const AppIconBadge(

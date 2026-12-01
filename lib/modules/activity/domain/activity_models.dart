@@ -224,7 +224,11 @@ class ActivityDetail {
       processName: jsonText(json['processName']),
       fund: jsonText(json['fund']),
       teacherName: jsonText(json['teacherName']),
-      content: jsonText(json['content']),
+      // The detail payload carries the intro as activityMsg; content is kept
+      // as a fallback for responses that use the form's field naming.
+      content: jsonText(json['activityMsg']).isNotEmpty
+          ? jsonText(json['activityMsg'])
+          : jsonText(json['content']),
       purpose: jsonText(json['purpose']),
       teachers: jsonMapList(
         json['activitiyTeacherVoList'],
@@ -284,6 +288,7 @@ class MemberInfo {
     this.className = '',
     this.signNum = 0,
     this.signOutNum = 0,
+    this.studentIdentity = 0,
     this.avatarUrl = '',
     this.phone = '',
   });
@@ -297,6 +302,9 @@ class MemberInfo {
   final String className;
   final int signNum;
   final int signOutNum;
+
+  /// 0 normal member, 1 activity admin, 2 assistant.
+  final int studentIdentity;
   final String avatarUrl;
   final String phone;
 
@@ -311,6 +319,7 @@ class MemberInfo {
       className: jsonText(json['className']),
       signNum: jsonInt(json['signNum']),
       signOutNum: jsonInt(json['signOutNum']),
+      studentIdentity: jsonInt(json['studentIdentity']),
       avatarUrl: jsonText(json['avatarUrl']),
       phone: jsonText(json['phone']),
     );

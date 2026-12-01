@@ -19,6 +19,7 @@ class AppListRow extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.danger = false,
+    this.required = false,
     this.isSelected = false,
     this.padding = const EdgeInsets.only(left: 16, right: 16),
     this.minHeight = 52,
@@ -30,6 +31,9 @@ class AppListRow extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool danger;
+
+  /// Draws the required marker in the error colour, the same as form tiles.
+  final bool required;
   final bool isSelected;
   final EdgeInsetsGeometry padding;
   final double minHeight;
@@ -39,8 +43,17 @@ class AppListRow extends StatelessWidget {
     final ColorScheme colors = ColorScheme.of(context);
     return DecorationListItem(
       leading: leading,
-      title: Text(
-        title,
+      title: Text.rich(
+        TextSpan(
+          text: title,
+          children: <InlineSpan>[
+            if (required)
+              TextSpan(
+                text: ' *',
+                style: TextStyle(color: colors.error),
+              ),
+          ],
+        ),
         style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w500,
@@ -200,7 +213,12 @@ class AppOptionsRow<T> extends StatelessWidget {
       padding: padding,
       // As an iOS pop-up row does, a tap anywhere on the row opens the menu
       // out of its value.
-      onTap: () => openMenu?.call(),
+      onTap: () {
+        // Drop the keyboard first, or the field focused before the popup
+        // takes focus back when the menu closes.
+        FocusManager.instance.primaryFocus?.unfocus();
+        openMenu?.call();
+      },
       trailing: PopupAnchor(
         // The value is bare text, so let the platter grow around it instead of
         // starting from a solid fill.
@@ -209,7 +227,10 @@ class AppOptionsRow<T> extends StatelessWidget {
           openMenu = open;
           return _OptionsValueButton(
             label: textBuilder(value),
-            onPressed: open,
+            onPressed: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              open();
+            },
           );
         },
         popupBuilder: (_) => PopupMenu(
@@ -263,11 +284,7 @@ class _OptionsValueButton extends StatelessWidget {
               ),
             ),
           ),
-          GlyphIcon(
-            Glyphs.picker,
-            size: 16,
-            color: colors.onSurfaceVariant,
-          ),
+          GlyphIcon(Glyphs.picker, size: 16, color: colors.onSurfaceVariant),
         ],
       ),
     );
@@ -280,6 +297,9 @@ class _OptionsValueButton extends StatelessWidget {
 /// position so the run draws as a single rounded surface. The headline's top
 /// padding is the app-wide section gap, so pages never add a separator of their
 /// own and the rhythm stays the same everywhere.
+///
+/// The surface is always flat: item rows never carry liquid glass, which is
+/// reserved for title bars, cards, sheets and the dock.
 class AppSection extends StatelessWidget {
   const AppSection({
     super.key,
@@ -287,12 +307,16 @@ class AppSection extends StatelessWidget {
     this.title,
     this.caption,
     this.footer,
+    this.trailing,
   });
 
   final List<Widget> items;
   final String? title;
   final String? caption;
   final String? footer;
+
+  /// Action shown at the end of the headline, such as an add button.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -305,16 +329,63 @@ class AppSection extends StatelessWidget {
           ListHeader(
             title: title,
             caption: caption,
+            trailing: trailing,
             padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
           )
         else
           const SizedBox(height: AppSpacing.section),
         generateGroup(<Widget>[
           for (final Widget item in items)
-            Padding(padding: EdgeInsets.zero, child: _SectionItem(child: item)),
+            Padding(
+              padding: EdgeInsets.zero,
+              child: _SectionItem(child: item),
+            ),
         ]),
         if (footer != null) ListFooter(text: footer!),
       ],
+    );
+  }
+}
+
+/// A row a page builds by hand. Paints the same raised surface as an
+/// [AppListRow], so custom rows do not sit on the section's darker base.
+class AppSectionRow extends StatelessWidget {
+  const AppSectionRow({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final ItemPosition? position = ItemPositionProvider.of(context)?.position;
+    // AppListRow paints the section's hairline itself; hand-built rows have to
+    // draw it too, or the run loses its divider wherever a field tile sits.
+    final bool separated =
+        position != ItemPosition.end && position != ItemPosition.startAndEnd;
+    // One physical pixel, painted inside the row so nothing clips it away.
+    final double dpr = MediaQuery.devicePixelRatioOf(context);
+    final int pixels = (dpr * 0.75).round();
+    final double hairline = (pixels < 1 ? 1 : pixels) / dpr;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: context.raisedSurfaceLevel.colorOf(colors),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: listItemRadiusOf(position),
+        ),
+      ),
+      child: Stack(
+        children: <Widget>[
+          child,
+          if (separated)
+            Positioned(
+              left: 16,
+              right: 14,
+              bottom: 0,
+              height: hairline,
+              child: ColoredBox(color: Divider.colorOf(context)),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -11,7 +11,7 @@ import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/ui/design/design.dart';
-import '../../../core/ui/prism_widgets.dart';
+import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
 import '../../../core/utils/error_message.dart';
@@ -19,18 +19,41 @@ import '../../../core/utils/json_read.dart';
 import '../../auth/domain/user_brief.dart';
 import '../../auth/state/session_controller.dart';
 import '../data/activity_api.dart';
+import '../data/activity_form_store.dart';
 import '../domain/activity_models.dart';
 import '../domain/create_activity_models.dart';
+import 'widgets/activity_form_templates.dart';
 import 'widgets/create_activity_pickers.dart';
+import 'widgets/number_stepper.dart';
 
 const int _maxFileBytes = 10 * 1024 * 1024;
 const int _maxAttachments = 5;
 const int _maxTeachers = 5;
 
 class CreateActivityFormPage extends ConsumerStatefulWidget {
-  const CreateActivityFormPage({super.key, required this.kind});
+  const CreateActivityFormPage({
+    super.key,
+    required this.kind,
+    this.editActivityId,
+    this.initialSnapshot,
+    this.initialProcessId = '',
+    this.initialCover,
+    this.initialAttachments = const <OSSFileInfo>[],
+    this.editRaw,
+  });
 
   final ActivityCreateKind kind;
+
+  /// When set the form edits this activity instead of creating a new one.
+  final String? editActivityId;
+  final ActivityFormSnapshot? initialSnapshot;
+  final String initialProcessId;
+  final OSSFileInfo? initialCover;
+  final List<OSSFileInfo> initialAttachments;
+
+  /// The full detail payload; the update endpoint, like the H5 client, expects
+  /// the loaded object with its relation ids, not only the form fields.
+  final Map<String, Object?>? editRaw;
 
   @override
   ConsumerState<CreateActivityFormPage> createState() =>
@@ -40,6 +63,7 @@ class CreateActivityFormPage extends ConsumerStatefulWidget {
 class _CreateActivityFormPageState
     extends ConsumerState<CreateActivityFormPage> {
   late final ActivityApi _api;
+  late final ActivityFormStore _formStore;
   UserBrief? _user;
   late final String _schoolId;
   String _processId = '';
@@ -95,26 +119,51 @@ class _CreateActivityFormPageState
   int _attachTotal = 0;
   bool _submitting = false;
   bool _submitted = false;
+  bool _leaveDialogOpen = false;
   String _error = '';
 
   ActivityCreateKind get _kind => widget.kind;
   bool get _cultural => _kind.isCultural;
+  bool get _editing => widget.editActivityId != null;
+
+  /// Files that already belong to the activity being edited; leaving the form
+  /// must never recycle them.
+  late final Set<String> _initialOssIds = <String>{
+    if (widget.initialCover != null) widget.initialCover!.ossId,
+    for (final OSSFileInfo file in widget.initialAttachments) file.ossId,
+  };
 
   @override
   void initState() {
     super.initState();
     _api = ref.read(activityApiProvider);
+    _formStore = ref.read(activityFormStoreProvider);
     _user = ref.read(sessionProvider).user;
     final String? schoolId = _user?.schoolId;
     _schoolId = schoolId != null && schoolId.isNotEmpty
         ? schoolId
         : AppConfig.defaultSchoolId;
-    _loadProcess();
+    if (_editing) {
+      _processId = widget.initialProcessId;
+      final ActivityFormSnapshot? snapshot = widget.initialSnapshot;
+      if (snapshot != null) _applySnapshot(snapshot, notify: false);
+      _cover = widget.initialCover;
+      _attachments.addAll(widget.initialAttachments);
+    }
+    // Keep the activity's own workflow instead of the default first one.
+    if (!(_editing && _processId.isNotEmpty)) {
+      _loadProcess();
+    }
     if (_cultural) {
       _bootstrapCultural();
     } else {
       _loadTeams();
       _loadClassifies();
+    }
+    if (!_editing) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_restoreDraftIfAny());
+      });
     }
   }
 
@@ -134,8 +183,11 @@ class _CreateActivityFormPageState
     }
     if (!_submitted) {
       final OSSFileInfo? cover = _cover;
-      if (cover != null) unawaited(_api.deleteAttachment(cover.ossId));
+      if (cover != null && !_initialOssIds.contains(cover.ossId)) {
+        unawaited(_api.deleteAttachment(cover.ossId));
+      }
       for (final OSSFileInfo file in _attachments) {
+        if (_initialOssIds.contains(file.ossId)) continue;
         unawaited(_api.deleteAttachment(file.ossId));
       }
     }
@@ -314,8 +366,9 @@ class _CreateActivityFormPageState
       ..._ownOrgIds,
     ];
     // 1) Departments the signed-in user leads (memberFlag == 1).
-    final List<ActivityDeptOption> owned =
-        depts.where((ActivityDeptOption dept) => dept.isOwned).toList();
+    final List<ActivityDeptOption> owned = depts
+        .where((ActivityDeptOption dept) => dept.isOwned)
+        .toList();
     if (owned.isNotEmpty) {
       for (final String id in ids) {
         for (final ActivityDeptOption dept in owned) {
@@ -347,7 +400,12 @@ class _CreateActivityFormPageState
     return depts.first;
   }
 
+  /// Closes the keyboard before a picker opens. Otherwise the pushed route
+  /// restores focus to the last field when it pops and the keyboard jumps back.
+  void _dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
   Future<void> _chooseDept() async {
+    _dismissKeyboard();
     if (_loadingDepts) return;
     if (_depts.isEmpty) {
       await _loadDepts();
@@ -362,6 +420,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _chooseAdmin() async {
+    _dismissKeyboard();
     final ActivityUserCandidate? selected = await showUserPicker(
       context,
       api: _api,
@@ -377,6 +436,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _chooseTeam() async {
+    _dismissKeyboard();
     if (_loadingTeams) return;
     if (_teams.isEmpty) {
       await _loadTeams();
@@ -391,6 +451,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _chooseClassify() async {
+    _dismissKeyboard();
     if (_loadingClassifies) return;
     if (_classifies.isEmpty) {
       await _loadClassifies();
@@ -408,6 +469,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _pickRegisterRange() async {
+    _dismissKeyboard();
     final DateTime now = DateTime.now();
     final DateTimeRangeValue initial =
         _registerRange ??
@@ -429,6 +491,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _pickActivityRange() async {
+    _dismissKeyboard();
     final DateTime base = _registerRange?.end ?? DateTime.now();
     final DateTimeRangeValue initial =
         _activityRange ??
@@ -479,6 +542,7 @@ class _CreateActivityFormPageState
   }
 
   Future<void> _pickCover() async {
+    _dismissKeyboard();
     if (_uploadingCover || _submitting) return;
     final PlatformFile? file;
     try {
@@ -511,7 +575,9 @@ class _CreateActivityFormPageState
       }
       final OSSFileInfo? old = _cover;
       setState(() => _cover = uploaded);
-      if (old != null) unawaited(_api.deleteAttachment(old.ossId));
+      if (old != null && !_initialOssIds.contains(old.ossId)) {
+        unawaited(_api.deleteAttachment(old.ossId));
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = '活动海报上传失败：${errorMessage(error)}');
@@ -526,10 +592,13 @@ class _CreateActivityFormPageState
     final OSSFileInfo? old = _cover;
     if (old == null) return;
     setState(() => _cover = null);
-    unawaited(_api.deleteAttachment(old.ossId));
+    if (!_initialOssIds.contains(old.ossId)) {
+      unawaited(_api.deleteAttachment(old.ossId));
+    }
   }
 
   Future<void> _pickAttachments() async {
+    _dismissKeyboard();
     if (_uploadingAttachments || _submitting) return;
     final int remaining = _maxAttachments - _attachments.length;
     if (remaining <= 0) {
@@ -597,10 +666,13 @@ class _CreateActivityFormPageState
   void _removeAttachment(OSSFileInfo file) {
     if (_uploadingAttachments || _submitting) return;
     setState(() => _attachments.remove(file));
-    unawaited(_api.deleteAttachment(file.ossId));
+    if (!_initialOssIds.contains(file.ossId)) {
+      unawaited(_api.deleteAttachment(file.ossId));
+    }
   }
 
   Future<void> _addTeacher() async {
+    _dismissKeyboard();
     if (_teachers.length >= _maxTeachers) {
       setState(() => _error = '最多添加 $_maxTeachers 位指导老师');
       return;
@@ -634,13 +706,229 @@ class _CreateActivityFormPageState
 
   void _fail(String message) => setState(() => _error = message);
 
+  bool get _hasFormContent {
+    return _name.text.trim().isNotEmpty ||
+        _people.text.trim().isNotEmpty ||
+        _location.text.trim().isNotEmpty ||
+        _phone.text.trim().isNotEmpty ||
+        _intro.text.trim().isNotEmpty ||
+        _teachers.isNotEmpty ||
+        _registerRange != null ||
+        _activityRange != null ||
+        _cover != null ||
+        _attachments.isNotEmpty;
+  }
+
+  ActivityFormSnapshot _captureSnapshot() {
+    final DateTimeRangeValue? register = _registerRange;
+    final DateTimeRangeValue? activity = _activityRange;
+    return ActivityFormSnapshot(
+      name: _name.text.trim(),
+      people: _people.text.trim(),
+      location: _location.text.trim(),
+      phone: _phone.text.trim(),
+      intro: _intro.text.trim(),
+      fund: _fund.text.trim(),
+      studentHours: _studentHours.text.trim(),
+      assistHours: _assistHours.text.trim(),
+      adminHours: _adminHours.text.trim(),
+      degree: _degree,
+      signUpType: _signUpType,
+      checkinFlag: _checkinFlag,
+      taskFlag: _taskFlag,
+      teamId: _team?.teamId ?? '',
+      teamName: _team?.teamName ?? '',
+      deptId: _dept?.deptId ?? '',
+      deptName: _dept?.deptName ?? '',
+      classifyId: _classify?.classifyId ?? '',
+      classifyName: _classify?.classifyName ?? '',
+      adminId: _admin?.userId ?? '',
+      adminNickName: _admin?.nickName ?? '',
+      adminUserName: _admin?.userName ?? '',
+      teachers: <ActivityFormTeacher>[
+        for (final _TeacherDraft teacher in _teachers)
+          ActivityFormTeacher(
+            userId: teacher.candidate.userId,
+            nickName: teacher.candidate.nickName,
+            userName: teacher.candidate.userName,
+            instruct: teacher.instruct.text.trim(),
+            label: teacher.label.text.trim(),
+          ),
+      ],
+      registerStart: register?.start,
+      registerEnd: register?.end,
+      activityStart: activity?.start,
+      activityEnd: activity?.end,
+    );
+  }
+
+  void _applySnapshot(ActivityFormSnapshot snapshot, {bool notify = true}) {
+    _dismissKeyboard();
+    for (final _TeacherDraft teacher in _teachers) {
+      teacher.dispose();
+    }
+    _name.text = snapshot.name;
+    _people.text = snapshot.people;
+    _location.text = snapshot.location;
+    _phone.text = snapshot.phone;
+    _intro.text = snapshot.intro;
+    _fund.text = snapshot.fund;
+    _studentHours.text = snapshot.studentHours;
+    _assistHours.text = snapshot.assistHours;
+    _adminHours.text = snapshot.adminHours;
+    DateTimeRangeValue? rangeOf(DateTime? start, DateTime? end) {
+      if (start == null || end == null) return null;
+      return DateTimeRangeValue(start, end);
+    }
+
+    void apply() {
+      _teachers
+        ..clear()
+        ..addAll(<_TeacherDraft>[
+          for (final ActivityFormTeacher teacher in snapshot.teachers)
+            _TeacherDraft(
+              ActivityUserCandidate(
+                userId: teacher.userId,
+                nickName: teacher.nickName,
+                userName: teacher.userName,
+              ),
+              instruct: teacher.instruct,
+              label: teacher.label,
+            ),
+        ]);
+      _team = snapshot.teamId.isEmpty
+          ? null
+          : ActivityTeamOption(
+              teamId: snapshot.teamId,
+              teamName: snapshot.teamName,
+            );
+      _dept = snapshot.deptId.isEmpty
+          ? null
+          : ActivityDeptOption(
+              deptId: snapshot.deptId,
+              deptName: snapshot.deptName,
+            );
+      _classify = snapshot.classifyId.isEmpty
+          ? null
+          : ActivityClassifyOption(
+              classifyId: snapshot.classifyId,
+              classifyName: snapshot.classifyName,
+            );
+      _admin = snapshot.adminId.isEmpty
+          ? null
+          : ActivityUserCandidate(
+              userId: snapshot.adminId,
+              nickName: snapshot.adminNickName,
+              userName: snapshot.adminUserName,
+            );
+      _registerRange = rangeOf(snapshot.registerStart, snapshot.registerEnd);
+      _activityRange = rangeOf(snapshot.activityStart, snapshot.activityEnd);
+      _degree = snapshot.degree;
+      _signUpType = snapshot.signUpType;
+      _checkinFlag = snapshot.checkinFlag;
+      _taskFlag = snapshot.taskFlag;
+      _error = '';
+    }
+
+    if (notify) {
+      setState(apply);
+    } else {
+      apply();
+    }
+  }
+
+  Future<void> _restoreDraftIfAny() async {
+    final ActivityFormSnapshot? snapshot = _formStore.readDraft(_kind);
+    if (snapshot == null) return;
+    if (!snapshot.hasContent) {
+      await _formStore.clearDraft(_kind);
+      return;
+    }
+    if (!mounted) return;
+    final bool? restore = await showRestoreDraftDialog(context);
+    if (!mounted || restore == null) return;
+    if (restore) _applySnapshot(snapshot);
+    await _formStore.clearDraft(_kind);
+  }
+
+  Future<void> _handleBack() async {
+    if (_leaveDialogOpen || _submitting) return;
+    if (_editing) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (!_hasFormContent) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _leaveDialogOpen = true;
+    _dismissKeyboard();
+    final ActivityLeaveChoice? choice = await showLeaveDraftDialog(context);
+    _leaveDialogOpen = false;
+    if (choice == null || !mounted) return;
+    if (choice == ActivityLeaveChoice.saveDraft) {
+      await _formStore.saveDraft(_kind, _captureSnapshot());
+    } else {
+      await _formStore.clearDraft(_kind);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _saveAsTemplate() async {
+    _dismissKeyboard();
+    if (!_hasFormContent) {
+      ToastService.error('请先填写表单内容再保存模板');
+      return;
+    }
+    final String typedName = _name.text.trim();
+    final String defaultName = typedName.isEmpty
+        ? '未命名模板'
+        : typedName.length > activityTemplateNameMaxLength
+        ? typedName.substring(0, activityTemplateNameMaxLength)
+        : typedName;
+    final String? name = await showTemplateNameDialog(
+      context,
+      title: '保存模板',
+      initialName: defaultName,
+    );
+    if (name == null || !mounted) return;
+    if (_formStore.hasTemplate(_kind, name)) {
+      final bool overwrite = await showAppConfirm(
+        context,
+        title: '覆盖模板',
+        message: '已存在名为「$name」的模板，是否覆盖？',
+        confirmText: '覆盖',
+      );
+      if (!overwrite || !mounted) return;
+    }
+    await _formStore.saveTemplate(
+      _kind,
+      ActivityTemplate(
+        name: name,
+        savedAt: DateTime.now(),
+        form: _captureSnapshot(),
+      ),
+    );
+    if (mounted) ToastService.success('模板已保存');
+  }
+
+  Future<void> _openTemplates() async {
+    _dismissKeyboard();
+    final ActivityFormSnapshot? snapshot = await showActivityTemplatesSheet(
+      context,
+      store: _formStore,
+      kind: _kind,
+    );
+    if (snapshot == null || !mounted) return;
+    _applySnapshot(snapshot);
+    ToastService.success('模板已加载');
+  }
+
   Future<void> _submit() async {
     if (_submitting || _uploadingCover || _uploadingAttachments) return;
     if (_loadingProcess) return _fail('活动流程加载中，请稍候');
     if (_processId.isEmpty) {
-      return _fail(
-        _processError.isNotEmpty ? _processError : '活动流程加载失败，请返回重试',
-      );
+      return _fail(_processError.isNotEmpty ? _processError : '活动流程加载失败，请返回重试');
     }
 
     final String name = _name.text.trim();
@@ -692,9 +980,7 @@ class _CreateActivityFormPageState
     }
 
     final String fundText = _fund.text.trim();
-    final String studentHoursText = _cultural
-        ? _studentHours.text.trim()
-        : '';
+    final String studentHoursText = _cultural ? _studentHours.text.trim() : '';
     final String assistHoursText = _cultural ? _assistHours.text.trim() : '';
     final String adminHoursText = _cultural ? _adminHours.text.trim() : '';
     if (_cultural) {
@@ -702,9 +988,9 @@ class _CreateActivityFormPageState
       if (fund == null || fund < 10 || fund > 99999999) {
         return _fail('活动经费应在 10~99999999 之间');
       }
-      final int? studentHours = int.tryParse(studentHoursText);
-      final int? assistHours = int.tryParse(assistHoursText);
-      final int? adminHours = int.tryParse(adminHoursText);
+      final double? studentHours = double.tryParse(studentHoursText);
+      final double? assistHours = double.tryParse(assistHoursText);
+      final double? adminHours = double.tryParse(adminHoursText);
       if (studentHours == null || studentHours <= 0) {
         return _fail('普通成员学时不能为空');
       }
@@ -731,9 +1017,10 @@ class _CreateActivityFormPageState
     final String? undertakeId = _cultural ? maintainerId : null;
     final String? adminId = _cultural ? _admin!.userId : null;
 
-    final Map<String, Object?> payload = <String, Object?>{
+    final Map<String, Object?> formPayload = <String, Object?>{
+      if (_editing) 'activityId': widget.editActivityId,
       'activityType': _kind.activityType,
-      'activityDegree': _cultural ? _degree.toString() : '',
+      'activityDegree': _cultural || _editing ? _degree.toString() : '',
       'activitiyTeacherBoList': <Map<String, Object?>>[
         for (final _TeacherDraft teacher in _teachers)
           <String, Object?>{
@@ -781,39 +1068,46 @@ class _CreateActivityFormPageState
             .map((OSSFileInfo file) => file.ossId)
             .join(','),
       'activitiyClassHourList': <Map<String, Object?>>[
-        <String, Object?>{
-          'studentIdentity': 0,
-          'attendTime': studentHoursText,
-        },
-        <String, Object?>{
-          'studentIdentity': 1,
-          'attendTime': assistHoursText,
-        },
-        <String, Object?>{
-          'studentIdentity': 2,
-          'attendTime': adminHoursText,
-        },
+        <String, Object?>{'studentIdentity': 0, 'attendTime': studentHoursText},
+        <String, Object?>{'studentIdentity': 1, 'attendTime': assistHoursText},
+        <String, Object?>{'studentIdentity': 2, 'attendTime': adminHoursText},
       ],
       'provinceFlag': _cultural && _schoolId != '103' ? 0 : 1,
       'schoolId': _schoolId,
       'processId': _processId,
     };
 
+    final Map<String, Object?> payload = _editing
+        ? _mergeEditPayload(widget.editRaw, formPayload)
+        : formPayload;
+
     setState(() {
       _submitting = true;
       _error = '';
     });
     try {
-      final ApiResult result = _cultural
-          ? await _api.createCulturalActivity(payload)
-          : await _api.createVolunteerActivity(payload);
+      final ApiResult result;
+      if (_editing) {
+        result = _cultural
+            ? await _api.updateCulturalActivity(payload)
+            : await _api.updateVolunteerActivity(payload);
+      } else {
+        result = _cultural
+            ? await _api.createCulturalActivity(payload)
+            : await _api.createVolunteerActivity(payload);
+      }
       result.ensureSuccess();
       _submitted = true;
+      if (!_editing) unawaited(_formStore.clearDraft(_kind));
       if (!mounted) return;
       await showResultDialog(
         context,
-        title: '创建成功',
-        message: _cultural ? '文体活动已创建' : '志愿活动已创建',
+        title: _editing ? '保存成功' : '创建成功',
+        message: _editing
+            ? '活动信息已更新'
+            : _cultural
+            ? '文体活动已创建'
+            : '志愿活动已创建',
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
@@ -821,6 +1115,24 @@ class _CreateActivityFormPageState
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// Mirrors the H5 client: start from the loaded detail so relation ids ride
+  /// along, then overwrite the fields the form owns.
+  Map<String, Object?> _mergeEditPayload(
+    Map<String, Object?>? raw,
+    Map<String, Object?> form,
+  ) {
+    if (raw == null) return form;
+    final Map<String, Object?> merged = <String, Object?>{...raw, ...form};
+    final Map<String, dynamic>? rawLimit = jsonMap(raw['activitiyLimitInfoVo']);
+    if (rawLimit != null) {
+      merged['activitiyLimitInfoBo'] = <String, Object?>{
+        ...rawLimit,
+        ...?jsonMap(form['activitiyLimitInfoBo']),
+      };
+    }
+    return merged;
   }
 
   String _rangeLabel(DateTimeRangeValue? range) {
@@ -839,345 +1151,395 @@ class _CreateActivityFormPageState
     final ColorScheme colors = ColorScheme.of(context);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final bool busy = _submitting || _uploadingCover || _uploadingAttachments;
-    return AppSubpageScaffold(
-      title: _kind.pageTitle,
-      body: AppPageBody(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.page + safe.left,
-          context.appBarInset + 8,
-          AppSpacing.page + safe.right,
-          120,
-        ),
-        children: <Widget>[
-          if (_processError.isNotEmpty && !_loadingProcess)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: <Widget>[
-                  Icon(
-                    Icons.error_outline_rounded,
-                    size: 15,
-                    color: colors.error,
+    return PopScope(
+      canPop: _submitted,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (didPop) return;
+        unawaited(_handleBack());
+      },
+      child: AppSubpageScaffold(
+        title: _editing ? (_cultural ? '编辑文体活动' : '编辑志愿活动') : _kind.pageTitle,
+        actions: <Widget>[
+          if (!_editing)
+            PopupAnchor(
+              targetBuilder: (PopupOpen open) => AppBarIconButton(
+                icon: Icons.bookmarks_outlined,
+                tooltip: '模板与暂存',
+                onPressed: open,
+              ),
+              popupBuilder: (_) => PopupMenu(
+                items: <PopupMenuItem>[
+                  PopupMenuItem(
+                    label: '保存模板',
+                    subtitle: '把当前表单存为模板',
+                    onPressed: _saveAsTemplate,
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      _processError,
-                      style: TextStyle(fontSize: 12, color: colors.error),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _loadProcess,
-                    child: const Text('重试'),
+                  PopupMenuItem(
+                    label: '加载模板',
+                    subtitle: '加载、重命名或删除模板',
+                    onPressed: _openTemplates,
                   ),
                 ],
               ),
             ),
-          const SectionHeader(title: '基本信息'),
-          AppListGroup(
-            children: <Widget>[
-              _FieldTile(
-                title: '活动名称',
-                required: true,
-                child: TextField(
-                  controller: _name,
-                  enabled: !_submitting,
-                  inputFormatters: <TextInputFormatter>[
-                    LengthLimitingTextInputFormatter(50),
-                  ],
-                  decoration: const InputDecoration(
-                    hintText: '请输入活动名称',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              if (_cultural) ...<Widget>[
-                _SelectorRow(
-                  title: '主办单位',
-                  required: true,
-                  value: _dept?.deptName ?? '',
-                  hint: _deptError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
-                  loading: _loadingDepts,
-                  onTap: _chooseDept,
-                ),
-                AppOptionsRow<int>(
-                  title: '级别',
-                  options: const <int>[0, 1, 2],
-                  value: _degree,
-                  textBuilder: (int value) => switch (value) {
-                    1 => '院系',
-                    2 => '班级',
-                    _ => '校级',
-                  },
-                  onChanged: (int value) {
-                    if (_submitting) return;
-                    setState(() => _degree = value);
-                  },
-                ),
-                _SelectorRow(
-                  title: '活动管理员',
-                  required: true,
-                  value: _admin?.displayName ?? '',
-                  hint: '请选择活动管理员',
-                  onTap: _chooseAdmin,
-                ),
-              ] else ...<Widget>[
-                _SelectorRow(
-                  title: '主办单位',
-                  required: true,
-                  value: _team?.teamName ?? '',
-                  hint: _teamError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
-                  loading: _loadingTeams,
-                  onTap: _chooseTeam,
-                ),
-                _SelectorRow(
-                  title: '活动分类',
-                  required: true,
-                  value: _classify?.classifyName ?? '',
-                  hint: _classifyError.isNotEmpty ? '加载失败，点击重试' : '请选择活动分类',
-                  loading: _loadingClassifies,
-                  onTap: _chooseClassify,
-                ),
-              ],
-              _FieldTile(
-                title: _cultural ? '限制人数' : '召集人数',
-                required: true,
-                child: TextField(
-                  controller: _people,
-                  enabled: !_submitting,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  decoration: InputDecoration(
-                    hintText: _cultural ? '请输入限制人数' : '请输入召集人数',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              _SelectorRow(
-                title: '报名时间',
-                required: true,
-                value: _rangeLabel(_registerRange),
-                hint: '请选择报名时间',
-                onTap: _pickRegisterRange,
-              ),
-              _SelectorRow(
-                title: '活动时间',
-                required: true,
-                value: _rangeLabel(_activityRange),
-                hint: '请选择活动时间',
-                onTap: _pickActivityRange,
-              ),
-              _FieldTile(
-                title: '活动地点',
-                required: true,
-                child: TextField(
-                  controller: _location,
-                  enabled: !_submitting,
-                  decoration: const InputDecoration(
-                    hintText: '请输入活动地点',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              _FieldTile(
-                title: '联系方式',
-                required: true,
-                child: TextField(
-                  controller: _phone,
-                  enabled: !_submitting,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    hintText: '请输入联系方式',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              _FieldTile(
-                title: '活动简介',
-                required: true,
-                child: TextField(
-                  controller: _intro,
-                  enabled: !_submitting,
-                  minLines: 4,
-                  maxLines: 8,
-                  inputFormatters: <TextInputFormatter>[
-                    LengthLimitingTextInputFormatter(300),
-                  ],
-                  decoration: const InputDecoration(
-                    hintText: '请输入活动简介',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              if (_cultural)
-                _FieldTile(
-                  title: '活动经费(元)',
-                  child: TextField(
-                    controller: _fund,
-                    enabled: !_submitting,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+        ],
+        body: AppPageBody(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.page + safe.left,
+            context.appBarInset + 8,
+            AppSpacing.page + safe.right,
+            120,
+          ),
+          children: <Widget>[
+            if (_processError.isNotEmpty && !_loadingProcess)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 15,
+                      color: colors.error,
                     ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r'^\d*\.?\d{0,2}'),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _processError,
+                        style: TextStyle(fontSize: 12, color: colors.error),
                       ),
+                    ),
+                    TextButton(
+                      onPressed: _loadProcess,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            AppSection(
+              title: '基本信息',
+              items: <Widget>[
+                _FieldTile(
+                  title: '活动名称',
+                  required: true,
+                  child: TextField(
+                    controller: _name,
+                    enabled: !_submitting,
+                    inputFormatters: <TextInputFormatter>[
+                      LengthLimitingTextInputFormatter(50),
                     ],
                     decoration: const InputDecoration(
-                      hintText: '请输入活动经费',
+                      hintText: '请输入活动名称',
                       isDense: true,
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SectionHeader(title: '活动海报', subtitle: '必填，最多 1 张'),
-          _CoverField(
-            cover: _cover,
-            uploading: _uploadingCover,
-            onPick: _pickCover,
-            onRemove: _removeCover,
-          ),
-          const SectionHeader(
-            title: '附件（上传活动方案等）',
-            subtitle: '选填，最多 5 个',
-          ),
-          _AttachmentField(
-            attachments: _attachments,
-            uploading: _uploadingAttachments,
-            progress: _attachTotal > 0 ? '$_attachDone/$_attachTotal' : '',
-            maxCount: _maxAttachments,
-            onPick: _pickAttachments,
-            onRemove: _removeAttachment,
-          ),
-          if (_cultural) ...<Widget>[
-            const SectionHeader(title: '学时设置'),
-            AppListGroup(
-              children: <Widget>[
-                _HoursTile(
-                  title: '普通成员',
-                  controller: _studentHours,
+                if (_cultural) ...<Widget>[
+                  _SelectorRow(
+                    title: '主办单位',
+                    required: true,
+                    value: _dept?.deptName ?? '',
+                    hint: _deptError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
+                    loading: _loadingDepts,
+                    onTap: _chooseDept,
+                  ),
+                  AppOptionsRow<int>(
+                    title: '级别',
+                    options: const <int>[0, 1, 2],
+                    value: _degree,
+                    textBuilder: (int value) => switch (value) {
+                      1 => '院系',
+                      2 => '班级',
+                      _ => '校级',
+                    },
+                    onChanged: (int value) {
+                      if (_submitting) return;
+                      setState(() => _degree = value);
+                    },
+                  ),
+                  _SelectorRow(
+                    title: '活动管理员',
+                    required: true,
+                    value: _admin?.displayName ?? '',
+                    hint: '请选择活动管理员',
+                    onTap: _chooseAdmin,
+                  ),
+                ] else ...<Widget>[
+                  _SelectorRow(
+                    title: '主办单位',
+                    required: true,
+                    value: _team?.teamName ?? '',
+                    hint: _teamError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
+                    loading: _loadingTeams,
+                    onTap: _chooseTeam,
+                  ),
+                  _SelectorRow(
+                    title: '活动分类',
+                    required: true,
+                    value: _classify?.classifyName ?? '',
+                    hint: _classifyError.isNotEmpty ? '加载失败，点击重试' : '请选择活动分类',
+                    loading: _loadingClassifies,
+                    onTap: _chooseClassify,
+                  ),
+                ],
+                _NumberRow(
+                  title: _cultural ? '限制人数' : '召集人数',
+                  required: true,
+                  controller: _people,
                   enabled: !_submitting,
+                  min: 1,
+                  max: 99999,
+                  hintText: '人数',
                 ),
-                _HoursTile(
-                  title: '协管成员',
-                  controller: _assistHours,
-                  enabled: !_submitting,
+                _SelectorRow(
+                  title: '报名时间',
+                  required: true,
+                  value: _rangeLabel(_registerRange),
+                  hint: '请选择报名时间',
+                  onTap: _pickRegisterRange,
                 ),
-                _HoursTile(
-                  title: '管理员',
-                  controller: _adminHours,
-                  enabled: !_submitting,
+                _SelectorRow(
+                  title: '活动时间',
+                  required: true,
+                  value: _rangeLabel(_activityRange),
+                  hint: '请选择活动时间',
+                  onTap: _pickActivityRange,
                 ),
-              ],
-            ),
-          ],
-          SectionHeader(
-            title: '指导老师',
-            subtitle: _cultural ? '必填，最多 5 位' : '可选填，最多 5 位',
-            trailing: IconButton(
-              tooltip: '添加指导老师',
-              onPressed: _submitting ? null : _addTeacher,
-              icon: Icon(Icons.add_rounded, color: colors.primary, size: 20),
-            ),
-          ),
-          AppListGroup(
-            children: <Widget>[
-              if (_teachers.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                  child: Text(
-                    _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _cultural ? colors.error : colors.onSurfaceVariant,
+                _FieldTile(
+                  title: '活动地点',
+                  required: true,
+                  child: TextField(
+                    controller: _location,
+                    enabled: !_submitting,
+                    decoration: const InputDecoration(
+                      hintText: '请输入活动地点',
+                      isDense: true,
                     ),
                   ),
                 ),
-              for (final _TeacherDraft teacher in _teachers)
-                _TeacherRow(
-                  draft: teacher,
-                  enabled: !_submitting,
-                  showLabel: _cultural,
-                  onRemove: () => _removeTeacher(teacher),
+                _FieldTile(
+                  title: '联系方式',
+                  required: true,
+                  child: TextField(
+                    controller: _phone,
+                    enabled: !_submitting,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      hintText: '请输入联系方式',
+                      isDense: true,
+                    ),
+                  ),
                 ),
-            ],
-          ),
-          if (_cultural) ...<Widget>[
-            const SectionHeader(title: '报名信息'),
-            AppListGroup(
-              children: <Widget>[
+                _FieldTile(
+                  title: '活动简介',
+                  required: true,
+                  child: TextField(
+                    controller: _intro,
+                    enabled: !_submitting,
+                    minLines: 4,
+                    maxLines: 8,
+                    inputFormatters: <TextInputFormatter>[
+                      LengthLimitingTextInputFormatter(300),
+                    ],
+                    decoration: const InputDecoration(
+                      hintText: '请输入活动简介',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                if (_cultural)
+                  _NumberRow(
+                    title: '活动经费(元)',
+                    controller: _fund,
+                    enabled: !_submitting,
+                    min: 10,
+                    max: 99999999,
+                    step: 10,
+                    decimals: 2,
+                    width: 92,
+                    hintText: '金额',
+                  ),
+              ],
+            ),
+            AppSection(
+              title: '活动海报',
+              caption: '必填，最多 1 张',
+              items: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: _CoverField(
+                    cover: _cover,
+                    uploading: _uploadingCover,
+                    onPick: _pickCover,
+                    onRemove: _removeCover,
+                  ),
+                ),
+              ],
+            ),
+            AppSection(
+              title: '附件（上传活动方案等）',
+              caption: '选填，最多 5 个',
+              items: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: _AttachmentField(
+                    attachments: _attachments,
+                    uploading: _uploadingAttachments,
+                    progress: _attachTotal > 0
+                        ? '$_attachDone/$_attachTotal'
+                        : '',
+                    maxCount: _maxAttachments,
+                    onPick: _pickAttachments,
+                    onRemove: _removeAttachment,
+                  ),
+                ),
+              ],
+            ),
+            if (_cultural)
+              AppSection(
+                title: '学时设置',
+                items: <Widget>[
+                  _NumberRow(
+                    title: '普通成员',
+                    required: true,
+                    controller: _studentHours,
+                    enabled: !_submitting,
+                    min: 1,
+                    max: 999,
+                    step: 0.5,
+                    decimals: 1,
+                    hintText: '学时',
+                  ),
+                  _NumberRow(
+                    title: '协管成员',
+                    required: true,
+                    controller: _assistHours,
+                    enabled: !_submitting,
+                    min: 1,
+                    max: 999,
+                    step: 0.5,
+                    decimals: 1,
+                    hintText: '学时',
+                  ),
+                  _NumberRow(
+                    title: '管理员',
+                    required: true,
+                    controller: _adminHours,
+                    enabled: !_submitting,
+                    min: 1,
+                    max: 999,
+                    step: 0.5,
+                    decimals: 1,
+                    hintText: '学时',
+                  ),
+                ],
+              ),
+            AppSection(
+              title: '指导老师',
+              caption: _cultural ? '必填，最多 5 位' : '可选填，最多 5 位',
+              trailing: IconButton(
+                tooltip: '添加指导老师',
+                onPressed: _submitting ? null : _addTeacher,
+                icon: Icon(Icons.add_rounded, color: colors.primary, size: 20),
+              ),
+              items: <Widget>[
+                if (_teachers.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Text(
+                      _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: _cultural
+                            ? colors.error
+                            : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                for (final _TeacherDraft teacher in _teachers)
+                  _TeacherRow(
+                    draft: teacher,
+                    enabled: !_submitting,
+                    showLabel: _cultural,
+                    onRemove: () => _removeTeacher(teacher),
+                  ),
+              ],
+            ),
+            if (_cultural)
+              AppSection(
+                title: '报名信息',
+                items: <Widget>[
+                  AppOptionsRow<int>(
+                    title: '报名方式',
+                    options: const <int>[0, 1, 2],
+                    value: _signUpType,
+                    textBuilder: (int value) => switch (value) {
+                      1 => '个人',
+                      2 => '团队',
+                      _ => '不限',
+                    },
+                    onChanged: (int value) {
+                      if (_submitting) return;
+                      setState(() => _signUpType = value);
+                    },
+                  ),
+                ],
+              ),
+            AppSection(
+              title: '考核方式',
+              items: <Widget>[
+                if (_cultural)
+                  AppOptionsRow<int>(
+                    title: '提交作业',
+                    options: const <int>[0, 1, 2],
+                    value: _taskFlag,
+                    textBuilder: (int value) => switch (value) {
+                      1 => '是',
+                      2 => '不限',
+                      _ => '否',
+                    },
+                    onChanged: (int value) {
+                      if (_submitting) return;
+                      setState(() => _taskFlag = value);
+                    },
+                  ),
                 AppOptionsRow<int>(
-                  title: '报名方式',
-                  options: const <int>[0, 1, 2],
-                  value: _signUpType,
+                  title: '考勤标准',
+                  options: const <int>[0, 1, 2, 3],
+                  value: _checkinFlag,
                   textBuilder: (int value) => switch (value) {
-                    1 => '个人',
-                    2 => '团队',
-                    _ => '不限',
+                    1 => '签到+签退',
+                    2 => '签到',
+                    3 => '签退',
+                    _ => '无需考勤',
                   },
                   onChanged: (int value) {
                     if (_submitting) return;
-                    setState(() => _signUpType = value);
+                    setState(() => _checkinFlag = value);
                   },
                 ),
               ],
             ),
+            const SizedBox(height: 20),
           ],
-          const SectionHeader(title: '考核方式'),
-          AppListGroup(
-            children: <Widget>[
-              if (_cultural)
-                AppOptionsRow<int>(
-                  title: '提交作业',
-                  options: const <int>[0, 1, 2],
-                  value: _taskFlag,
-                  textBuilder: (int value) => switch (value) {
-                    1 => '是',
-                    2 => '不限',
-                    _ => '否',
-                  },
-                  onChanged: (int value) {
-                    if (_submitting) return;
-                    setState(() => _taskFlag = value);
-                  },
-                ),
-              AppOptionsRow<int>(
-                title: '考勤标准',
-                options: const <int>[0, 1, 2, 3],
-                value: _checkinFlag,
-                textBuilder: (int value) => switch (value) {
-                  1 => '签到+签退',
-                  2 => '签到',
-                  3 => '签退',
-                  _ => '无需考勤',
-                },
-                onChanged: (int value) {
-                  if (_submitting) return;
-                  setState(() => _checkinFlag = value);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-        ],
-      ),
-      bottomBar: _SubmitBar(
-        error: _error,
-        busy: busy,
-        submitting: _submitting,
-        onSubmit: _submit,
+        ),
+        bottomBar: _SubmitBar(
+          error: _error,
+          busy: busy,
+          submitting: _submitting,
+          label: _editing ? '保存修改' : '提交',
+          onSubmit: _submit,
+        ),
       ),
     );
   }
 }
 
 class _TeacherDraft {
-  _TeacherDraft(this.candidate)
-    : instruct = TextEditingController(text: candidate.instructTime),
-      label = TextEditingController(text: '1');
+  _TeacherDraft(this.candidate, {String? instruct, String? label})
+    : instruct = TextEditingController(
+        text: instruct ?? candidate.instructTime,
+      ),
+      label = TextEditingController(text: label ?? '1');
 
   final ActivityUserCandidate candidate;
   final TextEditingController instruct;
@@ -1203,31 +1565,33 @@ class _FieldTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text.rich(
-            TextSpan(
-              text: title,
-              children: <InlineSpan>[
-                if (required)
-                  TextSpan(
-                    text: ' *',
-                    style: TextStyle(color: colors.error),
-                  ),
-              ],
+    return AppSectionRow(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text.rich(
+              TextSpan(
+                text: title,
+                children: <InlineSpan>[
+                  if (required)
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: colors.error),
+                    ),
+                ],
+              ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 8),
-          FilledInputTheme(
-            fillColor: colors.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(12),
-            child: child,
-          ),
-        ],
+            const SizedBox(height: 8),
+            FilledInputTheme(
+              fillColor: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+              child: child,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1255,7 +1619,8 @@ class _SelectorRow extends StatelessWidget {
     final ColorScheme colors = ColorScheme.of(context);
     final bool filled = value.isNotEmpty;
     return AppListRow(
-      title: required ? '$title *' : title,
+      title: title,
+      required: required,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -1288,52 +1653,65 @@ class _SelectorRow extends StatelessWidget {
   }
 }
 
-class _HoursTile extends StatelessWidget {
-  const _HoursTile({
+class _NumberRow extends StatelessWidget {
+  const _NumberRow({
     required this.title,
     required this.controller,
     required this.enabled,
+    this.required = false,
+    this.min = 0,
+    this.max = 999999,
+    this.step = 1,
+    this.decimals = 0,
+    this.width = 56,
+    this.hintText = '0',
   });
 
   final String title;
   final TextEditingController controller;
   final bool enabled;
+  final bool required;
+  final double min;
+  final double max;
+  final double step;
+  final int decimals;
+  final double width;
+  final String hintText;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: <Widget>[
-          Text(
-            '$title *',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: SizedBox(
-              height: 38,
-              child: FilledInputTheme(
-                fillColor: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(10),
-                child: TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  textAlign: TextAlign.right,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: <TextInputFormatter>[
-                    FilteringTextInputFormatter.digitsOnly,
-                  ],
-                  decoration: const InputDecoration(
-                    hintText: '请输入学时',
-                    isDense: true,
-                  ),
-                ),
+    return AppSectionRow(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
+        child: Row(
+          children: <Widget>[
+            Text.rich(
+              TextSpan(
+                text: title,
+                children: <InlineSpan>[
+                  if (required)
+                    TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: colors.error),
+                    ),
+                ],
               ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
-          ),
-        ],
+            const Spacer(),
+            NumberStepper(
+              controller: controller,
+              enabled: enabled,
+              min: min,
+              max: max,
+              step: step,
+              decimals: decimals,
+              width: width,
+              hintText: hintText,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1378,9 +1756,7 @@ class _CoverField extends StatelessWidget {
                     ),
                   ),
                   child: uploading
-                      ? const Center(
-                          child: ActivityIndicator(size: 20),
-                        )
+                      ? const Center(child: ActivityIndicator(size: 20))
                       : file != null
                       ? AppNetworkImage(
                           url: file.url,
@@ -1678,9 +2054,7 @@ class _TeacherRow extends StatelessWidget {
                   decimal: true,
                 ),
                 inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.allow(
-                    RegExp(r'^\d*\.?\d{0,2}'),
-                  ),
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
                 ],
                 decoration: const InputDecoration(
                   hintText: '课时',
@@ -1730,12 +2104,14 @@ class _SubmitBar extends StatelessWidget {
     required this.error,
     required this.busy,
     required this.submitting,
+    required this.label,
     required this.onSubmit,
   });
 
   final String error;
   final bool busy;
   final bool submitting;
+  final String label;
   final VoidCallback onSubmit;
 
   @override
@@ -1786,7 +2162,7 @@ class _SubmitBar extends StatelessWidget {
                   onPressed: busy ? null : onSubmit,
                   child: submitting
                       ? const ActivityIndicator(size: 16)
-                      : const Text('提交'),
+                      : Text(label),
                 ),
               ),
             ],

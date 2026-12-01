@@ -289,6 +289,21 @@ class ActivityApi {
     return _client.post('/activity/activityInfo', data: data);
   }
 
+  Future<ApiResult> updateVolunteerActivity(Map<String, Object?> data) {
+    return _client.put('/activity/volunteer', data: data);
+  }
+
+  Future<ApiResult> updateCulturalActivity(Map<String, Object?> data) {
+    return _client.put('/activity/activityInfo', data: data);
+  }
+
+  Future<ApiResult> cancelActivity(String activityId, {String reason = ''}) {
+    return _client.get(
+      '/activity/activityInfo/activityCancellation',
+      params: <String, Object?>{'activityId': activityId, 'reason': reason},
+    );
+  }
+
   Future<ApiResult> finishActivity({
     required String activityId,
     required num fund,

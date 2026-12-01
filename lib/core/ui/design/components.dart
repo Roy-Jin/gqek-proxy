@@ -4,7 +4,9 @@ import 'package:prism_ui/prism_ui.dart';
 import '../pull_to_refresh.dart';
 import '../tokens.dart';
 
-/// Section heading: an optional caption above a title, an action on the right.
+/// Section heading for content that is not an [AppSection] item run, such as a
+/// card. Renders exactly like the headline [AppSection] draws, so every page
+/// keeps one section rhythm.
 class AppSectionTitle extends StatelessWidget {
   const AppSectionTitle({
     super.key,
@@ -19,43 +21,11 @@ class AppSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, AppSpacing.section, 6, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                if (caption != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      caption!.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
-                        color: colors.primary,
-                      ),
-                    ),
-                  ),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (action != null) action!,
-        ],
-      ),
+    return ListHeader(
+      title: title,
+      caption: caption,
+      trailing: action,
+      padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
     );
   }
 }
@@ -130,83 +100,6 @@ class AppCard extends StatelessWidget {
   }
 }
 
-/// A group of rows sharing one card, separated by hairlines.
-class AppListGroup extends StatelessWidget {
-  const AppListGroup({
-    super.key,
-    required this.children,
-    this.header,
-    this.footer,
-    this.glass = true,
-  });
-
-  final List<Widget> children;
-  final String? header;
-  final String? footer;
-  final bool glass;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    final List<Widget> rows = <Widget>[];
-    for (int i = 0; i < children.length; i++) {
-      if (i > 0) {
-        rows.add(
-          Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: SizedBox(
-              height: 1,
-              child: ColoredBox(
-                color: colors.onSurface.withValues(alpha: 0.06),
-              ),
-            ),
-          ),
-        );
-      }
-      rows.add(
-        ItemPositionProvider(
-          position: ItemPosition.get(i, children.length),
-          child: children[i],
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        if (header != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-            child: Text(
-              header!,
-              style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
-            ),
-          ),
-        AppCard(
-          padding: EdgeInsets.zero,
-          glass: glass,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: rows,
-          ),
-        ),
-        if (footer != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
-            child: Text(
-              footer!,
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.55,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// Rounded icon chip that leads a list row.
 ///
 /// Takes the theme's primary palette by default, so every badge follows the
@@ -248,7 +141,7 @@ class AppIconBadge extends StatelessWidget {
   }
 }
 
-/// One row inside an [AppListGroup].
+/// One row inside an [AppSection].
 class AppTile extends StatelessWidget {
   const AppTile({
     super.key,

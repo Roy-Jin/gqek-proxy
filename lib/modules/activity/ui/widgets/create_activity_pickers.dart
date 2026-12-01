@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart' show
     TimeOfDay,
     showDatePicker,
     showTimePicker;
+import 'package:material_ui/material_ui.dart'
+    as material
+    show ColorScheme, Theme, ThemeData;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../core/network/api_result.dart';
@@ -28,6 +31,34 @@ String formatActivityDateTime(DateTime value) {
       '${two(value.hour)}:${two(value.minute)}:00';
 }
 
+/// The material date and time pickers draw with a material theme, while the
+/// app only carries prism's, so without this they fall back to light defaults.
+material.ThemeData _pickerTheme(BuildContext context) {
+  final ColorScheme colors = ColorScheme.of(context);
+  return material.ThemeData(
+    colorScheme: material.ColorScheme.fromSeed(
+      seedColor: colors.primary,
+      brightness: colors.brightness,
+    ).copyWith(
+      primary: colors.primary,
+      onPrimary: colors.onPrimary,
+      primaryContainer: colors.primaryContainer,
+      onPrimaryContainer: colors.onPrimaryContainer,
+      surface: colors.surface,
+      onSurface: colors.onSurface,
+      surfaceContainerLow: colors.surfaceContainerLow,
+      surfaceContainer: colors.surfaceContainer,
+      surfaceContainerHigh: colors.surfaceContainerHigh,
+      surfaceContainerHighest: colors.surfaceContainerHighest,
+      onSurfaceVariant: colors.onSurfaceVariant,
+      outline: colors.outline,
+      outlineVariant: colors.outlineVariant,
+      error: colors.error,
+      onError: colors.onError,
+    ),
+  );
+}
+
 Future<ActivityTeamOption?> showTeamPicker(
   BuildContext context,
   List<ActivityTeamOption> teams,
@@ -40,8 +71,8 @@ Future<ActivityTeamOption?> showTeamPicker(
         if (teams.isEmpty)
           const _EmptySheetHint(text: '暂无可选团队')
         else
-          AppListGroup(
-            children: <Widget>[
+          AppSection(
+            items: <Widget>[
               for (final ActivityTeamOption team in teams)
                 AppListRow(
                   title: team.teamName,
@@ -69,8 +100,8 @@ Future<ActivityDeptOption?> showDeptPicker(
         if (depts.isEmpty)
           const _EmptySheetHint(text: '暂无可选单位')
         else
-          AppListGroup(
-            children: <Widget>[
+          AppSection(
+            items: <Widget>[
               for (final ActivityDeptOption dept in depts)
                 AppListRow(
                   title: dept.deptName,
@@ -99,8 +130,8 @@ Future<ActivityClassifyOption?> showClassifyPicker(
         if (classifies.isEmpty)
           const _EmptySheetHint(text: '暂无可选分类')
         else
-          AppListGroup(
-            children: <Widget>[
+          AppSection(
+            items: <Widget>[
               for (final ActivityClassifyOption classify in classifies)
                 AppListRow(
                   title: classify.classifyName,
@@ -350,8 +381,8 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (BuildContext context, int index) {
                       final ActivityUserCandidate user = _results[index];
-                      return AppCard(
-                        padding: EdgeInsets.zero,
+                      return ItemPositionProvider(
+                        position: ItemPosition.startAndEnd,
                         child: AppListRow(
                           title: user.displayName,
                           subtitle: user.userId,
@@ -397,6 +428,8 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
       initialDate: current,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
+      builder: (BuildContext context, Widget? child) =>
+          material.Theme(data: _pickerTheme(context), child: child!),
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -422,6 +455,8 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current),
+      builder: (BuildContext context, Widget? child) =>
+          material.Theme(data: _pickerTheme(context), child: child!),
     );
     if (picked == null || !mounted) return;
     setState(() {

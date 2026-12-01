@@ -84,8 +84,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             title: '刷新选项',
             description: '自动刷新与手动刷新的触发方式',
             children: <Widget>[
-              AppListGroup(
-                children: <Widget>[
+              AppSection(
+                items: <Widget>[
                   AppSwitchTile(
                     title: '自动刷新',
                     subtitle: '回到应用或页面时自动更新数据；关闭后仅手动刷新数据',
@@ -136,8 +136,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               ),
             ],
             children: <Widget>[
-              AppListGroup(
-                children: <Widget>[
+              AppSection(
+                items: <Widget>[
                   AppSwitchTile(
                     title: '启动时自动检查更新',
                     subtitle: '启动应用时静默检查并后台下载',

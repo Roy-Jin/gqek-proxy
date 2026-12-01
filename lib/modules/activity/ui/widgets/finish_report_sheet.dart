@@ -10,7 +10,6 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../../../app/providers/app_providers.dart';
 import '../../../../core/network/api_result.dart';
 import '../../../../core/ui/design/design.dart';
-import '../../../../core/ui/prism_widgets.dart';
 import '../../../../core/ui/widgets/app_dialogs.dart';
 import '../../../../core/ui/widgets/app_network_image.dart';
 import '../../../../core/utils/error_message.dart';
@@ -343,9 +342,9 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: <Widget>[
-              const SectionHeader(title: '报告信息'),
-              AppListGroup(
-                children: <Widget>[
+              AppSection(
+                title: '报告信息',
+                items: <Widget>[
                   _FieldTile(
                     title: '活动经费',
                     child: TextField(
@@ -384,24 +383,31 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
                   ),
                 ],
               ),
-              const SectionHeader(title: '报告附件'),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: <Widget>[
-                  for (final OSSFileInfo file in _attachments)
-                    _AttachmentThumb(
-                      file: file,
-                      size: _thumbSize,
-                      onRemove: () => _removeAttachment(file),
+              AppSection(
+                title: '报告附件',
+                items: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: <Widget>[
+                        for (final OSSFileInfo file in _attachments)
+                          _AttachmentThumb(
+                            file: file,
+                            size: _thumbSize,
+                            onRemove: () => _removeAttachment(file),
+                          ),
+                        _AddAttachmentTile(
+                          size: _thumbSize,
+                          uploading: _uploading,
+                          progress: _uploadTotal > 0
+                              ? '$_uploadDone/$_uploadTotal'
+                              : '',
+                          onTap: _pickFiles,
+                        ),
+                      ],
                     ),
-                  _AddAttachmentTile(
-                    size: _thumbSize,
-                    uploading: _uploading,
-                    progress: _uploadTotal > 0
-                        ? '$_uploadDone/$_uploadTotal'
-                        : '',
-                    onTap: _pickFiles,
                   ),
                 ],
               ),
