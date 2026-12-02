@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
+import '../../../core/network/proxy_probe.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/storage/app_storage.dart';
 import '../../../core/ui/toast_service.dart';
@@ -14,18 +15,29 @@ import '../domain/update_models.dart';
 final NotifierProvider<UpdateController, UpdateState> updateProvider =
     NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
 
+/// One download line: a proxy URL or the original GitHub URL as a fallback.
+class _DownloadCandidate {
+  const _DownloadCandidate({required this.url, required this.proxy});
+
+  final String url;
+
+  /// Proxy prefix used for this line; empty for a direct connection.
+  final String proxy;
+}
+
 class UpdateController extends Notifier<UpdateState> {
-  static const Duration _probeTimeout = Duration(milliseconds: 4000);
+  static const Duration _probeTimeout = Duration(seconds: 3);
+  static const Duration _probeBudget = Duration(milliseconds: 3200);
   static const Duration _pollInterval = Duration(milliseconds: 500);
 
-  static final Dio _probeDio = Dio(
-    BaseOptions(
-      connectTimeout: _probeTimeout,
-      sendTimeout: _probeTimeout,
-      receiveTimeout: _probeTimeout,
-      validateStatus: (int? _) => true,
-    ),
-  );
+  /// How long a line may stay silent before switching to the next one.
+  static const Duration _startupTimeout = Duration(seconds: 10);
+
+  /// How long a line may stall after it started receiving bytes.
+  static const Duration _stallTimeout = Duration(seconds: 15);
+
+  /// Grace period for the native downloader to expose its row.
+  static const Duration _snapshotGrace = Duration(seconds: 3);
 
   UpdateApi get _api => ref.read(updateApiProvider);
 
@@ -35,6 +47,16 @@ class UpdateController extends Notifier<UpdateState> {
   Timer? _pollTimer;
   List<String>? _abisCache;
   bool _disposed = false;
+
+  List<_DownloadCandidate> _candidates = const <_DownloadCandidate>[];
+  int _candidateIndex = 0;
+  _DownloadCandidate? _activeCandidate;
+  DateTime? _attemptStartedAt;
+  DateTime? _lastProgressAt;
+  int _lastProgressBytes = -1;
+  bool _switchingLine = false;
+  bool _pollBusy = false;
+  int _attemptGeneration = 0;
 
   /// Version whose ready prompt was already delivered in this session.
   String _readyPromptedVersion = '';
@@ -115,7 +137,8 @@ class UpdateController extends Notifier<UpdateState> {
       final bool newer = compareVersions(release.version, version) > 0;
 
       if (!newer) {
-        _stopPolling();
+        _attemptGeneration++;
+        _resetAttempt();
         state = state.copyWith(
           currentVersion: version,
           release: release,
@@ -155,7 +178,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// Download start shared by the automatic path and a manual retry.
   Future<void> download() async {
     final ReleaseInfo? release = state.release;
-    if (release == null || state.downloadPhase == DownloadPhase.downloading) {
+    if (release == null || state.isBusy) {
       return;
     }
     final ReleaseAsset? asset = state.asset;
@@ -208,13 +231,18 @@ class UpdateController extends Notifier<UpdateState> {
 
   /// Stops the running download and returns to the re-downloadable state.
   Future<void> cancelDownload() async {
-    if (state.downloadPhase != DownloadPhase.downloading) return;
+    final DownloadPhase phase = state.downloadPhase;
+    if (phase != DownloadPhase.downloading &&
+        phase != DownloadPhase.preparing) {
+      return;
+    }
     // A restored download has no release metadata; re-check so the dialog can
     // offer a fresh download instead of going blank.
     final bool needsRelease = state.release == null;
     _prepareToken?.cancel();
     _prepareToken = null;
-    _stopPolling();
+    _attemptGeneration++;
+    _resetAttempt();
     await NativeService.cancelUpdateDownload();
     if (_disposed) return;
     state = state.copyWith(
@@ -250,7 +278,8 @@ class UpdateController extends Notifier<UpdateState> {
   /// Delete leftover APKs. Returns the number removed, or -1 while busy.
   Future<int> clearDownloads() async {
     if (state.isBusy) return -1;
-    _stopPolling();
+    _attemptGeneration++;
+    _resetAttempt();
     await NativeService.cancelUpdateDownload();
     final int removed = await NativeService.clearUpdateDownloads();
     state = state.copyWith(
@@ -280,6 +309,10 @@ class UpdateController extends Notifier<UpdateState> {
         await NativeService.updateDownloadProgress();
     if (_disposed || snapshot.fileName.isEmpty) return;
     if (snapshot.isActive) {
+      // Unknown line after a restart: poll but do not rotate candidates.
+      _attemptGeneration++;
+      _resetAttempt();
+      _beginAttemptWindow();
       state = state.copyWith(
         downloadPhase: DownloadPhase.downloading,
         fileName: snapshot.fileName,
@@ -287,7 +320,7 @@ class UpdateController extends Notifier<UpdateState> {
         downloadedBytes: snapshot.downloaded,
         totalBytes: snapshot.total,
       );
-      _startPolling(snapshot.fileName, snapshot.version);
+      _startPolling(_attemptGeneration, snapshot.fileName, snapshot.version);
       return;
     }
     if (snapshot.isSuccess) {
@@ -326,7 +359,8 @@ class UpdateController extends Notifier<UpdateState> {
         snapshot.fileName.isNotEmpty && snapshot.version == release.version;
 
     if (sameVersion && snapshot.isSuccess) {
-      _stopPolling();
+      _attemptGeneration++;
+      _resetAttempt();
       state = state.copyWith(
         downloadPhase: DownloadPhase.ready,
         fileName: snapshot.fileName,
@@ -343,6 +377,10 @@ class UpdateController extends Notifier<UpdateState> {
     }
 
     if (sameVersion && snapshot.isActive) {
+      // Unknown line after a restart: poll but do not rotate candidates.
+      _attemptGeneration++;
+      _resetAttempt();
+      _beginAttemptWindow();
       state = state.copyWith(
         downloadPhase: DownloadPhase.downloading,
         fileName: snapshot.fileName,
@@ -351,12 +389,13 @@ class UpdateController extends Notifier<UpdateState> {
         totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
         downloadError: '',
       );
-      _startPolling(snapshot.fileName, snapshot.version);
+      _startPolling(_attemptGeneration, snapshot.fileName, snapshot.version);
       return;
     }
 
     if (!autoDownload) {
-      _stopPolling();
+      _attemptGeneration++;
+      _resetAttempt();
       if (snapshot.isActive) await NativeService.cancelUpdateDownload();
       state = state.copyWith(
         downloadPhase: DownloadPhase.idle,
@@ -371,6 +410,8 @@ class UpdateController extends Notifier<UpdateState> {
     }
 
     if (asset == null || asset.url.isEmpty) {
+      _attemptGeneration++;
+      _resetAttempt();
       state = state.copyWith(
         downloadPhase: DownloadPhase.idle,
         clearProgress: true,
@@ -385,8 +426,10 @@ class UpdateController extends Notifier<UpdateState> {
     if (_prepareToken != null) return;
     final CancelToken token = CancelToken();
     _prepareToken = token;
+    _resetAttempt();
+    final int generation = ++_attemptGeneration;
     state = state.copyWith(
-      downloadPhase: DownloadPhase.downloading,
+      downloadPhase: DownloadPhase.preparing,
       clearProgress: true,
       downloadedBytes: 0,
       totalBytes: asset.size,
@@ -397,51 +440,131 @@ class UpdateController extends Notifier<UpdateState> {
     );
 
     try {
-      final String url = await _resolveDownloadUrl(
-        asset.url,
-        state.settings,
+      final List<_DownloadCandidate> candidates = await _buildCandidates(
+        asset,
         token,
       );
-      if (token.isCancelled) return;
-
-      final StartDownloadResult result = await NativeService.startUpdateDownload(
-        url: url,
-        fileName: asset.name,
-        version: version,
-      );
-      if (token.isCancelled) {
-        if (result.isStarted) await NativeService.cancelUpdateDownload();
-        return;
-      }
-      if (!result.isStarted) {
+      if (token.isCancelled || _isStale(generation)) return;
+      if (candidates.isEmpty) {
         state = state.copyWith(
           downloadPhase: DownloadPhase.failed,
-          downloadError: result.error.isEmpty
-              ? '无法启动下载，请稍后重试'
-              : '无法启动下载：${result.error}',
+          downloadError: '该版本未提供可用的安装包',
         );
         return;
       }
-      // Ask for the completion-notification permission after queueing, so the
-      // system dialog cannot interfere with starting the download.
-      await NativeService.requestNotificationPermission();
-      _startPolling(asset.name, version);
+      _candidates = candidates;
+      _candidateIndex = 0;
+      await _beginCandidate(generation, token);
     } finally {
       if (identical(_prepareToken, token)) _prepareToken = null;
     }
   }
 
-  void _startPolling(String fileName, String version) {
+  /// Queues the current candidate in the native downloader and starts polling.
+  Future<void> _beginCandidate(int generation, [CancelToken? token]) async {
+    if (_isStale(generation) || _candidates.isEmpty) return;
+    final ReleaseAsset? asset = state.asset;
+    if (asset == null) {
+      state = state.copyWith(
+        downloadPhase: DownloadPhase.failed,
+        downloadError: '该版本未提供可用的安装包',
+      );
+      return;
+    }
+
+    final _DownloadCandidate candidate = _candidates[_candidateIndex];
+    _activeCandidate = candidate;
+    state = state.copyWith(
+      downloadPhase: DownloadPhase.downloading,
+      clearProgress: true,
+      downloadedBytes: 0,
+      totalBytes: asset.size,
+      downloadError: '',
+    );
+
+    final String version = state.downloadedVersion;
+    final StartDownloadResult result = await NativeService.startUpdateDownload(
+      url: candidate.url,
+      fileName: asset.name,
+      version: version,
+    );
+    final bool cancelled = token?.isCancelled ?? false;
+    if (cancelled || _isStale(generation)) {
+      if (result.isStarted) await NativeService.cancelUpdateDownload();
+      return;
+    }
+    if (!result.isStarted) {
+      await _nextCandidate(generation, error: result.error);
+      return;
+    }
+
+    _beginAttemptWindow();
+    _startPolling(generation, asset.name, version);
+    // Ask for the completion-notification permission after queueing, so the
+    // system dialog cannot interfere with starting the download.
+    await NativeService.requestNotificationPermission();
+  }
+
+  /// Switches to the next line; fails only after every candidate was tried.
+  Future<void> _nextCandidate(int generation, {String error = ''}) async {
+    if (_switchingLine || _isStale(generation)) return;
+    _switchingLine = true;
+    try {
+      _stopPolling();
+      await NativeService.cancelUpdateDownload();
+      if (_isStale(generation)) return;
+
+      if (_candidateIndex + 1 >= _candidates.length) {
+        final String message;
+        if (_candidates.isEmpty) {
+          message = '下载失败，请检查网络后重试';
+        } else if (error.isNotEmpty) {
+          message = '无法启动下载：$error';
+        } else {
+          message = '所有下载线路均不可用，请检查网络后重试';
+        }
+        state = state.copyWith(
+          downloadPhase: DownloadPhase.failed,
+          downloadError: message,
+        );
+        return;
+      }
+      _candidateIndex++;
+      await _beginCandidate(generation);
+    } finally {
+      _switchingLine = false;
+    }
+  }
+
+  void _startPolling(int generation, String fileName, String version) {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(_pollInterval, (Timer _) {
-      unawaited(_pollOnce(fileName, version));
+      unawaited(_pollOnce(generation, fileName, version));
     });
   }
 
-  Future<void> _pollOnce(String fileName, String version) async {
+  Future<void> _pollOnce(
+    int generation,
+    String fileName,
+    String version,
+  ) async {
+    if (_pollBusy) return;
+    _pollBusy = true;
+    try {
+      await _handlePoll(generation, fileName, version);
+    } finally {
+      _pollBusy = false;
+    }
+  }
+
+  Future<void> _handlePoll(
+    int generation,
+    String fileName,
+    String version,
+  ) async {
     final DownloadSnapshot snapshot =
         await NativeService.updateDownloadProgress();
-    if (_disposed) return;
+    if (_isStale(generation)) return;
     // A cancel clears the phase; drop progress that arrives afterwards.
     if (state.downloadPhase != DownloadPhase.downloading) {
       _stopPolling();
@@ -454,7 +577,8 @@ class UpdateController extends Notifier<UpdateState> {
     }
 
     if (snapshot.isSuccess) {
-      _stopPolling();
+      _rememberWinner(_activeCandidate);
+      _resetAttempt();
       state = state.copyWith(
         downloadPhase: DownloadPhase.ready,
         downloadProgress: 1,
@@ -471,19 +595,41 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
 
-    if (snapshot.isFailure || snapshot.status < 0) {
-      _stopPolling();
-      state = state.copyWith(
-        downloadPhase: DownloadPhase.failed,
-        downloadError: '下载失败，请检查网络后重试',
-      );
+    if (snapshot.status == DownloadSnapshot.failed) {
+      unawaited(_nextCandidate(generation));
+      return;
+    }
+
+    final DateTime now = DateTime.now();
+    final DateTime startedAt = _attemptStartedAt ?? now;
+
+    // The native row may briefly be missing right after enqueueing; a hidden
+    // download also drops its row when it finishes, so wait before judging.
+    if (snapshot.status < 0) {
+      if (now.difference(startedAt) >= _snapshotGrace) {
+        unawaited(_nextCandidate(generation));
+      }
+      return;
+    }
+
+    final int downloaded = snapshot.downloaded;
+    if (downloaded > _lastProgressBytes) {
+      _lastProgressBytes = downloaded;
+      if (downloaded > 0) _lastProgressAt = now;
+    }
+    final DateTime anchor = _lastProgressAt ?? startedAt;
+    final Duration idle = now.difference(anchor);
+    final Duration limit = downloaded > 0 ? _stallTimeout : _startupTimeout;
+    if (idle >= limit) {
+      // The line accepted the request but never delivered the package.
+      unawaited(_nextCandidate(generation));
       return;
     }
 
     state = state.copyWith(
       downloadPhase: DownloadPhase.downloading,
       downloadProgress: snapshot.progress,
-      downloadedBytes: snapshot.downloaded,
+      downloadedBytes: downloaded,
       totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
     );
   }
@@ -506,72 +652,111 @@ class UpdateController extends Notifier<UpdateState> {
     _storage.writeJson(AppStorage.updateSettingsKey, settings.toJson());
   }
 
-  Future<String> _resolveDownloadUrl(
-    String targetUrl,
-    UpdateSettings settings,
+  /// Builds the line order: proxies probed in parallel (short budget), then the
+  /// direct GitHub URL, then lines that timed out. Dead proxies are dropped.
+  Future<List<_DownloadCandidate>> _buildCandidates(
+    ReleaseAsset asset,
     CancelToken token,
   ) async {
-    final List<String> proxies = settings.orderedProxies;
-    if (!settings.proxyEnabled || targetUrl.isEmpty || proxies.isEmpty) {
-      return targetUrl;
-    }
-    for (final String proxy in proxies) {
-      if (token.isCancelled) return targetUrl;
-      if (_isInsecure(proxy, targetUrl)) continue;
-      final String url = buildProxyUrl(proxy, targetUrl);
-      if (await _probe(url, token)) return url;
-    }
-    return targetUrl;
-  }
-
-  /// HEAD first, then a ranged GET when HEAD is unsupported or blocked.
-  Future<bool> _probe(String url, CancelToken token) async {
-    int? readableStatus;
-    try {
-      final Response<dynamic> response = await _probeDio.head<dynamic>(
-        url,
-        cancelToken: token,
-        options: Options(
-          receiveTimeout: _probeTimeout,
-          sendTimeout: _probeTimeout,
-        ),
-      );
-      if (_usableStatus(response.statusCode)) return true;
-      readableStatus = response.statusCode;
-    } catch (_) {
-      if (token.isCancelled) return false;
-    }
-
-    final bool retryWithGet =
-        readableStatus == null ||
-        readableStatus == 403 ||
-        readableStatus == 405 ||
-        readableStatus == 501;
-    if (!retryWithGet) return false;
-
-    try {
-      final Response<ResponseBody> response = await _probeDio.get<ResponseBody>(
-        url,
-        cancelToken: token,
-        options: Options(
-          headers: <String, String>{'Range': 'bytes=0-1023'},
-          responseType: ResponseType.stream,
-          receiveTimeout: _probeTimeout,
-          sendTimeout: _probeTimeout,
-        ),
-      );
-      final ResponseBody? body = response.data;
-      if (body != null) {
-        await body.stream.listen(null).cancel();
+    final UpdateSettings settings = state.settings;
+    final List<_DownloadCandidate> proxies = <_DownloadCandidate>[];
+    if (settings.proxyEnabled) {
+      for (final String proxy in settings.orderedProxies) {
+        if (_isInsecure(proxy, asset.url)) continue;
+        proxies.add(
+          _DownloadCandidate(
+            url: buildProxyUrl(proxy, asset.url),
+            proxy: proxy,
+          ),
+        );
       }
-      return _usableStatus(response.statusCode);
-    } catch (_) {
-      return false;
     }
+    final _DownloadCandidate direct = _DownloadCandidate(
+      url: asset.url,
+      proxy: '',
+    );
+    if (proxies.isEmpty) return <_DownloadCandidate>[direct];
+
+    final Map<String, ProxyProbeResult> results = <String, ProxyProbeResult>{};
+    final CancelToken probeToken = CancelToken();
+    try {
+      await Future.wait<void>(
+        proxies.map((_DownloadCandidate candidate) async {
+          try {
+            results[candidate.proxy] = await probeProxy(
+              candidate.proxy,
+              asset.url,
+              timeout: _probeTimeout,
+              cancelToken: probeToken,
+            );
+          } on DioException catch (error) {
+            if (CancelToken.isCancel(error)) return;
+            results[candidate.proxy] = ProxyProbeResult(
+              proxy: candidate.proxy,
+              url: candidate.url,
+              status: ProxyProbeStatus.unavailable,
+              durationMs: 0,
+              reason: error.message,
+            );
+          }
+        }),
+      ).timeout(_probeBudget);
+    } on TimeoutException {
+      // Keep whatever finished within the budget; the rest rank as unknown.
+    } finally {
+      probeToken.cancel();
+    }
+    if (token.isCancelled) return const <_DownloadCandidate>[];
+
+    final List<_DownloadCandidate> usable =
+        proxies.where((_DownloadCandidate c) {
+          return results[c.proxy]?.status == ProxyProbeStatus.available;
+        }).toList()..sort((_DownloadCandidate a, _DownloadCandidate b) {
+          final int speedA = results[a.proxy]?.bytesPerSecond ?? 0;
+          final int speedB = results[b.proxy]?.bytesPerSecond ?? 0;
+          return speedB.compareTo(speedA);
+        });
+    final List<_DownloadCandidate> slow = proxies
+        .where((_DownloadCandidate c) {
+          final ProxyProbeStatus? status = results[c.proxy]?.status;
+          return status == null || status == ProxyProbeStatus.timeout;
+        })
+        .toList(growable: false);
+    return <_DownloadCandidate>[...usable, direct, ...slow];
   }
 
-  static bool _usableStatus(int? status) =>
-      status != null && status >= 200 && status < 400;
+  /// Promotes the proxy that actually finished a download.
+  void _rememberWinner(_DownloadCandidate? candidate) {
+    final String proxy = candidate?.proxy ?? '';
+    if (proxy.isEmpty) return;
+    final List<String> current = state.settings.orderedProxies;
+    if (current.isNotEmpty && current.first == proxy) return;
+    final List<String> next = <String>[
+      proxy,
+      ...current.where((String item) => item != proxy),
+    ];
+    _applySettings(state.settings.copyWith(proxyOrder: next));
+  }
+
+  void _beginAttemptWindow() {
+    _attemptStartedAt = DateTime.now();
+    _lastProgressAt = null;
+    _lastProgressBytes = -1;
+  }
+
+  bool _isStale(int generation) =>
+      _disposed || generation != _attemptGeneration;
+
+  void _resetAttempt() {
+    _stopPolling();
+    _candidates = const <_DownloadCandidate>[];
+    _candidateIndex = 0;
+    _activeCandidate = null;
+    _attemptStartedAt = null;
+    _lastProgressAt = null;
+    _lastProgressBytes = -1;
+    _switchingLine = false;
+  }
 
   /// HTTPS targets cannot load an http:// proxy on Android as well.
   static bool _isInsecure(String proxy, String targetUrl) {

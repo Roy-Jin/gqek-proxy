@@ -5,12 +5,12 @@ import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/network/proxy_probe.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/prism_widgets.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../update/domain/update_models.dart';
 import '../../update/state/update_controller.dart';
-import '../data/proxy_probe.dart';
 import 'widgets/debug_widgets.dart';
 
 class DebugProxyPage extends ConsumerStatefulWidget {
@@ -154,6 +154,9 @@ class _DebugProxyPageState extends ConsumerState<DebugProxyPage> {
       _statusLabel(result.status),
       '${result.durationMs} ms',
     ];
+    if (result.receivedBytes > 0) {
+      parts.add(_formatSpeed(result.bytesPerSecond));
+    }
     if (result.httpStatus != null) parts.add('HTTP ${result.httpStatus}');
     final String? reason = result.reason;
     if (reason != null && reason.isNotEmpty) parts.add(reason);
@@ -278,6 +281,13 @@ class _DebugProxyPageState extends ConsumerState<DebugProxyPage> {
       ),
     );
   }
+}
+
+String _formatSpeed(int bytesPerSecond) {
+  if (bytesPerSecond <= 0) return '0 KB/s';
+  final double kb = bytesPerSecond / 1024;
+  if (kb >= 1024) return '${(kb / 1024).toStringAsFixed(1)} MB/s';
+  return '${kb.toStringAsFixed(0)} KB/s';
 }
 
 class _ProxyRow extends StatelessWidget {

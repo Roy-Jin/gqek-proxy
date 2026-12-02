@@ -97,6 +97,7 @@ class UpdateDialog extends ConsumerWidget {
 
   String _titleFor(UpdateState state) {
     if (state.downloadPhase == DownloadPhase.ready) return '新版本已准备好';
+    if (state.downloadPhase == DownloadPhase.preparing) return '正在准备下载';
     if (state.downloadPhase == DownloadPhase.downloading) return '正在下载更新';
     if (state.phase != UpdatePhase.available) return '检查更新';
     return '发现新版本';
@@ -321,6 +322,14 @@ class _AvailableContent extends ConsumerWidget {
     void close() => Navigator.maybePop(context);
 
     switch (state.downloadPhase) {
+      case DownloadPhase.preparing:
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: controller.cancelDownload,
+            child: const Text('取消'),
+          ),
+        );
       case DownloadPhase.downloading:
         return Row(
           children: <Widget>[
@@ -484,6 +493,14 @@ class _ProgressContent extends ConsumerWidget {
             child: const Text('关闭'),
           ),
         );
+      case DownloadPhase.preparing:
+        return SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: controller.cancelDownload,
+            child: const Text('取消'),
+          ),
+        );
       case DownloadPhase.downloading:
         return Row(
           children: <Widget>[
@@ -522,8 +539,10 @@ class _DownloadStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    final bool failed = state.downloadPhase == DownloadPhase.failed;
-    final bool ready = state.downloadPhase == DownloadPhase.ready;
+    final DownloadPhase phase = state.downloadPhase;
+    final bool failed = phase == DownloadPhase.failed;
+    final bool ready = phase == DownloadPhase.ready;
+    final bool preparing = phase == DownloadPhase.preparing;
     final double? progress = state.downloadProgress;
 
     return Column(
@@ -532,7 +551,11 @@ class _DownloadStatus extends StatelessWidget {
         Row(
           children: <Widget>[
             Text(
-              failed ? '下载未完成' : (ready ? '安装包已下载完成' : '正在后台下载安装包'),
+              preparing
+                  ? '正在选择下载线路'
+                  : failed
+                  ? '下载未完成'
+                  : (ready ? '安装包已下载完成' : '正在后台下载安装包'),
               style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
             ),
             const Spacer(),
@@ -548,7 +571,7 @@ class _DownloadStatus extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         LinearProgressIndicator(
-          value: failed && progress == null ? 0 : progress,
+          value: preparing ? null : (failed && progress == null ? 0 : progress),
           minHeight: 6,
           backgroundColor: colors.surfaceContainerHighest,
         ),
@@ -564,6 +587,7 @@ class _DownloadStatus extends StatelessWidget {
   }
 
   String _statusText(UpdateState state, double? progress, bool ready) {
+    if (state.downloadPhase == DownloadPhase.preparing) return '准备中';
     if (ready) return '已完成';
     if (state.downloadPhase == DownloadPhase.failed) return '失败';
     if (progress == null) return _formatSize(state.downloadedBytes);

@@ -58,12 +58,10 @@ class _AboutPageState extends ConsumerState<AboutPage> {
   }
 
   String _updateSubtitle(UpdateState update) {
-    final String version = update.currentVersion.isEmpty
-        ? '当前版本未知'
-        : '当前 v${update.currentVersion}';
     final String auto = update.settings.autoCheckEnabled ? '自动检查' : '手动检查';
     final String channel = update.settings.prereleaseEnabled ? '含预发布' : '仅正式版';
-    return '$version · $auto · $channel';
+    final String proxy = update.settings.proxyEnabled ? '加速代理' : '直连下载';
+    return '$auto · $channel · $proxy';
   }
 
   String _refreshSubtitle(SettingsState settings) {
@@ -156,7 +154,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   ),
                   AppSwitchTile(
                     title: '下载走加速代理',
-                    subtitle: '直连失败时依次尝试备用镜像',
+                    subtitle: '自动检测并选择可用线路，失败时自动切换',
                     value: update.settings.proxyEnabled,
                     onChanged: (bool value) => sheetRef
                         .read(updateProvider.notifier)
@@ -230,7 +228,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     return AppPageScaffold(
       title: '关于',
       actions: <Widget>[
-        if (update.downloadPhase == DownloadPhase.downloading)
+        if (update.downloadPhase == DownloadPhase.preparing ||
+            update.downloadPhase == DownloadPhase.downloading)
           AppBarIconButton(
             icon: Icons.downloading_rounded,
             tooltip: '下载进度',

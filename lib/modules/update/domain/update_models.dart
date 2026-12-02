@@ -156,7 +156,7 @@ int _part(List<String> parts, int index) {
 
 enum UpdatePhase { idle, checking, upToDate, available, error }
 
-enum DownloadPhase { idle, downloading, ready, installing, failed }
+enum DownloadPhase { idle, preparing, downloading, ready, installing, failed }
 
 /// Persisted update preferences; field names match the Vue3 pinia store.
 class UpdateSettings {
@@ -283,6 +283,7 @@ class UpdateState {
   bool get isPrerelease => release?.prerelease ?? false;
 
   bool get isBusy =>
+      downloadPhase == DownloadPhase.preparing ||
       downloadPhase == DownloadPhase.downloading ||
       downloadPhase == DownloadPhase.installing;
 
@@ -326,13 +327,4 @@ class UpdateState {
       settings: settings ?? this.settings,
     );
   }
-}
-
-/// Proxy prefix + original URL; slash handling keeps exactly one separator.
-String buildProxyUrl(String proxyPrefix, String targetUrl) {
-  if (proxyPrefix.isEmpty || targetUrl.isEmpty) return targetUrl;
-  final String prefix = proxyPrefix.endsWith('/')
-      ? proxyPrefix
-      : '$proxyPrefix/';
-  return prefix + targetUrl.replaceFirst(RegExp('^/+'), '');
 }
