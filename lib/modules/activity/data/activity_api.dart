@@ -320,4 +320,22 @@ class ActivityApi {
       },
     );
   }
+
+  /// Resubmits the finish report after the previous one was rejected.
+  Future<ApiResult> reApplyFinishActivity({
+    required String activityId,
+    required num fund,
+    required String reportContent,
+    required List<String> attachmentIds,
+  }) {
+    return _client.post(
+      '/activity/activityInfo/reApplyFinishActivity',
+      data: <String, Object?>{
+        'activityId': activityId,
+        'fund': fund,
+        'reportContent': reportContent,
+        'reportAttchment': attachmentIds.join(','),
+      },
+    );
+  }
 }

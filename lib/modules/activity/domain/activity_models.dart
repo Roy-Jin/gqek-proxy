@@ -19,6 +19,7 @@ class ActivityStatus {
   ActivityStatus._();
 
   static const Map<int, String> labels = <int, String>{
+    0: '草稿',
     1: '待审核',
     2: '待报名',
     3: '正在报名',
@@ -26,9 +27,11 @@ class ActivityStatus {
     5: '进行中',
     6: '等待完结',
     7: '完结审核',
+    8: '完结被驳',
+    9: '完结被拒',
     10: '已完结',
     98: '已取消',
-    99: '驳回',
+    99: '被驳回',
   };
 
   static String labelOf(int status) => labels[status] ?? '状态 $status';
@@ -36,7 +39,9 @@ class ActivityStatus {
   static ChipTone toneOf(int status) {
     if (status == 10) return ChipTone.success;
     if (status == 5) return ChipTone.primary;
-    if (status == 98 || status == 99) return ChipTone.danger;
+    if (status == 8 || status == 9 || status == 98 || status == 99) {
+      return ChipTone.danger;
+    }
     if (status == 1 || status == 6 || status == 7) return ChipTone.warning;
     if (status >= 2 && status <= 4) return ChipTone.info;
     return ChipTone.neutral;

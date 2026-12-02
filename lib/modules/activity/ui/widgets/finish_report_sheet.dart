@@ -89,6 +89,7 @@ Future<void> showFinishReportSheet(
   required String activityId,
   required List<OSSFileInfo> attachments,
   required Future<void> Function() onChanged,
+  bool reApply = false,
 }) {
   final double height = MediaQuery.sizeOf(context).height * 0.92;
   return showSheet<void>(
@@ -99,6 +100,7 @@ Future<void> showFinishReportSheet(
         activityId: activityId,
         attachments: attachments,
         onChanged: onChanged,
+        reApply: reApply,
       ),
     ),
   );
@@ -109,6 +111,7 @@ class _FinishReportSheet extends ConsumerStatefulWidget {
     required this.activityId,
     required this.attachments,
     required this.onChanged,
+    this.reApply = false,
   });
 
   final String activityId;
@@ -116,6 +119,9 @@ class _FinishReportSheet extends ConsumerStatefulWidget {
   /// Shared with the detail page so unsaved uploads survive a close.
   final List<OSSFileInfo> attachments;
   final Future<void> Function() onChanged;
+
+  /// True when resubmitting after the finish report was rejected.
+  final bool reApply;
 
   @override
   ConsumerState<_FinishReportSheet> createState() => _FinishReportSheetState();
@@ -220,10 +226,7 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
           setState(() => _error = '附件上传失败：${errorMessage(error)}');
         }
       }
-      if (!mounted) {
-        if (info != null) unawaited(_api.deleteAttachment(info.ossId));
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         if (info != null) _attachments.add(info);
         _uploadDone++;
@@ -236,11 +239,6 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
   Future<void> _removeAttachment(OSSFileInfo file) async {
     if (_uploading || _submitting) return;
     setState(() => _attachments.remove(file));
-    try {
-      await _api.deleteAttachment(file.ossId);
-    } catch (_) {
-      // The server copy is orphaned at worst; the local list is already clean.
-    }
   }
 
   /// Rejects attachments the OSS service no longer recognises.
@@ -307,14 +305,22 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
       final num fundValue = fund == fund.truncateToDouble()
           ? fund.toInt()
           : fund;
-      final ApiResult result = await _api.finishActivity(
-        activityId: widget.activityId,
-        fund: fundValue,
-        reportContent: content,
-        attachmentIds: _attachments
-            .map((OSSFileInfo file) => file.ossId)
-            .toList(growable: false),
-      );
+      final List<String> attachmentIds = _attachments
+          .map((OSSFileInfo file) => file.ossId)
+          .toList(growable: false);
+      final ApiResult result = widget.reApply
+          ? await _api.reApplyFinishActivity(
+              activityId: widget.activityId,
+              fund: fundValue,
+              reportContent: content,
+              attachmentIds: attachmentIds,
+            )
+          : await _api.finishActivity(
+              activityId: widget.activityId,
+              fund: fundValue,
+              reportContent: content,
+              attachmentIds: attachmentIds,
+            );
       result.ensureSuccess();
       // Submitted files now belong to the report; the detail page must not
       // recycle them when it closes.
@@ -322,7 +328,11 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
       if (!mounted) return;
       await widget.onChanged();
       if (!mounted) return;
-      await showResultDialog(context, title: '提交成功', message: '活动完结报告已提交，等待审核');
+      await showResultDialog(
+        context,
+        title: '提交成功',
+        message: widget.reApply ? '完结报告已重新提交，等待审核' : '活动完结报告已提交，等待审核',
+      );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) setState(() => _error = errorMessage(error));

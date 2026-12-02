@@ -60,6 +60,7 @@ ActivityEditForm activityEditFormFromDetail(
     studentHours: _firstText(<Object?>[hourOf(0), raw['studentHours']]),
     assistHours: _firstText(<Object?>[hourOf(1), raw['assistHours']]),
     adminHours: _firstText(<Object?>[hourOf(2), raw['adminHours']]),
+    serviceTime: jsonText(raw['serviceTime']),
     degree: _intOr(raw['activityDegree'], 0),
     signUpType: _intOr(limit?['signUpType'] ?? raw['signUpType'], 1),
     checkinFlag: _intOr(raw['checkinFlag'], 1),

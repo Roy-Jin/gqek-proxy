@@ -192,8 +192,13 @@ class TodoController extends Notifier<TodoState> {
   /// [force] is false for automatic triggers, which reuse data fetched within
   /// [pageRefreshThrottle]. [silent] suppresses failure toasts for automatic
   /// triggers.
-  Future<void> refresh({bool force = true, bool silent = false}) =>
-      _fetch(state.tab, reset: true, atomic: true, force: force, silent: silent);
+  Future<void> refresh({bool force = true, bool silent = false}) => _fetch(
+    state.tab,
+    reset: true,
+    atomic: true,
+    force: force,
+    silent: silent,
+  );
 
   void clearRefreshError() {
     final TodoTabData data = state.data;
@@ -284,8 +289,7 @@ class TodoController extends Notifier<TodoState> {
     }
   }
 
-  TodoTabData _dataOf(TodoTab tab) =>
-      state.tabs[tab] ?? const TodoTabData();
+  TodoTabData _dataOf(TodoTab tab) => state.tabs[tab] ?? const TodoTabData();
 
   void _setTab(TodoTab tab, TodoTabData data) {
     state = state.copyWith(
@@ -347,12 +351,18 @@ class TodoController extends Notifier<TodoState> {
       );
     }
     try {
+      // A refresh refetches as many pages as are currently loaded, so the list
+      // keeps its depth instead of collapsing back to the first page.
+      final int targetPages = keepRows
+          ? (cursor.pageNum > 1 ? cursor.pageNum - 1 : 1)
+          : 1;
       final _TodoBatch batch = await _fetchRows(
         tab,
         working,
         seq,
         needle,
         reset ? const <TodoItem>[] : data.rows,
+        targetPages: targetPages,
       );
       if (seq != cursor.seq) return;
       final TodoTabData current = _dataOf(tab);
@@ -429,21 +439,14 @@ class TodoController extends Notifier<TodoState> {
       } else {
         _setTab(
           tab,
-          current.copyWith(
-            error: message,
-            loading: false,
-            loadingMore: false,
-          ),
+          current.copyWith(error: message, loading: false, loadingMore: false),
         );
       }
     } finally {
       if (seq == cursor.seq) {
         final TodoTabData current = _dataOf(tab);
         if (current.loading || current.loadingMore) {
-          _setTab(
-            tab,
-            current.copyWith(loading: false, loadingMore: false),
-          );
+          _setTab(tab, current.copyWith(loading: false, loadingMore: false));
         }
         cursor.loaded = true;
         cursor.started = false;
@@ -452,16 +455,19 @@ class TodoController extends Notifier<TodoState> {
   }
 
   /// Pulls the whole visible batch without committing it, so the caller can
-  /// replace the rows atomically.
+  /// replace the rows atomically. [targetPages] is the number of pages to walk;
+  /// a refresh passes the depth already loaded, an incremental load one.
   Future<_TodoBatch> _fetchRows(
     TodoTab tab,
     _TabCursor cursor,
     int seq,
     String needle,
-    List<TodoItem> base,
-  ) async {
+    List<TodoItem> base, {
+    int targetPages = 1,
+  }) async {
     final List<TodoItem> merged = <TodoItem>[...base];
     int total = 0;
+    int pulled = 0;
     while (true) {
       final ApiResult result = await _api.listTodo(
         pageNum: cursor.pageNum,
@@ -501,8 +507,12 @@ class TodoController extends Notifier<TodoState> {
       if (exhausted) {
         return (rows: merged, total: total, noMore: true);
       }
-      // Server mode needs one page only; local mode keeps scanning empty pages.
-      if (!cursor.localFilter || matched.isNotEmpty) {
+      pulled++;
+      if (!cursor.localFilter && pulled >= targetPages) {
+        return (rows: merged, total: total, noMore: false);
+      }
+      // Local keyword mode keeps scanning empty pages until one matches.
+      if (cursor.localFilter && matched.isNotEmpty) {
         return (rows: merged, total: total, noMore: false);
       }
     }

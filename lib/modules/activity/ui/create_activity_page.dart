@@ -78,6 +78,7 @@ class _CreateActivityFormPageState
   final TextEditingController _studentHours = TextEditingController(text: '1');
   final TextEditingController _assistHours = TextEditingController(text: '1');
   final TextEditingController _adminHours = TextEditingController(text: '1');
+  final TextEditingController _serviceTime = TextEditingController();
   final List<_TeacherDraft> _teachers = <_TeacherDraft>[];
 
   List<ActivityTeamOption> _teams = const <ActivityTeamOption>[];
@@ -126,13 +127,6 @@ class _CreateActivityFormPageState
   bool get _cultural => _kind.isCultural;
   bool get _editing => widget.editActivityId != null;
 
-  /// Files that already belong to the activity being edited; leaving the form
-  /// must never recycle them.
-  late final Set<String> _initialOssIds = <String>{
-    if (widget.initialCover != null) widget.initialCover!.ossId,
-    for (final OSSFileInfo file in widget.initialAttachments) file.ossId,
-  };
-
   @override
   void initState() {
     super.initState();
@@ -178,18 +172,9 @@ class _CreateActivityFormPageState
     _studentHours.dispose();
     _assistHours.dispose();
     _adminHours.dispose();
+    _serviceTime.dispose();
     for (final _TeacherDraft teacher in _teachers) {
       teacher.dispose();
-    }
-    if (!_submitted) {
-      final OSSFileInfo? cover = _cover;
-      if (cover != null && !_initialOssIds.contains(cover.ossId)) {
-        unawaited(_api.deleteAttachment(cover.ossId));
-      }
-      for (final OSSFileInfo file in _attachments) {
-        if (_initialOssIds.contains(file.ossId)) continue;
-        unawaited(_api.deleteAttachment(file.ossId));
-      }
     }
     super.dispose();
   }
@@ -569,15 +554,8 @@ class _CreateActivityFormPageState
     OSSFileInfo? uploaded;
     try {
       uploaded = await _uploadFile(file);
-      if (!mounted) {
-        unawaited(_api.deleteAttachment(uploaded.ossId));
-        return;
-      }
-      final OSSFileInfo? old = _cover;
+      if (!mounted) return;
       setState(() => _cover = uploaded);
-      if (old != null && !_initialOssIds.contains(old.ossId)) {
-        unawaited(_api.deleteAttachment(old.ossId));
-      }
     } catch (error) {
       if (mounted) {
         setState(() => _error = '活动海报上传失败：${errorMessage(error)}');
@@ -589,12 +567,8 @@ class _CreateActivityFormPageState
 
   void _removeCover() {
     if (_uploadingCover || _submitting) return;
-    final OSSFileInfo? old = _cover;
-    if (old == null) return;
+    if (_cover == null) return;
     setState(() => _cover = null);
-    if (!_initialOssIds.contains(old.ossId)) {
-      unawaited(_api.deleteAttachment(old.ossId));
-    }
   }
 
   Future<void> _pickAttachments() async {
@@ -650,10 +624,7 @@ class _CreateActivityFormPageState
           setState(() => _error = '附件上传失败：${errorMessage(error)}');
         }
       }
-      if (!mounted) {
-        if (info != null) unawaited(_api.deleteAttachment(info.ossId));
-        return;
-      }
+      if (!mounted) return;
       setState(() {
         if (info != null) _attachments.add(info);
         _attachDone++;
@@ -666,9 +637,6 @@ class _CreateActivityFormPageState
   void _removeAttachment(OSSFileInfo file) {
     if (_uploadingAttachments || _submitting) return;
     setState(() => _attachments.remove(file));
-    if (!_initialOssIds.contains(file.ossId)) {
-      unawaited(_api.deleteAttachment(file.ossId));
-    }
   }
 
   Future<void> _addTeacher() async {
@@ -732,6 +700,7 @@ class _CreateActivityFormPageState
       studentHours: _studentHours.text.trim(),
       assistHours: _assistHours.text.trim(),
       adminHours: _adminHours.text.trim(),
+      serviceTime: _serviceTime.text.trim(),
       degree: _degree,
       signUpType: _signUpType,
       checkinFlag: _checkinFlag,
@@ -755,6 +724,17 @@ class _CreateActivityFormPageState
             label: teacher.label.text.trim(),
           ),
       ],
+      cover: _cover == null
+          ? null
+          : ActivityFormFile(
+              ossId: _cover!.ossId,
+              url: _cover!.url,
+              name: _cover!.name,
+            ),
+      attachments: <ActivityFormFile>[
+        for (final OSSFileInfo file in _attachments)
+          ActivityFormFile(ossId: file.ossId, url: file.url, name: file.name),
+      ],
       registerStart: register?.start,
       registerEnd: register?.end,
       activityStart: activity?.start,
@@ -776,6 +756,7 @@ class _CreateActivityFormPageState
     _studentHours.text = snapshot.studentHours;
     _assistHours.text = snapshot.assistHours;
     _adminHours.text = snapshot.adminHours;
+    _serviceTime.text = snapshot.serviceTime;
     DateTimeRangeValue? rangeOf(DateTime? start, DateTime? end) {
       if (start == null || end == null) return null;
       return DateTimeRangeValue(start, end);
@@ -837,6 +818,60 @@ class _CreateActivityFormPageState
     }
   }
 
+  /// Applies a snapshot and keeps only the cover and attachments that still
+  /// exist on the OSS service.
+  Future<void> _applySnapshotWithFiles(ActivityFormSnapshot snapshot) async {
+    final List<String> ids = <String>[
+      if ((snapshot.cover?.ossId ?? '').isNotEmpty) snapshot.cover!.ossId,
+      for (final ActivityFormFile file in snapshot.attachments)
+        if (file.ossId.isNotEmpty) file.ossId,
+    ];
+    Set<String>? valid;
+    if (ids.isNotEmpty) {
+      try {
+        final ApiResult result = await _api.listOssByIds(ids);
+        result.ensureSuccess();
+        valid = <String>{
+          for (final Map<String, dynamic> raw in jsonMapList(result.payload))
+            jsonText(raw['ossId']),
+        };
+      } catch (_) {
+        // Verification failed; keep the saved records untouched.
+      }
+    }
+    if (!mounted) return;
+
+    final ActivityFormFile? cover = snapshot.cover;
+    final bool keepCover =
+        cover != null &&
+        cover.ossId.isNotEmpty &&
+        (valid == null || valid.contains(cover.ossId));
+    final List<ActivityFormFile> kept = <ActivityFormFile>[
+      for (final ActivityFormFile file in snapshot.attachments)
+        if (file.ossId.isNotEmpty &&
+            (valid == null || valid.contains(file.ossId)))
+          file,
+    ];
+    final int dropped =
+        (cover != null && cover.ossId.isNotEmpty && !keepCover ? 1 : 0) +
+        snapshot.attachments.length -
+        kept.length;
+
+    setState(() {
+      _applySnapshot(snapshot, notify: false);
+      _cover = keepCover
+          ? OSSFileInfo(ossId: cover.ossId, url: cover.url, name: cover.name)
+          : null;
+      _attachments
+        ..clear()
+        ..addAll(<OSSFileInfo>[
+          for (final ActivityFormFile file in kept)
+            OSSFileInfo(ossId: file.ossId, url: file.url, name: file.name),
+        ]);
+    });
+    if (dropped > 0) ToastService.error('已忽略 $dropped 个失效的附件');
+  }
+
   Future<void> _restoreDraftIfAny() async {
     final ActivityFormSnapshot? snapshot = _formStore.readDraft(_kind);
     if (snapshot == null) return;
@@ -847,7 +882,7 @@ class _CreateActivityFormPageState
     if (!mounted) return;
     final bool? restore = await showRestoreDraftDialog(context);
     if (!mounted || restore == null) return;
-    if (restore) _applySnapshot(snapshot);
+    if (restore) await _applySnapshotWithFiles(snapshot);
     await _formStore.clearDraft(_kind);
   }
 
@@ -920,7 +955,8 @@ class _CreateActivityFormPageState
       kind: _kind,
     );
     if (snapshot == null || !mounted) return;
-    _applySnapshot(snapshot);
+    await _applySnapshotWithFiles(snapshot);
+    if (!mounted) return;
     ToastService.success('模板已加载');
   }
 
@@ -983,6 +1019,13 @@ class _CreateActivityFormPageState
     final String studentHoursText = _cultural ? _studentHours.text.trim() : '';
     final String assistHoursText = _cultural ? _assistHours.text.trim() : '';
     final String adminHoursText = _cultural ? _adminHours.text.trim() : '';
+    final String serviceTimeText = _cultural ? '' : _serviceTime.text.trim();
+    if (serviceTimeText.isNotEmpty) {
+      final double? serviceTime = double.tryParse(serviceTimeText);
+      if (serviceTime == null || serviceTime <= 0) {
+        return _fail('活动时长应大于 0');
+      }
+    }
     if (_cultural) {
       final double? fund = double.tryParse(fundText);
       if (fund == null || fund < 10 || fund > 99999999) {
@@ -1051,6 +1094,7 @@ class _CreateActivityFormPageState
       'studentHours': studentHoursText,
       'assistHours': assistHoursText,
       'adminHours': adminHoursText,
+      if (serviceTimeText.isNotEmpty) 'serviceTime': serviceTimeText,
       if (_cultural) 'importEndTime': '',
       'activityName': name,
       'maintainerId': maintainerId,
@@ -1244,11 +1288,12 @@ class _CreateActivityFormPageState
                   ),
                   AppOptionsRow<int>(
                     title: '级别',
-                    options: const <int>[0, 1, 2],
+                    options: const <int>[0, 1, 2, 3],
                     value: _degree,
                     textBuilder: (int value) => switch (value) {
-                      1 => '院系',
-                      2 => '班级',
+                      1 => '院系级',
+                      2 => '专业',
+                      3 => '班级',
                       _ => '校级',
                     },
                     onChanged: (int value) {
@@ -1304,6 +1349,18 @@ class _CreateActivityFormPageState
                   hint: '请选择活动时间',
                   onTap: _pickActivityRange,
                 ),
+                if (!_cultural)
+                  _NumberRow(
+                    title: '活动时长(小时)',
+                    controller: _serviceTime,
+                    enabled: !_submitting,
+                    min: 0.5,
+                    max: 999,
+                    step: 0.5,
+                    decimals: 1,
+                    width: 62,
+                    hintText: '小时',
+                  ),
                 _FieldTile(
                   title: '活动地点',
                   required: true,

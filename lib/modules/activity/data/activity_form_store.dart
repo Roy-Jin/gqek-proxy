@@ -41,10 +41,31 @@ class ActivityFormTeacher {
   }
 }
 
+/// One uploaded OSS record kept with a draft or template.
+class ActivityFormFile {
+  const ActivityFormFile({this.ossId = '', this.url = '', this.name = ''});
+
+  final String ossId;
+  final String url;
+  final String name;
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{'ossId': ossId, 'url': url, 'name': name};
+  }
+
+  factory ActivityFormFile.fromJson(Map<String, dynamic> json) {
+    return ActivityFormFile(
+      ossId: jsonText(json['ossId']),
+      url: jsonText(json['url']),
+      name: jsonText(json['name']),
+    );
+  }
+}
+
 /// A full form value that can be stored as a draft or a reusable template.
 ///
-/// Uploaded files are session-bound and deleted on dispose, so they are not
-/// part of the snapshot; only the fields the user typed or picked are kept.
+/// Uploaded files are kept as OSS records; loading checks that they still
+/// exist before applying them.
 class ActivityFormSnapshot {
   const ActivityFormSnapshot({
     this.name = '',
@@ -56,6 +77,7 @@ class ActivityFormSnapshot {
     this.studentHours = '',
     this.assistHours = '',
     this.adminHours = '',
+    this.serviceTime = '',
     this.degree = 0,
     this.signUpType = 1,
     this.checkinFlag = 1,
@@ -70,6 +92,8 @@ class ActivityFormSnapshot {
     this.adminNickName = '',
     this.adminUserName = '',
     this.teachers = const <ActivityFormTeacher>[],
+    this.cover,
+    this.attachments = const <ActivityFormFile>[],
     this.registerStart,
     this.registerEnd,
     this.activityStart,
@@ -85,6 +109,7 @@ class ActivityFormSnapshot {
   final String studentHours;
   final String assistHours;
   final String adminHours;
+  final String serviceTime;
   final int degree;
   final int signUpType;
   final int checkinFlag;
@@ -99,6 +124,8 @@ class ActivityFormSnapshot {
   final String adminNickName;
   final String adminUserName;
   final List<ActivityFormTeacher> teachers;
+  final ActivityFormFile? cover;
+  final List<ActivityFormFile> attachments;
   final DateTime? registerStart;
   final DateTime? registerEnd;
   final DateTime? activityStart;
@@ -110,6 +137,7 @@ class ActivityFormSnapshot {
         location.isNotEmpty ||
         phone.isNotEmpty ||
         intro.isNotEmpty ||
+        serviceTime.isNotEmpty ||
         teachers.isNotEmpty ||
         registerStart != null ||
         activityStart != null;
@@ -126,6 +154,7 @@ class ActivityFormSnapshot {
       'studentHours': studentHours,
       'assistHours': assistHours,
       'adminHours': adminHours,
+      'serviceTime': serviceTime,
       'degree': degree,
       'signUpType': signUpType,
       'checkinFlag': checkinFlag,
@@ -141,6 +170,10 @@ class ActivityFormSnapshot {
       'adminUserName': adminUserName,
       'teachers': <Map<String, Object?>>[
         for (final ActivityFormTeacher teacher in teachers) teacher.toJson(),
+      ],
+      'cover': cover?.toJson(),
+      'attachments': <Map<String, Object?>>[
+        for (final ActivityFormFile file in attachments) file.toJson(),
       ],
       'registerStart': registerStart?.toIso8601String(),
       'registerEnd': registerEnd?.toIso8601String(),
@@ -165,6 +198,7 @@ class ActivityFormSnapshot {
       studentHours: jsonText(json['studentHours']),
       assistHours: jsonText(json['assistHours']),
       adminHours: jsonText(json['adminHours']),
+      serviceTime: jsonText(json['serviceTime']),
       degree: jsonInt(json['degree']),
       signUpType: jsonInt(json['signUpType']),
       checkinFlag: jsonInt(json['checkinFlag']),
@@ -181,6 +215,12 @@ class ActivityFormSnapshot {
       teachers: jsonMapList(
         json['teachers'],
       ).map(ActivityFormTeacher.fromJson).toList(growable: false),
+      cover: jsonMap(json['cover']) == null
+          ? null
+          : ActivityFormFile.fromJson(jsonMap(json['cover'])!),
+      attachments: jsonMapList(
+        json['attachments'],
+      ).map(ActivityFormFile.fromJson).toList(growable: false),
       registerStart: readTime('registerStart'),
       registerEnd: readTime('registerEnd'),
       activityStart: readTime('activityStart'),

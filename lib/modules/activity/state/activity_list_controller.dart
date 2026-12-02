@@ -226,7 +226,17 @@ class ActivityListController extends Notifier<ActivityListState> {
       );
     }
     try {
-      final _ActivityBatch batch = await _fetchRows(tab, working, seq);
+      // A refresh refetches as many pages as are currently loaded, so the list
+      // keeps its depth instead of collapsing back to the first page.
+      final int targetPages = keepRows
+          ? (cursor.serverPage > 1 ? cursor.serverPage - 1 : 1)
+          : 1;
+      final _ActivityBatch batch = await _fetchRows(
+        tab,
+        working,
+        seq,
+        targetPages: targetPages,
+      );
       if (seq != cursor.seq) return;
       final ActivityTabData current = _dataOf(tab);
       final List<ActivityItem> rows = reset
@@ -279,21 +289,14 @@ class ActivityListController extends Notifier<ActivityListState> {
       } else {
         _setTab(
           tab,
-          current.copyWith(
-            error: message,
-            loading: false,
-            loadingMore: false,
-          ),
+          current.copyWith(error: message, loading: false, loadingMore: false),
         );
       }
     } finally {
       if (seq == cursor.seq) {
         final ActivityTabData current = _dataOf(tab);
         if (current.loading || current.loadingMore) {
-          _setTab(
-            tab,
-            current.copyWith(loading: false, loadingMore: false),
-          );
+          _setTab(tab, current.copyWith(loading: false, loadingMore: false));
         }
         cursor.loaded = true;
         cursor.started = false;
@@ -302,12 +305,14 @@ class ActivityListController extends Notifier<ActivityListState> {
   }
 
   /// Pulls one batch without touching the visible rows, so the caller can
-  /// commit it atomically.
+  /// commit it atomically. [targetPages] is the number of pages to walk; a
+  /// refresh passes the depth already loaded, an incremental load one.
   Future<_ActivityBatch> _fetchRows(
     ActivityTab tab,
     _TabCursor cursor,
-    int seq,
-  ) async {
+    int seq, {
+    int targetPages = 1,
+  }) async {
     final List<Map<String, dynamic>> collected = <Map<String, dynamic>>[];
     bool noMore = false;
 
@@ -327,11 +332,16 @@ class ActivityListController extends Notifier<ActivityListState> {
       return true;
     }
 
-    if (!await pullPage()) {
-      return (items: const <ActivityItem>[], noMore: noMore);
+    List<ActivityItem> items = const <ActivityItem>[];
+    int pulled = 0;
+    while (pulled < targetPages && !noMore) {
+      if (!await pullPage()) {
+        return (items: items, noMore: noMore);
+      }
+      pulled++;
+      _collectAnchors(cursor, collected);
+      items = _selectOrgRows(tab, cursor, collected);
     }
-    _collectAnchors(cursor, collected);
-    List<ActivityItem> items = _selectOrgRows(tab, cursor, collected);
 
     if (items.length < ActivityListConfig.minBatchItems && !noMore) {
       if (!await pullPage()) {

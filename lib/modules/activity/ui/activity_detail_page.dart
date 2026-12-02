@@ -62,24 +62,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   // bool _cancelling = false;
   final List<OSSFileInfo> _reportAttachments = <OSSFileInfo>[];
 
-  late final ActivityApi _cleanupApi;
-
   ActivityApi get _api => ref.read(activityApiProvider);
 
   @override
   void initState() {
     super.initState();
-    _cleanupApi = ref.read(activityApiProvider);
     _fetchDetail();
-  }
-
-  @override
-  void dispose() {
-    // Unsaved report uploads are recycled once the detail page leaves.
-    for (final OSSFileInfo file in _reportAttachments) {
-      unawaited(_cleanupApi.deleteAttachment(file.ossId));
-    }
-    super.dispose();
   }
 
   /// Atomic refresh: the current detail stays on screen until the new one
@@ -314,6 +302,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       activityId: widget.activityId,
       attachments: _reportAttachments,
       onChanged: _fetchDetail,
+      reApply: _detail?.status == 8,
     );
   }
 
@@ -614,7 +603,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
           ),
       ],
-      if (detail.status == 6) ...<Widget>[
+      if (detail.status == 6 || detail.status == 8) ...<Widget>[
         AppSection(
           title: '活动结项',
           items: <Widget>[
@@ -623,7 +612,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                 icon: Icon(Icons.assignment_turned_in_outlined),
               ),
               title: '活动完结报告',
-              subtitle: '提交活动总结、经费与附件',
+              subtitle: detail.status == 8
+                  ? '上次完结被驳回，可修改后重新提交'
+                  : '提交活动总结、经费与附件',
               trailing: const _Chevron(),
               onTap: _openFinishReport,
             ),
