@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../pull_to_refresh.dart';
 import '../tokens.dart';
+import 'list.dart';
 
 /// Section heading for content that is not an [AppSection] item run, such as a
 /// card. Renders exactly like the headline [AppSection] draws, so every page
@@ -192,19 +193,27 @@ class AppTile extends StatelessWidget {
       padding: padding,
       alignment: alignment,
     );
-    if (onTap == null) return row;
-    // Press through prism's own surface so the row inks and rings exactly the
-    // way the settings rows do, instead of a bare tap.
-    final BorderRadius shape = listItemRadiusOf(
-      ItemPositionProvider.of(context)?.position,
-    );
-    return PressSurface(
-      fill: const Color(0x00000000),
-      shape: RoundedSuperellipseBorder(borderRadius: shape),
-      clipsChild: true,
-      onPressed: onTap,
-      child: row,
-    );
+    final Widget content;
+    if (onTap == null) {
+      content = row;
+    } else {
+      // Press through prism's own surface so the row inks and rings exactly the
+      // way the settings rows do, instead of a bare tap.
+      final BorderRadius shape = listItemRadiusOf(
+        ItemPositionProvider.of(context)?.position,
+      );
+      content = PressSurface(
+        fill: const Color(0x00000000),
+        shape: RoundedSuperellipseBorder(borderRadius: shape),
+        clipsChild: true,
+        onPressed: onTap,
+        child: row,
+      );
+    }
+    // A bare ListRow draws no hairline, so inside a section paint the same
+    // separator AppListRow rows get.
+    if (ItemPositionProvider.of(context) == null) return content;
+    return AppSectionRow(child: content);
   }
 }
 

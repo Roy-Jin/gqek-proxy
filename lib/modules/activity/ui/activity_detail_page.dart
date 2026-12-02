@@ -258,14 +258,22 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     required Widget Function(VoidCallback open) closed,
     required WidgetBuilder open,
   }) {
-    return OpenContainer<void>(
-      transition: OpenContainerTransition.zoom,
-      clipBehavior: Clip.antiAlias,
-      closedShape: RoundedSuperellipseBorder(
-        borderRadius: BorderRadius.circular(AppRadii.card),
-      ),
-      openBuilder: (BuildContext context, VoidCallback _) => open(context),
-      closedBuilder: (BuildContext context, VoidCallback open) => closed(open),
+    // The tile sits in a section run, so it must take the run's corner shape
+    // instead of its own rounded card.
+    return Builder(
+      builder: (BuildContext context) {
+        final BorderRadius radius = listItemRadiusOf(
+          ItemPositionProvider.of(context)?.position,
+        );
+        return OpenContainer<void>(
+          transition: OpenContainerTransition.zoom,
+          clipBehavior: Clip.antiAlias,
+          closedShape: RoundedSuperellipseBorder(borderRadius: radius),
+          openBuilder: (BuildContext context, VoidCallback _) => open(context),
+          closedBuilder: (BuildContext context, VoidCallback open) =>
+              closed(open),
+        );
+      },
     );
   }
 

@@ -382,10 +382,81 @@ class AppSectionRow extends StatelessWidget {
               right: 14,
               bottom: 0,
               height: hairline,
-              child: ColoredBox(color: Divider.colorOf(context)),
+              child: _SectionHairline(color: Divider.colorOf(context)),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A hairline snapped to the device pixel grid.
+///
+/// Row heights are not whole device pixels, so a plain rect alternates between
+/// one and two faint pixel rows and neighbouring dividers look unequal.
+class _SectionHairline extends LeafRenderObjectWidget {
+  const _SectionHairline({required this.color});
+
+  final Color color;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSectionHairline(
+        color: color,
+        devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSectionHairline renderObject,
+  ) {
+    renderObject
+      ..color = color
+      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+  }
+}
+
+class _RenderSectionHairline extends RenderBox {
+  _RenderSectionHairline({
+    required Color color,
+    required double devicePixelRatio,
+  }) : _color = color,
+       _devicePixelRatio = devicePixelRatio;
+
+  Color _color;
+  double _devicePixelRatio;
+
+  set color(Color value) {
+    if (_color == value) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  set devicePixelRatio(double value) {
+    if (_devicePixelRatio == value) return;
+    _devicePixelRatio = value;
+    markNeedsPaint();
+  }
+
+  @override
+  void performLayout() {
+    size = constraints.constrain(Size(constraints.maxWidth, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final double bottom =
+        localToGlobal(Offset(0, size.height)).dy * _devicePixelRatio;
+    if (!bottom.isFinite) return;
+    // Shift the line onto the nearest pixel boundary so its coverage is stable.
+    final double overhang = bottom - (bottom + 1e-3).floorToDouble();
+    final int pixels = (_devicePixelRatio * 0.75).round();
+    final double thickness = (pixels < 1 ? 1 : pixels) / _devicePixelRatio;
+    final double edge = size.height - overhang / _devicePixelRatio;
+    context.canvas.drawRect(
+      Rect.fromLTRB(0, edge - thickness, size.width, edge).shift(offset),
+      Paint()..color = _color,
     );
   }
 }
