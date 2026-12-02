@@ -48,7 +48,7 @@ POST /activity/activityInfo/reApplyFinishActivity
 }
 ```
 
-两个接口请求体一致。`reApplyFinishActivity` 已在 App 中接入并实测通过（状态 8 的活动重新提交后变为 7「完结审核」）。
+两个接口请求体一致。`reApplyFinishActivity` 已接入客户端并实测可用（状态 8 的活动重新提交后变为 7「完结审核」）。
 
 相关接口：
 
@@ -61,5 +61,5 @@ POST /activity/activityInfo/reApplyCreateActivity   # 创建被驳回后重新�
 ## 客户端行为
 
 - 状态 6 与 8 在活动详情页显示「活动结项 - 活动完结报告」入口。
-- 状态 8 打开报告弹层时使用 `reApplyFinishActivity`，状态 6 使用 `finishActivity`。
+- 状态 8 打开报告弹层时提交 `reApplyFinishActivity`，状态 6 提交 `finishActivity`。
 - 完结报告至少需要一个有效附件；提交前通过 `/system/oss/listByIds` 校验附件是否仍然存在。

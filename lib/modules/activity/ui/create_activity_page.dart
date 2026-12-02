@@ -40,6 +40,7 @@ class CreateActivityFormPage extends ConsumerStatefulWidget {
     this.initialCover,
     this.initialAttachments = const <OSSFileInfo>[],
     this.editRaw,
+    this.limitedEdit = false,
   });
 
   final ActivityCreateKind kind;
@@ -54,6 +55,9 @@ class CreateActivityFormPage extends ConsumerStatefulWidget {
   /// The full detail payload; the update endpoint, like the H5 client, expects
   /// the loaded object with its relation ids, not only the form fields.
   final Map<String, Object?>? editRaw;
+
+  /// After the initial review only a subset of fields stay editable.
+  final bool limitedEdit;
 
   @override
   ConsumerState<CreateActivityFormPage> createState() =>
@@ -1008,7 +1012,9 @@ class _CreateActivityFormPageState
     if (cover == null) return _fail('请上传活动海报');
 
     final DateTime now = DateTime.now();
-    if (!register.start.isAfter(now)) {
+    // Only a new activity needs a future register start; the server accepts
+    // past times when editing an activity that already passed its review.
+    if (!_editing && !register.start.isAfter(now)) {
       return _fail('报名开始时间应当大于现在时间！');
     }
     if (!activity.start.isAfter(register.end)) {
@@ -1190,6 +1196,12 @@ class _CreateActivityFormPageState
     return '${short(range.start)}  -  ${short(range.end)}';
   }
 
+  /// Locks a field that cannot change once the activity passed its review.
+  Widget _locked(Widget child) {
+    if (!widget.limitedEdit) return child;
+    return IgnorePointer(child: Opacity(opacity: 0.45, child: child));
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
@@ -1278,44 +1290,52 @@ class _CreateActivityFormPageState
                   ),
                 ),
                 if (_cultural) ...<Widget>[
-                  _SelectorRow(
-                    title: '主办单位',
-                    required: true,
-                    value: _dept?.deptName ?? '',
-                    hint: _deptError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
-                    loading: _loadingDepts,
-                    onTap: _chooseDept,
+                  _locked(
+                    _SelectorRow(
+                      title: '主办单位',
+                      required: true,
+                      value: _dept?.deptName ?? '',
+                      hint: _deptError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
+                      loading: _loadingDepts,
+                      onTap: _chooseDept,
+                    ),
                   ),
-                  AppOptionsRow<int>(
-                    title: '级别',
-                    options: const <int>[0, 1, 2, 3],
-                    value: _degree,
-                    textBuilder: (int value) => switch (value) {
-                      1 => '院系级',
-                      2 => '专业',
-                      3 => '班级',
-                      _ => '校级',
-                    },
-                    onChanged: (int value) {
-                      if (_submitting) return;
-                      setState(() => _degree = value);
-                    },
+                  _locked(
+                    AppOptionsRow<int>(
+                      title: '级别',
+                      options: const <int>[0, 1, 2, 3],
+                      value: _degree,
+                      textBuilder: (int value) => switch (value) {
+                        1 => '院系级',
+                        2 => '专业',
+                        3 => '班级',
+                        _ => '校级',
+                      },
+                      onChanged: (int value) {
+                        if (_submitting || widget.limitedEdit) return;
+                        setState(() => _degree = value);
+                      },
+                    ),
                   ),
-                  _SelectorRow(
-                    title: '活动管理员',
-                    required: true,
-                    value: _admin?.displayName ?? '',
-                    hint: '请选择活动管理员',
-                    onTap: _chooseAdmin,
+                  _locked(
+                    _SelectorRow(
+                      title: '活动管理员',
+                      required: true,
+                      value: _admin?.displayName ?? '',
+                      hint: '请选择活动管理员',
+                      onTap: _chooseAdmin,
+                    ),
                   ),
                 ] else ...<Widget>[
-                  _SelectorRow(
-                    title: '主办单位',
-                    required: true,
-                    value: _team?.teamName ?? '',
-                    hint: _teamError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
-                    loading: _loadingTeams,
-                    onTap: _chooseTeam,
+                  _locked(
+                    _SelectorRow(
+                      title: '主办单位',
+                      required: true,
+                      value: _team?.teamName ?? '',
+                      hint: _teamError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
+                      loading: _loadingTeams,
+                      onTap: _chooseTeam,
+                    ),
                   ),
                   _SelectorRow(
                     title: '活动分类',
@@ -1335,31 +1355,37 @@ class _CreateActivityFormPageState
                   max: 99999,
                   hintText: '人数',
                 ),
-                _SelectorRow(
-                  title: '报名时间',
-                  required: true,
-                  value: _rangeLabel(_registerRange),
-                  hint: '请选择报名时间',
-                  onTap: _pickRegisterRange,
+                _locked(
+                  _SelectorRow(
+                    title: '报名时间',
+                    required: true,
+                    value: _rangeLabel(_registerRange),
+                    hint: '请选择报名时间',
+                    onTap: _pickRegisterRange,
+                  ),
                 ),
-                _SelectorRow(
-                  title: '活动时间',
-                  required: true,
-                  value: _rangeLabel(_activityRange),
-                  hint: '请选择活动时间',
-                  onTap: _pickActivityRange,
+                _locked(
+                  _SelectorRow(
+                    title: '活动时间',
+                    required: true,
+                    value: _rangeLabel(_activityRange),
+                    hint: '请选择活动时间',
+                    onTap: _pickActivityRange,
+                  ),
                 ),
                 if (!_cultural)
-                  _NumberRow(
-                    title: '活动时长(小时)',
-                    controller: _serviceTime,
-                    enabled: !_submitting,
-                    min: 0.5,
-                    max: 999,
-                    step: 0.5,
-                    decimals: 1,
-                    width: 62,
-                    hintText: '小时',
+                  _locked(
+                    _NumberRow(
+                      title: '活动时长(小时)',
+                      controller: _serviceTime,
+                      enabled: !_submitting,
+                      min: 0.5,
+                      max: 999,
+                      step: 0.5,
+                      decimals: 1,
+                      width: 62,
+                      hintText: '小时',
+                    ),
                   ),
                 _FieldTile(
                   title: '活动地点',
@@ -1404,16 +1430,18 @@ class _CreateActivityFormPageState
                   ),
                 ),
                 if (_cultural)
-                  _NumberRow(
-                    title: '活动经费(元)',
-                    controller: _fund,
-                    enabled: !_submitting,
-                    min: 10,
-                    max: 99999999,
-                    step: 10,
-                    decimals: 2,
-                    width: 92,
-                    hintText: '金额',
+                  _locked(
+                    _NumberRow(
+                      title: '活动经费(元)',
+                      controller: _fund,
+                      enabled: !_submitting,
+                      min: 10,
+                      max: 99999999,
+                      step: 10,
+                      decimals: 2,
+                      width: 92,
+                      hintText: '金额',
+                    ),
                   ),
               ],
             ),
@@ -1452,129 +1480,145 @@ class _CreateActivityFormPageState
               ],
             ),
             if (_cultural)
+              _locked(
+                AppSection(
+                  title: '学时设置',
+                  items: <Widget>[
+                    _NumberRow(
+                      title: '普通成员',
+                      required: true,
+                      controller: _studentHours,
+                      enabled: !_submitting,
+                      min: 1,
+                      max: 999,
+                      step: 0.5,
+                      decimals: 1,
+                      hintText: '学时',
+                    ),
+                    _NumberRow(
+                      title: '协管成员',
+                      required: true,
+                      controller: _assistHours,
+                      enabled: !_submitting,
+                      min: 1,
+                      max: 999,
+                      step: 0.5,
+                      decimals: 1,
+                      hintText: '学时',
+                    ),
+                    _NumberRow(
+                      title: '管理员',
+                      required: true,
+                      controller: _adminHours,
+                      enabled: !_submitting,
+                      min: 1,
+                      max: 999,
+                      step: 0.5,
+                      decimals: 1,
+                      hintText: '学时',
+                    ),
+                  ],
+                ),
+              ),
+            _locked(
               AppSection(
-                title: '学时设置',
+                title: '指导老师',
+                caption: _cultural ? '必填，最多 5 位' : '可选填，最多 5 位',
+                trailing: IconButton(
+                  tooltip: '添加指导老师',
+                  onPressed: (_submitting || widget.limitedEdit)
+                      ? null
+                      : _addTeacher,
+                  icon: Icon(
+                    Icons.add_rounded,
+                    color: colors.primary,
+                    size: 20,
+                  ),
+                ),
                 items: <Widget>[
-                  _NumberRow(
-                    title: '普通成员',
-                    required: true,
-                    controller: _studentHours,
-                    enabled: !_submitting,
-                    min: 1,
-                    max: 999,
-                    step: 0.5,
-                    decimals: 1,
-                    hintText: '学时',
-                  ),
-                  _NumberRow(
-                    title: '协管成员',
-                    required: true,
-                    controller: _assistHours,
-                    enabled: !_submitting,
-                    min: 1,
-                    max: 999,
-                    step: 0.5,
-                    decimals: 1,
-                    hintText: '学时',
-                  ),
-                  _NumberRow(
-                    title: '管理员',
-                    required: true,
-                    controller: _adminHours,
-                    enabled: !_submitting,
-                    min: 1,
-                    max: 999,
-                    step: 0.5,
-                    decimals: 1,
-                    hintText: '学时',
-                  ),
-                ],
-              ),
-            AppSection(
-              title: '指导老师',
-              caption: _cultural ? '必填，最多 5 位' : '可选填，最多 5 位',
-              trailing: IconButton(
-                tooltip: '添加指导老师',
-                onPressed: _submitting ? null : _addTeacher,
-                icon: Icon(Icons.add_rounded, color: colors.primary, size: 20),
-              ),
-              items: <Widget>[
-                if (_teachers.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                    child: Text(
-                      _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _cultural
-                            ? colors.error
-                            : colors.onSurfaceVariant,
+                  if (_teachers.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Text(
+                        _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: _cultural
+                              ? colors.error
+                              : colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                for (final _TeacherDraft teacher in _teachers)
-                  _TeacherRow(
-                    draft: teacher,
-                    enabled: !_submitting,
-                    showLabel: _cultural,
-                    onRemove: () => _removeTeacher(teacher),
-                  ),
-              ],
+                  for (final _TeacherDraft teacher in _teachers)
+                    _TeacherRow(
+                      draft: teacher,
+                      enabled: !_submitting && !widget.limitedEdit,
+                      showLabel: _cultural,
+                      onRemove: widget.limitedEdit
+                          ? () {}
+                          : () => _removeTeacher(teacher),
+                    ),
+                ],
+              ),
             ),
             if (_cultural)
+              _locked(
+                AppSection(
+                  title: '报名信息',
+                  items: <Widget>[
+                    AppOptionsRow<int>(
+                      title: '报名方式',
+                      options: const <int>[0, 1, 2],
+                      value: _signUpType,
+                      textBuilder: (int value) => switch (value) {
+                        1 => '个人',
+                        2 => '团队',
+                        _ => '不限',
+                      },
+                      onChanged: (int value) {
+                        if (_submitting || widget.limitedEdit) return;
+                        setState(() => _signUpType = value);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            _locked(
               AppSection(
-                title: '报名信息',
+                title: '考核方式',
                 items: <Widget>[
+                  if (_cultural)
+                    AppOptionsRow<int>(
+                      title: '提交作业',
+                      options: const <int>[0, 1, 2],
+                      value: _taskFlag,
+                      textBuilder: (int value) => switch (value) {
+                        1 => '是',
+                        2 => '不限',
+                        _ => '否',
+                      },
+                      onChanged: (int value) {
+                        if (_submitting || widget.limitedEdit) return;
+                        setState(() => _taskFlag = value);
+                      },
+                    ),
                   AppOptionsRow<int>(
-                    title: '报名方式',
-                    options: const <int>[0, 1, 2],
-                    value: _signUpType,
+                    title: '考勤标准',
+                    options: const <int>[0, 1, 2, 3],
+                    value: _checkinFlag,
                     textBuilder: (int value) => switch (value) {
-                      1 => '个人',
-                      2 => '团队',
-                      _ => '不限',
+                      1 => '签到+签退',
+                      2 => '签到',
+                      3 => '签退',
+                      _ => '无需考勤',
                     },
                     onChanged: (int value) {
-                      if (_submitting) return;
-                      setState(() => _signUpType = value);
+                      if (_submitting || widget.limitedEdit) return;
+                      setState(() => _checkinFlag = value);
                     },
                   ),
                 ],
               ),
-            AppSection(
-              title: '考核方式',
-              items: <Widget>[
-                if (_cultural)
-                  AppOptionsRow<int>(
-                    title: '提交作业',
-                    options: const <int>[0, 1, 2],
-                    value: _taskFlag,
-                    textBuilder: (int value) => switch (value) {
-                      1 => '是',
-                      2 => '不限',
-                      _ => '否',
-                    },
-                    onChanged: (int value) {
-                      if (_submitting) return;
-                      setState(() => _taskFlag = value);
-                    },
-                  ),
-                AppOptionsRow<int>(
-                  title: '考勤标准',
-                  options: const <int>[0, 1, 2, 3],
-                  value: _checkinFlag,
-                  textBuilder: (int value) => switch (value) {
-                    1 => '签到+签退',
-                    2 => '签到',
-                    3 => '签退',
-                    _ => '无需考勤',
-                  },
-                  onChanged: (int value) {
-                    if (_submitting) return;
-                    setState(() => _checkinFlag = value);
-                  },
-                ),
-              ],
             ),
             const SizedBox(height: 20),
           ],

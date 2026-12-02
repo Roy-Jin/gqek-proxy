@@ -307,7 +307,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   }
 
   /// Only activities that have not finished the creation audit can be edited.
-  bool get _canEdit => _detail?.status == 1;
+  /// Any activity that has not finished yet can be edited; the form itself
+  /// limits which fields stay editable after the initial review.
+  bool get _canEdit {
+    final int status = _detail?.status ?? 0;
+    return status >= 1 && status < 10;
+  }
 
   // Cancel stays disabled until the backend audit-record requirement is
   // confirmed; the request below already matches the H5 client.
@@ -366,6 +371,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         initialCover: form.cover,
         initialAttachments: form.attachments,
         editRaw: raw,
+        limitedEdit: detail.status != 1,
       ),
     );
     if (updated == true && mounted) {
@@ -422,7 +428,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                   if (_canEdit)
                     PopupMenuItem(
                       label: '编辑活动',
-                      subtitle: '修改待审核活动的信息',
+                      subtitle: '修改活动信息',
                       onPressed: _openEditActivity,
                     ),
                   // Cancel is hidden until the backend flow is confirmed.
@@ -613,7 +619,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               ),
               title: '活动完结报告',
               subtitle: detail.status == 8
-                  ? '上次完结被驳回，可修改后重新提交'
+                  ? '完结报告已驳回，可修改后重新提交'
                   : '提交活动总结、经费与附件',
               trailing: const _Chevron(),
               onTap: _openFinishReport,
