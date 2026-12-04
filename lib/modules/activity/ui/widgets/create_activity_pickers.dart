@@ -455,8 +455,13 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current),
-      builder: (BuildContext context, Widget? child) =>
-          material.Theme(data: _pickerTheme(context), child: child!),
+      builder: (BuildContext context, Widget? child) => material.Theme(
+        data: _pickerTheme(context),
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+          child: child!,
+        ),
+      ),
     );
     if (picked == null || !mounted) return;
     setState(() {
