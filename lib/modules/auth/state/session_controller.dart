@@ -212,6 +212,7 @@ class SessionController extends Notifier<SessionState> {
         user.orgName == other.orgName &&
         user.orgId == other.orgId &&
         user.deptId == other.deptId &&
+        user.phone == other.phone &&
         listEquals(user.roles, other.roles);
   }
 

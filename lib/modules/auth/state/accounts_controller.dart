@@ -22,7 +22,9 @@ final Provider<List<AccountSummary>> accountSummariesProvider =
             return AccountSummary(
               userId: account.user.userId,
               userName: account.user.userName,
+              nickName: account.user.nickName,
               schoolName: account.user.schoolName,
+              avatar: account.user.avatar,
             );
           })
           .toList(growable: false);

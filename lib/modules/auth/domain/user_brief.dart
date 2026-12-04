@@ -12,6 +12,7 @@ class UserBrief {
     this.orgName = '',
     this.orgId = '',
     this.deptId = '',
+    this.phone = '',
     this.roles = const <String>[],
   });
 
@@ -26,6 +27,7 @@ class UserBrief {
   final String orgName;
   final String orgId;
   final String deptId;
+  final String phone;
   final List<String> roles;
 
   static UserBrief fromInfo(Map<String, dynamic> info) {
@@ -35,6 +37,7 @@ class UserBrief {
         (data['user'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
     final List<String> topRoles = _readRoles(info['roles']);
     final List<String> userRoles = _readRoles(raw['roles']);
+    final String phone = _readString(raw['phonenumber']);
     return UserBrief(
       userId: _readString(raw['userId']),
       userName: _readString(raw['userName']),
@@ -47,6 +50,7 @@ class UserBrief {
       orgName: _readString(raw['orgName']),
       orgId: _readString(raw['orgId']),
       deptId: _readString(raw['deptId']),
+      phone: phone.isNotEmpty ? phone : _readString(raw['phone']),
       roles: topRoles.isNotEmpty ? topRoles : userRoles,
     );
   }
@@ -64,6 +68,7 @@ class UserBrief {
       orgName: _readString(json['orgName']),
       orgId: _readString(json['orgId']),
       deptId: _readString(json['deptId']),
+      phone: _readString(json['phone']),
       roles: _readRoles(json['roles']),
     );
   }
@@ -80,6 +85,7 @@ class UserBrief {
     'orgName': orgName,
     'orgId': orgId,
     'deptId': deptId,
+    'phone': phone,
     'roles': roles,
   };
 

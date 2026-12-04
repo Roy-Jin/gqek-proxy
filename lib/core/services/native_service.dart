@@ -56,6 +56,16 @@ class NativeService {
   NativeService._();
 
   static const MethodChannel _updateChannel = MethodChannel('gqek/update');
+  static const MethodChannel _appChannel = MethodChannel('gqek/app');
+
+  /// Sends the app to the background instead of finishing the activity.
+  static Future<void> moveToBackground() async {
+    try {
+      await _appChannel.invokeMethod<void>('moveToBackground');
+    } catch (_) {
+      // Unsupported on this platform; the route simply stays.
+    }
+  }
 
   static Future<bool> openExternal(String url) async {
     final Uri? uri = Uri.tryParse(url);

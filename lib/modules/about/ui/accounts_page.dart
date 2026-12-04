@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
+import '../../../core/services/oss_service.dart';
 import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/toast_service.dart';
+import '../../../core/ui/widgets/user_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/domain/saved_account.dart';
 import '../../auth/state/accounts_controller.dart';
@@ -27,7 +29,11 @@ class AccountsPage extends ConsumerStatefulWidget {
 }
 
 class _AccountsPageState extends ConsumerState<AccountsPage> {
-  TeamInfo? _team;
+  List<TeamInfo> _teams = const <TeamInfo>[];
+  String _avatarUrl = '';
+  String _avatarOssId = '';
+  Map<String, String> _savedAvatarUrls = const <String, String>{};
+  String _savedAvatarKey = '';
   bool _teamLoading = true;
   bool _refreshing = false;
   bool _loadingInFlight = false;
@@ -56,6 +62,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   /// [pageRefreshThrottle]. [silent] skips the progress state so an automatic
   /// refresh only rebuilds when the data changes.
   Future<void> _load({bool force = true, bool silent = false}) async {
+    if (!mounted) return;
     if (_loadingInFlight) return;
     if (!force &&
         _lastLoadedAt != null &&
@@ -70,8 +77,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             .read(sessionProvider.notifier)
             .refreshCurrentUser()
             .catchError((Object _) {}),
-        _fetchTeam(),
+        _fetchTeams(),
       ]);
+      await _fetchAvatar();
+      await _fetchSavedAvatars();
       _lastLoadedAt = DateTime.now();
     } finally {
       _loadingInFlight = false;
@@ -79,19 +88,21 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     }
   }
 
-  Future<void> _fetchTeam() async {
-    if (mounted && _team == null) {
+  Future<void> _fetchTeams() async {
+    if (mounted && _teams.isEmpty) {
       setState(() => _teamLoading = true);
     }
     try {
-      final TeamInfo? team = await ref.read(aboutApiProvider).fetchTeam();
+      final List<TeamInfo> teams = await ref
+          .read(aboutApiProvider)
+          .fetchTeams();
       if (!mounted) return;
-      // A silent refresh that returns the same team skips the rebuild.
-      if (_sameTeam(_team, team)) return;
-      setState(() => _team = team);
+      // A silent refresh that returns the same teams skips the rebuild.
+      if (_sameTeams(_teams, teams)) return;
+      setState(() => _teams = teams);
     } catch (error) {
-      // Keep the previous team on a failed refresh.
-      debugPrint('fetchTeam failed: $error');
+      // Keep the previous teams on a failed refresh.
+      debugPrint('fetchTeams failed: $error');
     } finally {
       if (mounted && _teamLoading) {
         setState(() => _teamLoading = false);
@@ -99,12 +110,86 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     }
   }
 
-  static bool _sameTeam(TeamInfo? current, TeamInfo? next) {
-    if (current == null || next == null) return identical(current, next);
-    return current.teamId == next.teamId &&
-        current.teamName == next.teamName &&
-        current.teamAvatar == next.teamAvatar &&
-        current.memberFlag == next.memberFlag;
+  static bool _sameTeams(List<TeamInfo> current, List<TeamInfo> next) {
+    if (current.length != next.length) return false;
+    for (int index = 0; index < current.length; index++) {
+      final TeamInfo a = current[index];
+      final TeamInfo b = next[index];
+      if (a.teamId != b.teamId ||
+          a.teamName != b.teamName ||
+          a.teamAvatar != b.teamAvatar ||
+          a.memberFlag != b.memberFlag) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The profile avatar from `getInfo` is an OSS id; resolve it once per id.
+  Future<void> _fetchAvatar() async {
+    if (!mounted) return;
+    final String avatar = ref.read(sessionProvider).user?.avatar ?? '';
+    if (avatar == _avatarOssId) return;
+    if (avatar.isEmpty) {
+      setState(() {
+        _avatarOssId = '';
+        _avatarUrl = '';
+      });
+      return;
+    }
+    try {
+      final String url = _isRemoteAvatar(avatar)
+          ? avatar
+          : await ref.read(aboutApiProvider).ossFileUrl(avatar);
+      if (!mounted) return;
+      setState(() {
+        _avatarOssId = avatar;
+        _avatarUrl = url;
+      });
+    } catch (error) {
+      // Keep the initial fallback when the lookup fails.
+      debugPrint('avatar resolve failed: $error');
+    }
+  }
+
+  static bool _isRemoteAvatar(String value) =>
+      value.startsWith('http://') || value.startsWith('https://');
+
+  /// Saved accounts keep OSS ids locally; resolve them in one batch.
+  Future<void> _fetchSavedAvatars() async {
+    if (!mounted) return;
+    final List<String> ids = <String>[
+      for (final AccountSummary summary in ref.read(accountSummariesProvider))
+        if (summary.avatar.isNotEmpty && !_isRemoteAvatar(summary.avatar))
+          summary.avatar,
+    ]..sort();
+    final String key = ids.join(',');
+    if (key == _savedAvatarKey) return;
+    if (ids.isEmpty) {
+      _savedAvatarKey = key;
+      if (_savedAvatarUrls.isNotEmpty) {
+        setState(() => _savedAvatarUrls = const <String, String>{});
+      }
+      return;
+    }
+    try {
+      final Map<String, String> urls = await ref
+          .read(ossServiceProvider)
+          .resolveUrls(ids);
+      if (!mounted) return;
+      setState(() {
+        _savedAvatarKey = key;
+        _savedAvatarUrls = urls;
+      });
+    } catch (error) {
+      // Keep the initials when the lookup fails.
+      debugPrint('saved avatar resolve failed: $error');
+    }
+  }
+
+  String _summaryAvatarUrl(AccountSummary summary) {
+    if (_isRemoteAvatar(summary.avatar)) return summary.avatar;
+    return _savedAvatarUrls[summary.avatar] ?? '';
   }
 
   Future<void> _switchTo(AccountSummary summary) async {
@@ -237,19 +322,15 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       session.user?.userName ?? '',
       '未提供',
     ]);
+    final String nickName = _firstNonEmpty(<String>[
+      session.user?.nickName ?? '',
+      session.user?.userName ?? '',
+      '未提供',
+    ]);
     final String schoolLabel = _firstNonEmpty(<String>[
       session.user?.schoolName ?? '',
       '未提供',
     ]);
-    final String teamNameLabel = _teamLoading
-        ? '团队信息加载中…'
-        : _firstNonEmpty(<String>[
-            _team?.teamName ?? '',
-            session.user?.orgName ?? '',
-            '未加入团队',
-          ]);
-    final bool isTeamLeader = (_team?.memberFlag ?? 0) == 1;
-    final String teamRole = _team == null ? '' : (isTeamLeader ? '队长' : '队员');
     final bool canCreateTempKey = session.loginMethod == 'account';
     final bool autoRefresh = ref.watch(
       settingsProvider.select((SettingsState value) => value.autoRefresh),
@@ -265,7 +346,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       enabled: autoRefresh,
       onRefresh: (bool force) => _load(force: force, silent: true),
       child: AppSubpageScaffold(
-        title: '账号',
+        title: '账号与登录',
         actions: <Widget>[
           if (!pullRefresh)
             AppBarIconButton(
@@ -281,35 +362,54 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               children: <Widget>[
                 const AppSectionTitle(title: '当前账号'),
                 AccountIdentityCard(
-                  userName: userName,
-                  teamLabel: teamNameLabel,
+                  userName: nickName,
+                  accountLabel: userName,
                   schoolLabel: schoolLabel,
-                  avatarUrl: _team?.teamAvatar ?? '',
-                  teamName: _team?.teamName ?? '',
-                  // The two tags stay a Wrap, exactly as this page had them.
-                  tags: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: <Widget>[
-                      if (!_teamLoading && teamRole.isNotEmpty)
-                        AppPill(
-                          label: teamRole,
-                          background: isTeamLeader
-                              ? colors.primaryContainer
-                              : colors.tertiaryContainer,
-                          foreground: isTeamLeader
-                              ? colors.onPrimaryContainer
-                              : colors.onTertiaryContainer,
-                        ),
-                      if (session.loginMethod.isNotEmpty)
-                        AppPill(
+                  avatarUrl: _avatarUrl,
+                  avatarName: nickName,
+                  // Only the login method stays on the card.
+                  nameTrailing: session.loginMethod.isEmpty
+                      ? null
+                      : AppPill(
                           label: session.loginMethod == 'account' ? '密码登录' : '密钥登录',
                           background: colors.secondaryContainer,
                           foreground: colors.onSecondaryContainer,
                         ),
+                ),
+                if (!_teamLoading && _teams.isNotEmpty)
+                  AppSection(
+                    title: '我的团队',
+                    trailing: Text(
+                      '共 ${_teams.length} 个',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    items: <Widget>[
+                      for (final TeamInfo team in _teams)
+                        AppListRow(
+                          leading: TeamAvatar(
+                            avatarUrl: team.teamAvatar,
+                            teamName: team.teamName,
+                            size: 38,
+                          ),
+                          title: team.teamName.isEmpty
+                              ? '未命名团队'
+                              : team.teamName,
+                          subtitle: 'ID：${team.teamId}',
+                          trailing: AppPill(
+                            label: team.memberFlag == 1 ? '队长' : '队员',
+                            background: team.memberFlag == 1
+                                ? colors.primaryContainer
+                                : colors.tertiaryContainer,
+                            foreground: team.memberFlag == 1
+                                ? colors.onPrimaryContainer
+                                : colors.onTertiaryContainer,
+                          ),
+                        ),
                     ],
                   ),
-                ),
                 if (saved.isNotEmpty)
                   AppSection(
                     title: '已保存的账号',
@@ -324,6 +424,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                       for (final AccountSummary summary in saved)
                         _AccountTile(
                           summary: summary,
+                          avatarUrl: _summaryAvatarUrl(summary),
                           isCurrent: summary.userId == currentUserId,
                           switching: _switchingId == summary.userId,
                           switchingAny: _switchingId.isNotEmpty,
@@ -374,7 +475,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 AppSection(
                   title: '账号操作',
                   items: <Widget>[
-                    AppTile(
+                    AppListRow(
                       title: '添加账号',
                       subtitle: '添加和管理新的账号',
                       leading: AppIconBadge(
@@ -383,7 +484,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                       trailing: const _Chevron(),
                       onTap: _addAccount,
                     ),
-                    AppTile(
+                    AppListRow(
                       title: _loggingOut ? '正在退出…' : '退出登录',
                       subtitle: '清除当前账号的登录态',
                       danger: true,
@@ -491,6 +592,7 @@ class _Chevron extends StatelessWidget {
 class _AccountTile extends StatelessWidget {
   const _AccountTile({
     required this.summary,
+    required this.avatarUrl,
     required this.isCurrent,
     required this.switching,
     required this.switchingAny,
@@ -499,6 +601,7 @@ class _AccountTile extends StatelessWidget {
   });
 
   final AccountSummary summary;
+  final String avatarUrl;
   final bool isCurrent;
   final bool switching;
   final bool switchingAny;
@@ -515,12 +618,12 @@ class _AccountTile extends StatelessWidget {
         ? '未提供'
         : summary.userId.trim();
 
-    return AppTile(
+    return AppListRow(
       onTap: isCurrent || switchingAny ? null : onTap,
-      leading: AppIconBadge(
-        icon: isCurrent
-            ? const Icon(Icons.check_rounded)
-            : const Icon(Icons.person_outline_rounded),
+      leading: UserAvatar(
+        url: avatarUrl,
+        name: summary.nickName.isEmpty ? summary.userName : summary.nickName,
+        size: 40,
       ),
       title: name,
       subtitle: 'ID：$id',

@@ -12,6 +12,7 @@ class AppNetworkImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.borderRadius,
     this.memCacheWidth,
+    this.fallback,
   });
 
   final String url;
@@ -21,20 +22,25 @@ class AppNetworkImage extends StatelessWidget {
   final BorderRadius? borderRadius;
   final int? memCacheWidth;
 
+  /// Shown while loading or when the image fails; defaults to an icon.
+  final Widget? fallback;
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    final Widget placeholder = Container(
-      width: width,
-      height: height,
-      color: colors.surfaceContainerHigh,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.image_outlined,
-        size: 18,
-        color: colors.onSurfaceVariant,
-      ),
-    );
+    final Widget placeholder =
+        fallback ??
+        Container(
+          width: width,
+          height: height,
+          color: colors.surfaceContainerHigh,
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.image_outlined,
+            size: 18,
+            color: colors.onSurfaceVariant,
+          ),
+        );
 
     final bool remote = url.startsWith('http://') || url.startsWith('https://');
     final Widget image = !remote

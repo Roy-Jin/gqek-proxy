@@ -141,6 +141,7 @@ class _CreateActivityFormPageState
     _schoolId = schoolId != null && schoolId.isNotEmpty
         ? schoolId
         : AppConfig.defaultSchoolId;
+    _prefillPhone();
     if (_editing) {
       _processId = widget.initialProcessId;
       final ActivityFormSnapshot? snapshot = widget.initialSnapshot;
@@ -157,6 +158,7 @@ class _CreateActivityFormPageState
     } else {
       _loadTeams();
       _loadClassifies();
+      unawaited(_refreshCurrentUser().then((_) => _prefillPhone()));
     }
     if (!_editing) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -186,6 +188,7 @@ class _CreateActivityFormPageState
   Future<void> _bootstrapCultural() async {
     await _refreshCurrentUser();
     if (!mounted) return;
+    _prefillPhone();
     final UserBrief? user = _user;
     if (user != null && _admin == null && user.userId.isNotEmpty) {
       setState(() {
@@ -234,6 +237,15 @@ class _CreateActivityFormPageState
     if (!mounted) return;
     final UserBrief? user = ref.read(sessionProvider).user;
     if (user != null) setState(() => _user = user);
+  }
+
+  /// Fills the contact phone from the signed-in profile for a new activity.
+  void _prefillPhone() {
+    if (!mounted || _editing) return;
+    final String phone = _user?.phone ?? '';
+    if (_phone.text.trim().isEmpty && phone.isNotEmpty) {
+      _phone.text = phone;
+    }
   }
 
   Future<void> _loadProcess() async {
@@ -677,10 +689,14 @@ class _CreateActivityFormPageState
   void _fail(String message) => setState(() => _error = message);
 
   bool get _hasFormContent {
+    // A phone prefilled from the profile is not content the user typed.
+    final String phone = _phone.text.trim();
+    final bool phoneChanged =
+        phone.isNotEmpty && phone != (_user?.phone ?? '');
     return _name.text.trim().isNotEmpty ||
         _people.text.trim().isNotEmpty ||
         _location.text.trim().isNotEmpty ||
-        _phone.text.trim().isNotEmpty ||
+        phoneChanged ||
         _intro.text.trim().isNotEmpty ||
         _teachers.isNotEmpty ||
         _registerRange != null ||
@@ -753,6 +769,7 @@ class _CreateActivityFormPageState
     _people.text = snapshot.people;
     _location.text = snapshot.location;
     _phone.text = snapshot.phone;
+    if (_phone.text.trim().isEmpty) _prefillPhone();
     _intro.text = snapshot.intro;
     _fund.text = snapshot.fund;
     _hours.text = snapshot.studentHours.isNotEmpty

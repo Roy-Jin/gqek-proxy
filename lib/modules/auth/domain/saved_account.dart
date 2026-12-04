@@ -48,10 +48,14 @@ class AccountSummary {
   const AccountSummary({
     required this.userId,
     required this.userName,
-    required this.schoolName,
+    this.nickName = '',
+    this.schoolName = '',
+    this.avatar = '',
   });
 
   final String userId;
   final String userName;
+  final String nickName;
   final String schoolName;
+  final String avatar;
 }

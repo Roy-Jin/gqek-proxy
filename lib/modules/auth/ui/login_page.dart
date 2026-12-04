@@ -10,8 +10,10 @@ import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../core/services/oss_service.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
+import '../../../core/ui/widgets/user_avatar.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
 import '../domain/user_brief.dart';
@@ -388,43 +390,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Widget _buildSavedAccounts(List<SavedAccount> saved) {
-    final ColorScheme colors = ColorScheme.of(context);
+    final bool switching = _switchingId.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        AppSection(
-          title: '已保存账号',
-          trailing: Text(
-            '${saved.length}',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: colors.primary,
+        SizedBox(
+          height: 46,
+          child: OutlinedButton.icon(
+            onPressed: switching ? null : () => _openSavedAccounts(saved),
+            icon: switching
+                ? const ActivityIndicator(size: 16)
+                : const Icon(Icons.people_alt_outlined, size: 18),
+            label: Text(
+              switching ? '正在切换账号…' : '已保存账号（${saved.length}）',
             ),
           ),
-          items: <Widget>[
-            for (final SavedAccount account in saved)
-              AppTile(
-                leading: const AppIconBadge(
-                  icon: Icon(Icons.person_outline_rounded),
-                ),
-                title: account.user.userName.isEmpty
-                    ? '未提供'
-                    : account.user.userName,
-                subtitle:
-                    'ID：${account.user.userId.isEmpty ? '未提供' : account.user.userId}',
-                trailing: _switchingId == account.user.userId
-                    ? const ActivityIndicator(size: 16)
-                    : Icon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: colors.onSurfaceVariant,
-                      ),
-                onTap: _switchingId.isEmpty
-                    ? () => _switchTo(account)
-                    : null,
-              ),
-          ],
         ),
         if (_switchError.isNotEmpty) ...<Widget>[
           const SizedBox(height: 10),
@@ -432,6 +412,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ],
       ],
     );
+  }
+
+  /// Opens the saved accounts in a sheet so the page stays a single button.
+  Future<void> _openSavedAccounts(List<SavedAccount> saved) async {
+    final SavedAccount? account = await showAppSheet<SavedAccount>(
+      context,
+      builder: (BuildContext sheetContext) =>
+          _SavedAccountsSheet(accounts: saved),
+    );
+    if (account == null || !mounted) return;
+    await _switchTo(account);
   }
 
   Widget _buildKeyForm() {
@@ -599,6 +590,83 @@ class _LoginMark extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Saved accounts with avatars resolved from their persisted OSS ids.
+class _SavedAccountsSheet extends ConsumerStatefulWidget {
+  const _SavedAccountsSheet({required this.accounts});
+
+  final List<SavedAccount> accounts;
+
+  @override
+  ConsumerState<_SavedAccountsSheet> createState() =>
+      _SavedAccountsSheetState();
+}
+
+class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
+  Map<String, String> _avatars = const <String, String>{};
+
+  static bool _isRemote(String value) =>
+      value.startsWith('http://') || value.startsWith('https://');
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveAvatars();
+  }
+
+  Future<void> _resolveAvatars() async {
+    final List<String> ids = <String>[
+      for (final SavedAccount account in widget.accounts)
+        if (account.user.avatar.isNotEmpty && !_isRemote(account.user.avatar))
+          account.user.avatar,
+    ];
+    if (ids.isEmpty) return;
+    try {
+      final Map<String, String> urls = await ref
+          .read(ossServiceProvider)
+          .resolveUrls(ids);
+      if (!mounted) return;
+      setState(() => _avatars = urls);
+    } catch (_) {
+      // Keep the nick name initial when the lookup fails.
+    }
+  }
+
+  String _avatarUrlOf(SavedAccount account) {
+    final String avatar = account.user.avatar;
+    if (_isRemote(avatar)) return avatar;
+    return _avatars[avatar] ?? '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSheetBody(
+      title: '已保存账号',
+      description: '选择一个账号直接切换，无需重新登录',
+      children: <Widget>[
+        AppSection(
+          items: <Widget>[
+            for (final SavedAccount item in widget.accounts)
+              AppListRow(
+                leading: UserAvatar(
+                  url: _avatarUrlOf(item),
+                  name: item.user.nickName.isEmpty
+                      ? item.user.userName
+                      : item.user.nickName,
+                ),
+                title: item.user.userName.isEmpty
+                    ? '未提供'
+                    : item.user.userName,
+                subtitle:
+                    'ID：${item.user.userId.isEmpty ? '未提供' : item.user.userId}',
+                onTap: () => Navigator.of(context).pop(item),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

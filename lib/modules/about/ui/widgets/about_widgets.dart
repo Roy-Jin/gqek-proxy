@@ -11,30 +11,33 @@ class AccountIdentityCard extends StatelessWidget {
   const AccountIdentityCard({
     super.key,
     required this.userName,
-    required this.teamLabel,
     required this.schoolLabel,
     required this.avatarUrl,
-    required this.teamName,
+    required this.avatarName,
+    this.accountLabel = '',
+    this.teamLabel = '',
     this.nameTrailing,
-    this.tags,
   });
 
   final String userName;
+
+  /// Account name line under the title; hidden when empty.
+  final String accountLabel;
+
+  /// Team line under the name; hidden when empty.
   final String teamLabel;
   final String schoolLabel;
   final String avatarUrl;
-  final String teamName;
+
+  /// Fallback initial for the avatar when [avatarUrl] is empty.
+  final String avatarName;
 
   /// Sits right after the name, as the version pill does.
   final Widget? nameTrailing;
 
-  /// A row of pills under the name, as the accounts page's role and login tags.
-  final Widget? tags;
-
   @override
   Widget build(BuildContext context) {
     final Widget? nameTrailing = this.nameTrailing;
-    final Widget? tags = this.tags;
     return AppCard(
       glass: true,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
@@ -42,7 +45,7 @@ class AccountIdentityCard extends StatelessWidget {
         children: <Widget>[
           TeamAvatar(
             avatarUrl: avatarUrl,
-            teamName: teamName,
+            teamName: avatarName,
             size: 58,
           ),
           const SizedBox(width: 14),
@@ -70,15 +73,20 @@ class AccountIdentityCard extends StatelessWidget {
                     ],
                   ],
                 ),
-                if (tags != null) ...<Widget>[
-                  const SizedBox(height: 7),
-                  tags,
+                if (accountLabel.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 3),
+                  _MetaLine(
+                    icon: Icons.person_outline_rounded,
+                    text: accountLabel,
+                  ),
                 ],
-                const SizedBox(height: 7),
-                _MetaLine(
-                  icon: Icons.groups_2_outlined,
-                  text: teamLabel,
-                ),
+                if (teamLabel.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 7),
+                  _MetaLine(
+                    icon: Icons.groups_2_outlined,
+                    text: teamLabel,
+                  ),
+                ],
                 const SizedBox(height: 3),
                 _MetaLine(
                   icon: Icons.school_outlined,
