@@ -78,7 +78,7 @@ class ActivityFormSnapshot {
     this.assistHours = '',
     this.adminHours = '',
     this.serviceTime = '',
-    this.degree = 0,
+    this.degree = 2,
     this.signUpType = 1,
     this.checkinFlag = 1,
     this.taskFlag = 0,

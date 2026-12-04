@@ -79,10 +79,10 @@ class _CreateActivityFormPageState
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _intro = TextEditingController();
   final TextEditingController _fund = TextEditingController(text: '10');
-  final TextEditingController _studentHours = TextEditingController(text: '1');
-  final TextEditingController _assistHours = TextEditingController(text: '1');
-  final TextEditingController _adminHours = TextEditingController(text: '1');
-  final TextEditingController _serviceTime = TextEditingController();
+  final TextEditingController _hours = TextEditingController(text: '0.5');
+  final TextEditingController _serviceTime = TextEditingController(
+    text: '0.5',
+  );
   final List<_TeacherDraft> _teachers = <_TeacherDraft>[];
 
   List<ActivityTeamOption> _teams = const <ActivityTeamOption>[];
@@ -111,7 +111,7 @@ class _CreateActivityFormPageState
   OSSFileInfo? _cover;
   final List<OSSFileInfo> _attachments = <OSSFileInfo>[];
 
-  int _degree = 0;
+  int _degree = 2;
   int _signUpType = 1;
   final int _signUpAudit = 1;
   int _checkinFlag = 1;
@@ -173,9 +173,7 @@ class _CreateActivityFormPageState
     _phone.dispose();
     _intro.dispose();
     _fund.dispose();
-    _studentHours.dispose();
-    _assistHours.dispose();
-    _adminHours.dispose();
+    _hours.dispose();
     _serviceTime.dispose();
     for (final _TeacherDraft teacher in _teachers) {
       teacher.dispose();
@@ -701,9 +699,9 @@ class _CreateActivityFormPageState
       phone: _phone.text.trim(),
       intro: _intro.text.trim(),
       fund: _fund.text.trim(),
-      studentHours: _studentHours.text.trim(),
-      assistHours: _assistHours.text.trim(),
-      adminHours: _adminHours.text.trim(),
+      studentHours: _hours.text.trim(),
+      assistHours: _hours.text.trim(),
+      adminHours: _hours.text.trim(),
       serviceTime: _serviceTime.text.trim(),
       degree: _degree,
       signUpType: _signUpType,
@@ -757,9 +755,9 @@ class _CreateActivityFormPageState
     _phone.text = snapshot.phone;
     _intro.text = snapshot.intro;
     _fund.text = snapshot.fund;
-    _studentHours.text = snapshot.studentHours;
-    _assistHours.text = snapshot.assistHours;
-    _adminHours.text = snapshot.adminHours;
+    _hours.text = snapshot.studentHours.isNotEmpty
+        ? snapshot.studentHours
+        : '0.5';
     _serviceTime.text = snapshot.serviceTime;
     DateTimeRangeValue? rangeOf(DateTime? start, DateTime? end) {
       if (start == null || end == null) return null;
@@ -1022,14 +1020,12 @@ class _CreateActivityFormPageState
     }
 
     final String fundText = _fund.text.trim();
-    final String studentHoursText = _cultural ? _studentHours.text.trim() : '';
-    final String assistHoursText = _cultural ? _assistHours.text.trim() : '';
-    final String adminHoursText = _cultural ? _adminHours.text.trim() : '';
+    final String hoursText = _cultural ? _hours.text.trim() : '';
     final String serviceTimeText = _cultural ? '' : _serviceTime.text.trim();
-    if (serviceTimeText.isNotEmpty) {
+    if (!_cultural) {
       final double? serviceTime = double.tryParse(serviceTimeText);
       if (serviceTime == null || serviceTime <= 0) {
-        return _fail('活动时长应大于 0');
+        return _fail('活动时长不能为空');
       }
     }
     if (_cultural) {
@@ -1037,25 +1033,9 @@ class _CreateActivityFormPageState
       if (fund == null || fund < 10 || fund > 99999999) {
         return _fail('活动经费应在 10~99999999 之间');
       }
-      final double? studentHours = double.tryParse(studentHoursText);
-      final double? assistHours = double.tryParse(assistHoursText);
-      final double? adminHours = double.tryParse(adminHoursText);
-      if (studentHours == null || studentHours <= 0) {
-        return _fail('普通成员学时不能为空');
-      }
-      if (assistHours == null || assistHours <= 0) {
-        return _fail('协管成员学时不能为空');
-      }
-      if (adminHours == null || adminHours <= 0) {
-        return _fail('管理员学时不能为空');
-      }
-      for (final _TeacherDraft teacher in _teachers) {
-        if (teacher.instruct.text.trim().isEmpty) {
-          return _fail('请填写指导课时');
-        }
-        if (teacher.label.text.trim().isEmpty) {
-          return _fail('请填写指导标签');
-        }
+      final double? hours = double.tryParse(hoursText);
+      if (hours == null || hours <= 0) {
+        return _fail('学时设置不能为空');
       }
     }
 
@@ -1079,8 +1059,8 @@ class _CreateActivityFormPageState
                 ? teacher.candidate.nickName
                 : teacher.candidate.displayName,
             'userId': teacher.candidate.userId,
-            'instructTime': teacher.instruct.text.trim(),
-            if (_cultural) 'instructLabel': teacher.label.text.trim(),
+            'instructTime': _cultural ? hoursText : serviceTimeText,
+            if (_cultural) 'instructLabel': hoursText,
           },
       ],
       'activitiyLimitInfoBo': <String, Object?>{
@@ -1097,9 +1077,9 @@ class _CreateActivityFormPageState
       'activityEndTime': formatActivityDateTime(activity.end),
       'registerStartTime': formatActivityDateTime(register.start),
       'registerEndTime': formatActivityDateTime(register.end),
-      'studentHours': studentHoursText,
-      'assistHours': assistHoursText,
-      'adminHours': adminHoursText,
+      'studentHours': hoursText,
+      'assistHours': hoursText,
+      'adminHours': hoursText,
       if (serviceTimeText.isNotEmpty) 'serviceTime': serviceTimeText,
       if (_cultural) 'importEndTime': '',
       'activityName': name,
@@ -1118,9 +1098,9 @@ class _CreateActivityFormPageState
             .map((OSSFileInfo file) => file.ossId)
             .join(','),
       'activitiyClassHourList': <Map<String, Object?>>[
-        <String, Object?>{'studentIdentity': 0, 'attendTime': studentHoursText},
-        <String, Object?>{'studentIdentity': 1, 'attendTime': assistHoursText},
-        <String, Object?>{'studentIdentity': 2, 'attendTime': adminHoursText},
+        <String, Object?>{'studentIdentity': 0, 'attendTime': hoursText},
+        <String, Object?>{'studentIdentity': 1, 'attendTime': hoursText},
+        <String, Object?>{'studentIdentity': 2, 'attendTime': hoursText},
       ],
       'provinceFlag': _cultural && _schoolId != '103' ? 0 : 1,
       'schoolId': _schoolId,
@@ -1303,12 +1283,12 @@ class _CreateActivityFormPageState
                   _locked(
                     AppOptionsRow<int>(
                       title: '级别',
-                      options: const <int>[0, 1, 2, 3],
+                      options: const <int>[1, 2, 3, 4],
                       value: _degree,
                       textBuilder: (int value) => switch (value) {
-                        1 => '院系级',
-                        2 => '专业',
-                        3 => '班级',
+                        2 => '院系级',
+                        3 => '专业',
+                        4 => '班级',
                         _ => '校级',
                       },
                       onChanged: (int value) {
@@ -1346,14 +1326,16 @@ class _CreateActivityFormPageState
                     onTap: _chooseClassify,
                   ),
                 ],
-                _NumberRow(
-                  title: _cultural ? '限制人数' : '召集人数',
-                  required: true,
-                  controller: _people,
-                  enabled: !_submitting,
-                  min: 1,
-                  max: 99999,
-                  hintText: '人数',
+                _locked(
+                  _NumberRow(
+                    title: _cultural ? '限制人数' : '召集人数',
+                    required: true,
+                    controller: _people,
+                    enabled: !_submitting,
+                    min: 1,
+                    max: 99999,
+                    hintText: '人数',
+                  ),
                 ),
                 _locked(
                   _SelectorRow(
@@ -1373,10 +1355,26 @@ class _CreateActivityFormPageState
                     onTap: _pickActivityRange,
                   ),
                 ),
-                if (!_cultural)
+                if (_cultural)
                   _locked(
                     _NumberRow(
-                      title: '活动时长(小时)',
+                      title: '学时设置',
+                      required: true,
+                      controller: _hours,
+                      enabled: !_submitting,
+                      min: 0.5,
+                      max: 999,
+                      step: 0.5,
+                      decimals: 1,
+                      width: 62,
+                      hintText: '学时',
+                    ),
+                  )
+                else
+                  _locked(
+                    _NumberRow(
+                      title: '活动时长',
+                      required: true,
                       controller: _serviceTime,
                       enabled: !_submitting,
                       min: 0.5,
@@ -1479,47 +1477,6 @@ class _CreateActivityFormPageState
                 ),
               ],
             ),
-            if (_cultural)
-              _locked(
-                AppSection(
-                  title: '学时设置',
-                  items: <Widget>[
-                    _NumberRow(
-                      title: '普通成员',
-                      required: true,
-                      controller: _studentHours,
-                      enabled: !_submitting,
-                      min: 1,
-                      max: 999,
-                      step: 0.5,
-                      decimals: 1,
-                      hintText: '学时',
-                    ),
-                    _NumberRow(
-                      title: '协管成员',
-                      required: true,
-                      controller: _assistHours,
-                      enabled: !_submitting,
-                      min: 1,
-                      max: 999,
-                      step: 0.5,
-                      decimals: 1,
-                      hintText: '学时',
-                    ),
-                    _NumberRow(
-                      title: '管理员',
-                      required: true,
-                      controller: _adminHours,
-                      enabled: !_submitting,
-                      min: 1,
-                      max: 999,
-                      step: 0.5,
-                      decimals: 1,
-                      hintText: '学时',
-                    ),
-                  ],
-                ),
-              ),
             _locked(
               AppSection(
                 title: '指导老师',
@@ -1553,7 +1510,6 @@ class _CreateActivityFormPageState
                     _TeacherRow(
                       draft: teacher,
                       enabled: !_submitting && !widget.limitedEdit,
-                      showLabel: _cultural,
                       onRemove: widget.limitedEdit
                           ? () {}
                           : () => _removeTeacher(teacher),
@@ -2123,13 +2079,11 @@ class _TeacherRow extends StatelessWidget {
   const _TeacherRow({
     required this.draft,
     required this.enabled,
-    required this.showLabel,
     required this.onRemove,
   });
 
   final _TeacherDraft draft;
   final bool enabled;
-  final bool showLabel;
   final VoidCallback onRemove;
 
   @override
@@ -2137,53 +2091,9 @@ class _TeacherRow extends StatelessWidget {
     final ColorScheme colors = ColorScheme.of(context);
     return AppListRow(
       title: draft.candidate.displayName,
-      subtitle: '指导课时',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          SizedBox(
-            width: showLabel ? 62 : 74,
-            height: 36,
-            child: FilledInputTheme(
-              fillColor: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(10),
-              child: TextField(
-                controller: draft.instruct,
-                enabled: enabled,
-                textAlign: TextAlign.center,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: <TextInputFormatter>[
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
-                ],
-                decoration: const InputDecoration(
-                  hintText: '课时',
-                  isDense: true,
-                ),
-              ),
-            ),
-          ),
-          if (showLabel) ...<Widget>[
-            const SizedBox(width: 6),
-            SizedBox(
-              width: 62,
-              height: 36,
-              child: FilledInputTheme(
-                fillColor: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(10),
-                child: TextField(
-                  controller: draft.label,
-                  enabled: enabled,
-                  textAlign: TextAlign.center,
-                  decoration: const InputDecoration(
-                    hintText: '标签',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ),
-          ],
           const SizedBox(width: 2),
           IconButton(
             tooltip: '移除',

@@ -57,9 +57,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   DateTime? _lastLoadedAt;
   String _error = '';
   bool _signing = false;
+  bool _cancelling = false;
   String _ossCover = '';
   String _payloadSignature = '';
-  // bool _cancelling = false;
   final List<OSSFileInfo> _reportAttachments = <OSSFileInfo>[];
 
   ActivityApi get _api => ref.read(activityApiProvider);
@@ -314,48 +314,48 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     );
   }
 
-  /// Only activities that have not finished the creation audit can be edited.
-  /// Any activity that has not finished yet can be edited; the form itself
-  /// limits which fields stay editable after the initial review.
+  /// Cultural activities are final once created; volunteer activities can be
+  /// edited until they finish. The form limits fields after the first review.
   bool get _canEdit {
     final int status = _detail?.status ?? 0;
-    return status >= 1 && status < 10;
+    final bool cultural =
+        (_resolvedTab ?? widget.tab) == ActivityTab.sports;
+    return !cultural && status >= 1 && status < 10;
   }
 
-  // Cancel stays disabled until the backend audit-record requirement is
-  // confirmed; the request below already matches the H5 client.
-  //
-  // /// The entry stays until the activity is completed; the H5 client offers it
-  // /// for the same 1..6 run. Cancelled and rejected use the high codes.
-  // bool get _canCancel {
-  //   final int status = _detail?.status ?? 0;
-  //   return status >= 1 && status <= 6;
-  // }
-  //
-  // Future<void> _cancelActivity() async {
-  //   final ActivityDetail? detail = _detail;
-  //   if (detail == null || _cancelling) return;
-  //   final String? reason = await showFloatingDialog<String>(
-  //     context: context,
-  //     child: const _CancelReasonDialog(),
-  //   );
-  //   if (reason == null || !mounted) return;
-  //   setState(() => _cancelling = true);
-  //   try {
-  //     final ApiResult result = await _api.cancelActivity(
-  //       detail.activityId,
-  //       reason: reason,
-  //     );
-  //     result.ensureSuccess();
-  //     if (!mounted) return;
-  //     ToastService.success('活动已取消');
-  //     await _fetchDetail();
-  //   } catch (error) {
-  //     if (mounted) ToastService.error(errorMessage(error));
-  //   } finally {
-  //     if (mounted) setState(() => _cancelling = false);
-  //   }
-  // }
+  /// Only cultural activities expose cancellation, and only before the
+  /// activity is completed.
+  bool get _canCancel {
+    final int status = _detail?.status ?? 0;
+    final bool cultural =
+        (_resolvedTab ?? widget.tab) == ActivityTab.sports;
+    return cultural && status >= 1 && status <= 6;
+  }
+
+  Future<void> _cancelActivity() async {
+    final ActivityDetail? detail = _detail;
+    if (detail == null || _cancelling) return;
+    final String? reason = await showFloatingDialog<String>(
+      context: context,
+      child: const _CancelReasonDialog(),
+    );
+    if (reason == null || !mounted) return;
+    setState(() => _cancelling = true);
+    try {
+      final ApiResult result = await _api.cancelActivity(
+        detail.activityId,
+        reason: reason,
+      );
+      result.ensureSuccess();
+      if (!mounted) return;
+      ToastService.success('活动已取消');
+      await _fetchDetail();
+    } catch (error) {
+      if (mounted) ToastService.error(errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
 
   Future<void> _openEditActivity() async {
     final ActivityDetail? detail = _detail;
@@ -424,7 +424,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       child: AppSubpageScaffold(
         title: '活动详情',
         actions: <Widget>[
-          if (_canEdit)
+          if (_canEdit || _canCancel)
             PopupAnchor(
               targetBuilder: (PopupOpen open) => AppBarIconButton(
                 icon: Icons.more_horiz_rounded,
@@ -439,14 +439,13 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                       subtitle: '修改活动信息',
                       onPressed: _openEditActivity,
                     ),
-                  // Cancel is hidden until the backend flow is confirmed.
-                  // if (_canCancel)
-                  //   PopupMenuItem(
-                  //     label: '取消活动',
-                  //     subtitle: '取消后活动将不再展示',
-                  //     danger: true,
-                  //     onPressed: _cancelActivity,
-                  //   ),
+                  if (_canCancel)
+                    PopupMenuItem(
+                      label: '取消活动',
+                      subtitle: '取消后活动将不再展示',
+                      danger: true,
+                      onPressed: _cancelActivity,
+                    ),
                 ],
               ),
             ),
@@ -712,9 +711,6 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   }
 }
 
-// Cancel stays disabled until the backend audit-record requirement is
-// confirmed; kept here for when the entry is re-enabled.
-/*
 /// Asks for the cancellation reason, matching the H5 client's bottom sheet.
 class _CancelReasonDialog extends StatefulWidget {
   const _CancelReasonDialog();
@@ -779,7 +775,6 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
     );
   }
 }
-*/
 
 /// Cover fading into the page: the bar stays legible on bright photos and the
 /// glass card below reads as a pane lifted off the image.
