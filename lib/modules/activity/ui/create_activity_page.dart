@@ -1808,6 +1808,9 @@ class _CoverField extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerHigh,
                     borderRadius: BorderRadius.circular(AppRadii.card),
+                  ),
+                  foregroundDecoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadii.card),
                     border: Border.all(
                       color: colors.outlineVariant.withValues(alpha: 0.8),
                     ),
@@ -1859,7 +1862,7 @@ class _CoverField extends StatelessWidget {
                     child: Icon(
                       Icons.close_rounded,
                       size: 14,
-                      color: colors.surface,
+                      color: const Color(0xFFFFFFFF),
                     ),
                   ),
                 ),
@@ -1935,12 +1938,20 @@ class _AttachmentThumb extends StatelessWidget {
         children: <Widget>[
           Positioned.fill(
             child: _isImageFile(file)
-                ? AppNetworkImage(
-                    url: file.url,
-                    width: size,
-                    height: size,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    memCacheWidth: 240,
+                ? Container(
+                    foregroundDecoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    child: AppNetworkImage(
+                      url: file.url,
+                      width: size,
+                      height: size,
+                      borderRadius: BorderRadius.circular(AppRadii.card),
+                      memCacheWidth: 240,
+                    ),
                   )
                 : Container(
                     padding: const EdgeInsets.all(8),
@@ -1994,7 +2005,7 @@ class _AttachmentThumb extends StatelessWidget {
                 child: Icon(
                   Icons.close_rounded,
                   size: 14,
-                  color: colors.surface,
+                  color: const Color(0xFFFFFFFF),
                 ),
               ),
             ),

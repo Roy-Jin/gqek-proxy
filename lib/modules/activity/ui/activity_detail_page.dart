@@ -721,6 +721,7 @@ class _CancelReasonDialog extends StatefulWidget {
 
 class _CancelReasonDialogState extends State<_CancelReasonDialog> {
   final TextEditingController _reason = TextEditingController();
+  String _error = '';
 
   @override
   void dispose() {
@@ -728,13 +729,21 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
     super.dispose();
   }
 
-  void _confirm() => Navigator.of(context).pop(_reason.text.trim());
+  void _confirm() {
+    final String reason = _reason.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = '取消原因不能为空');
+      return;
+    }
+    Navigator.of(context).pop(reason);
+  }
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     return AlertDialog(
       title: '取消活动',
+      destructive: true,
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -754,7 +763,20 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
               color: colors.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Text.rich(
+            TextSpan(
+              text: '取消原因',
+              children: <InlineSpan>[
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: colors.error),
+                ),
+              ],
+            ),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
           FilledInputTheme(
             fillColor: colors.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(12),
@@ -764,12 +786,23 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
               minLines: 3,
               maxLines: 3,
               maxLength: 300,
+              onChanged: (_) {
+                if (_error.isNotEmpty) setState(() => _error = '');
+              },
               decoration: const InputDecoration(
                 hintText: '请输入取消理由',
                 isDense: true,
               ),
             ),
           ),
+          if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error,
+                style: TextStyle(fontSize: 12, color: colors.error),
+              ),
+            ),
         ],
       ),
     );

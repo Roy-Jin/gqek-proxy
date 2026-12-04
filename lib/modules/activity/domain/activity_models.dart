@@ -67,13 +67,10 @@ class ActivityTeacher {
     );
   }
 
-  /// "1.5小时 · 授课" style summary used by the detail page.
+  /// "1.5小时" style summary used by the detail page; the label follows the
+  /// hour setting and is not shown separately.
   String get summary {
-    final List<String> parts = <String>[
-      if (instructTime.isNotEmpty) '$instructTime小时',
-      if (instructLabel.isNotEmpty) instructLabel,
-    ];
-    return parts.join(' · ');
+    return instructTime.isEmpty ? '' : '$instructTime小时';
   }
 }
 
