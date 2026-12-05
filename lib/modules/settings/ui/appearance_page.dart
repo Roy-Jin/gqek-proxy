@@ -141,33 +141,36 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
           AppSection(
             title: '主题色',
             items: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                child: Wrap(
-                  spacing: 14,
-                  runSpacing: 14,
-                  children: <Widget>[
-                    if (systemColorAvailable && systemSeed != null)
-                      _Swatch(
-                        color: systemSeed,
-                        selected: systemColorActive,
-                        eyedropper: true,
-                        onTap: () => _update(
-                          appearance.copyWith(useSystemColor: true),
-                        ),
-                      ),
-                    for (final AppSeed seed in AppSeed.values)
-                      _Swatch(
-                        color: seed.color,
-                        selected: !systemColorActive && seed == appearance.seed,
-                        onTap: () => _update(
-                          appearance.copyWith(
-                            seed: seed,
-                            useSystemColor: false,
+              AppSectionRow(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  child: Wrap(
+                    spacing: 14,
+                    runSpacing: 14,
+                    children: <Widget>[
+                      if (systemColorAvailable && systemSeed != null)
+                        _Swatch(
+                          color: systemSeed,
+                          selected: systemColorActive,
+                          eyedropper: true,
+                          onTap: () => _update(
+                            appearance.copyWith(useSystemColor: true),
                           ),
                         ),
-                      ),
-                  ],
+                      for (final AppSeed seed in AppSeed.values)
+                        _Swatch(
+                          color: seed.color,
+                          selected:
+                              !systemColorActive && seed == appearance.seed,
+                          onTap: () => _update(
+                            appearance.copyWith(
+                              seed: seed,
+                              useSystemColor: false,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
               AppOptionsRow<ColorStyle>(

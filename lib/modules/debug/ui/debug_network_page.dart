@@ -157,10 +157,8 @@ class _DebugNetworkPageState extends ConsumerState<DebugNetworkPage> {
       body: DebugModuleBody(
         subtitle: '检测接口连通性，发起自定义 API 请求',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -214,10 +212,8 @@ class _DebugNetworkPageState extends ConsumerState<DebugNetworkPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.section),
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

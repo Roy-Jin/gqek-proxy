@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
@@ -497,59 +498,61 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   AppSection(
                     title: '临时密钥',
                     items: <Widget>[
-                      Padding(
-                        padding: const EdgeInsets.all(AppSpacing.card),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            TonalButton(
-                              label: '生成临时密钥',
-                              onPressed: _createTempKey,
-                            ),
-                            if (_tempKey.isNotEmpty) ...<Widget>[
-                              const SizedBox(height: 12),
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: SurfaceLevel.inset.colorOf(colors),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadii.sm,
-                                  ),
-                                ),
-                                child: SelectableText(
-                                  _tempKey,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.5,
-                                    fontFamily: 'monospace',
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
+                      AppSectionRow(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.card),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              TonalButton(
+                                label: '生成临时密钥',
+                                onPressed: _createTempKey,
                               ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: <Widget>[
-                                  Icon(
-                                    Icons.schedule_rounded,
-                                    size: 14,
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Expanded(
-                                    child: Text(
-                                      '有效期至 $_tempKeyExpiry',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.onSurfaceVariant,
-                                      ),
+                              if (_tempKey.isNotEmpty) ...<Widget>[
+                                const SizedBox(height: 12),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: SurfaceLevel.inset.colorOf(colors),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.sm,
                                     ),
                                   ),
-                                ],
-                              ),
+                                  child: SelectableText(
+                                    _tempKey,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      height: 1.5,
+                                      fontFamily: 'monospace',
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      Icons.schedule_rounded,
+                                      size: 14,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: Text(
+                                        '有效期至 $_tempKeyExpiry',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -581,10 +584,10 @@ class _Chevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Icon(
-      Icons.chevron_right_rounded,
-      size: 20,
-      color: ColorScheme.of(context).onSurfaceVariant,
+    return GlyphIcon(
+      Glyphs.chevronForward,
+      size: 16,
+      color: ColorScheme.of(context).onSurfaceVariant.withValues(alpha: 0.5),
     );
   }
 }

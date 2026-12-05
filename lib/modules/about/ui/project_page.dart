@@ -133,19 +133,21 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
           AppSection(
             title: '技术栈',
             items: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final String tag in _techStack)
-                      AppPill(
-                        label: tag,
-                        background: colors.surfaceContainerHigh,
-                        foreground: colors.onSurfaceVariant,
-                      ),
-                  ],
+              AppSectionRow(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <Widget>[
+                      for (final String tag in _techStack)
+                        AppPill(
+                          label: tag,
+                          background: colors.surfaceContainerHigh,
+                          foreground: colors.onSurfaceVariant,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],

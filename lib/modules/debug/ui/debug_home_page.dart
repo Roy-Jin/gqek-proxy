@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/ui/design/design.dart';
@@ -54,6 +55,7 @@ class DebugHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
     return AppSubpageScaffold(
       title: '调试',
       body: AppPageBody(
@@ -97,11 +99,15 @@ class DebugHomePage extends StatelessWidget {
             title: '工具',
             items: <Widget>[
               for (final _DebugEntry entry in _entries)
-                AppTile(
+                AppListRow(
                   leading: AppIconBadge(icon: Icon(entry.icon)),
                   title: entry.label,
                   subtitle: entry.description,
-                  trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                  trailing: GlyphIcon(
+                    Glyphs.chevronForward,
+                    size: 16,
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+                  ),
                   onTap: () =>
                       BaseNavigator.push<void>(context, entry.builder()),
                 ),

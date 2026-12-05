@@ -396,27 +396,29 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
               AppSection(
                 title: '报告附件',
                 items: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: <Widget>[
-                        for (final OSSFileInfo file in _attachments)
-                          _AttachmentThumb(
-                            file: file,
+                  AppSectionRow(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: <Widget>[
+                          for (final OSSFileInfo file in _attachments)
+                            _AttachmentThumb(
+                              file: file,
+                              size: _thumbSize,
+                              onRemove: () => _removeAttachment(file),
+                            ),
+                          _AddAttachmentTile(
                             size: _thumbSize,
-                            onRemove: () => _removeAttachment(file),
+                            uploading: _uploading,
+                            progress: _uploadTotal > 0
+                                ? '$_uploadDone/$_uploadTotal'
+                                : '',
+                            onTap: _pickFiles,
                           ),
-                        _AddAttachmentTile(
-                          size: _thumbSize,
-                          uploading: _uploading,
-                          progress: _uploadTotal > 0
-                              ? '$_uploadDone/$_uploadTotal'
-                              : '',
-                          onTap: _pickFiles,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],

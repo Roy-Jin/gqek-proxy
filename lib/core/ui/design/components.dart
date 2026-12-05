@@ -143,6 +143,9 @@ class AppIconBadge extends StatelessWidget {
 }
 
 /// One row inside an [AppSection].
+///
+/// Kept as an alias of [AppListRow] so older call sites render exactly like the
+/// settings rows instead of drifting into a second row style.
 class AppTile extends StatelessWidget {
   const AppTile({
     super.key,
@@ -152,8 +155,7 @@ class AppTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.danger = false,
-    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    this.alignment = ListRowAlignment.center,
+    this.padding = const EdgeInsets.only(left: 16, right: 16),
   });
 
   final String title;
@@ -163,57 +165,18 @@ class AppTile extends StatelessWidget {
   final VoidCallback? onTap;
   final bool danger;
   final EdgeInsetsGeometry padding;
-  final ListRowAlignment alignment;
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    final Color ink = danger ? colors.error : colors.onSurface;
-    final Widget row = ListRow(
+    return AppListRow(
+      title: title,
+      subtitle: subtitle,
       leading: leading,
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14.5,
-          fontWeight: FontWeight.w500,
-          color: ink,
-        ),
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
       trailing: trailing,
+      onTap: onTap,
+      danger: danger,
       padding: padding,
-      alignment: alignment,
     );
-    final Widget content;
-    if (onTap == null) {
-      content = row;
-    } else {
-      // Press through prism's own surface so the row inks and rings exactly the
-      // way the settings rows do, instead of a bare tap.
-      final BorderRadius shape = listItemRadiusOf(
-        ItemPositionProvider.of(context)?.position,
-      );
-      content = PressSurface(
-        fill: const Color(0x00000000),
-        shape: RoundedSuperellipseBorder(borderRadius: shape),
-        clipsChild: true,
-        onPressed: onTap,
-        child: row,
-      );
-    }
-    // A bare ListRow draws no hairline, so inside a section paint the same
-    // separator AppListRow rows get.
-    if (ItemPositionProvider.of(context) == null) return content;
-    return AppSectionRow(child: content);
   }
 }
 
@@ -266,34 +229,41 @@ class AppSegmentedTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            title,
-            style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),
-          ),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle!,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: colors.onSurfaceVariant,
+    return AppSectionRow(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text(
+              title,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+            ),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  subtitle!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
+            const SizedBox(height: 12),
+            // Recess the track one level so it reads against the raised row
+            // surface the tile now shares with the other section items.
+            SurfaceScope(
+              level: SurfaceLevel.inset,
+              child: SegmentedControl<T>(
+                segments: segments,
+                value: value,
+                onChanged: onChanged,
+              ),
             ),
-          const SizedBox(height: 12),
-          SegmentedControl<T>(
-            segments: segments,
-            value: value,
-            onChanged: onChanged,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -325,49 +295,55 @@ class AppSliderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w500,
+    return AppSectionRow(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              if (valueLabel != null)
-                Text(
-                  valueLabel!,
+                if (valueLabel != null)
+                  Text(
+                    valueLabel!,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.primary,
+                    ),
+                  ),
+              ],
+            ),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  subtitle!,
                   style: TextStyle(
                     fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: colors.primary,
+                    height: 1.35,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
-            ],
-          ),
-          if (subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                subtitle!,
-                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
               ),
+            Slider(
+              value: value,
+              min: min,
+              max: max,
+              divisions: divisions,
+              onChanged: onChanged,
             ),
-          Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            onChanged: onChanged,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

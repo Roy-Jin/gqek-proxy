@@ -60,10 +60,8 @@ class _DebugBridgePageState extends State<DebugBridgePage> {
       body: DebugModuleBody(
         subtitle: '检查原生能力与应用版本',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

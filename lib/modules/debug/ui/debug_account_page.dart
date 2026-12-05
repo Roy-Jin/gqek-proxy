@@ -87,10 +87,8 @@ class _DebugAccountPageState extends ConsumerState<DebugAccountPage> {
       body: DebugModuleBody(
         subtitle: '查看当前账号信息，复制密钥或生成临时密钥',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

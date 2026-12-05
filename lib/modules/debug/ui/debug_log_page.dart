@@ -90,10 +90,8 @@ class _DebugLogPageState extends State<DebugLogPage> {
       body: DebugModuleBody(
         subtitle: '查看应用日志记录并管理开关',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -521,7 +522,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       AppSection(
         title: '成员与报名',
         items: <Widget>[
-          AppTile(
+          AppListRow(
             leading: AppIconBadge(icon: Icon(Icons.groups_2_outlined)),
             title: '活动成员',
             subtitle: manageable
@@ -531,7 +532,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             onTap: _openMemberManage,
           ),
           _qrEntry(
-            closed: (VoidCallback open) => AppTile(
+            closed: (VoidCallback open) => AppListRow(
               leading: AppIconBadge(icon: Icon(Icons.qr_code_rounded)),
               title: '报名二维码',
               subtitle: '扫码报名参加活动',
@@ -550,7 +551,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
           ),
           if (_canAuditSignup)
-            AppTile(
+            AppListRow(
               leading: AppIconBadge(icon: Icon(Icons.fact_check_outlined)),
               title: '报名审核',
               subtitle: '审核报名待办',
@@ -574,7 +575,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               onChanged: _changeSign,
             ),
             _qrEntry(
-              closed: (VoidCallback open) => AppTile(
+              closed: (VoidCallback open) => AppListRow(
                 leading: AppIconBadge(icon: Icon(Icons.qr_code_2_rounded)),
                 title: '签到签退二维码',
                 subtitle: '点击预览二维码，供参与者扫码',
@@ -593,7 +594,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                 loader: _loadSignQr,
               ),
             ),
-            AppTile(
+            AppListRow(
               leading: AppIconBadge(
                 icon: Icon(Icons.person_add_alt_1_outlined),
               ),
@@ -620,7 +621,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         AppSection(
           title: '活动结项',
           items: <Widget>[
-            AppTile(
+            AppListRow(
               leading: AppIconBadge(
                 icon: Icon(Icons.assignment_turned_in_outlined),
               ),
@@ -637,17 +638,17 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       AppSection(
         title: '时间与地点',
         items: <Widget>[
-          AppTile(
+          AppListRow(
             leading: AppIconBadge(icon: Icon(Icons.event_note_rounded)),
             title: '报名时间',
             subtitle: '${detail.registerStartTime} ~ ${detail.registerEndTime}',
           ),
-          AppTile(
+          AppListRow(
             leading: AppIconBadge(icon: Icon(Icons.calendar_month_rounded)),
             title: '活动时间',
             subtitle: '${detail.activityStartTime} ~ ${detail.activityEndTime}',
           ),
-          AppTile(
+          AppListRow(
             leading: AppIconBadge(icon: Icon(Icons.place_outlined)),
             title: '活动地点',
             subtitle: detail.activityLocation.isEmpty
@@ -662,7 +663,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           items: <Widget>[
             for (final ActivityTeacher teacher in detail.teachers)
               if (teacher.name.isNotEmpty)
-                AppTile(
+                AppListRow(
                   leading: AppIconBadge(icon: Icon(Icons.school_outlined)),
                   title: teacher.name,
                   subtitle: teacher.summary.isEmpty ? '—' : teacher.summary,
@@ -673,19 +674,21 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         AppSection(
           title: '学时明细',
           items: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final String hour in detail.classHours)
-                    AppPill(
-                      label: '$hour 学时',
-                      background: colors.primaryContainer,
-                      foreground: colors.onPrimaryContainer,
-                    ),
-                ],
+            AppSectionRow(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final String hour in detail.classHours)
+                      AppPill(
+                        label: '$hour 学时',
+                        background: colors.primaryContainer,
+                        foreground: colors.onPrimaryContainer,
+                      ),
+                  ],
+                ),
               ),
             ),
           ],
@@ -694,14 +697,16 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         AppSection(
           title: '活动简介',
           items: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-              child: Text(
-                detail.content.isNotEmpty ? detail.content : detail.purpose,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.75,
-                  color: colors.onSurface,
+            AppSectionRow(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                child: Text(
+                  detail.content.isNotEmpty ? detail.content : detail.purpose,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.75,
+                    color: colors.onSurface,
+                  ),
                 ),
               ),
             ),
@@ -1099,10 +1104,17 @@ class _Chevron extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Icon(
-      outward ? Icons.arrow_outward_rounded : Icons.chevron_right_rounded,
-      size: 18,
-      color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+    if (outward) {
+      return Icon(
+        Icons.arrow_outward_rounded,
+        size: 18,
+        color: colors.onSurfaceVariant,
+      );
+    }
+    return GlyphIcon(
+      Glyphs.chevronForward,
+      size: 16,
+      color: colors.onSurfaceVariant.withValues(alpha: 0.5),
     );
   }
 }

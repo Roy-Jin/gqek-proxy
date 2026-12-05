@@ -99,10 +99,8 @@ class _DebugStoragePageState extends ConsumerState<DebugStoragePage> {
       body: DebugModuleBody(
         subtitle: '查看和清理本地存储数据',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[

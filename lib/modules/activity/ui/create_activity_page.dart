@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -1464,13 +1465,15 @@ class _CreateActivityFormPageState
               title: '活动海报',
               caption: '必填，最多 1 张',
               items: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: _CoverField(
-                    cover: _cover,
-                    uploading: _uploadingCover,
-                    onPick: _pickCover,
-                    onRemove: _removeCover,
+                AppSectionRow(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: _CoverField(
+                      cover: _cover,
+                      uploading: _uploadingCover,
+                      onPick: _pickCover,
+                      onRemove: _removeCover,
+                    ),
                   ),
                 ),
               ],
@@ -1479,17 +1482,19 @@ class _CreateActivityFormPageState
               title: '附件（上传活动方案等）',
               caption: '选填，最多 5 个',
               items: <Widget>[
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: _AttachmentField(
-                    attachments: _attachments,
-                    uploading: _uploadingAttachments,
-                    progress: _attachTotal > 0
-                        ? '$_attachDone/$_attachTotal'
-                        : '',
-                    maxCount: _maxAttachments,
-                    onPick: _pickAttachments,
-                    onRemove: _removeAttachment,
+                AppSectionRow(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: _AttachmentField(
+                      attachments: _attachments,
+                      uploading: _uploadingAttachments,
+                      progress: _attachTotal > 0
+                          ? '$_attachDone/$_attachTotal'
+                          : '',
+                      maxCount: _maxAttachments,
+                      onPick: _pickAttachments,
+                      onRemove: _removeAttachment,
+                    ),
                   ),
                 ),
               ],
@@ -1511,15 +1516,17 @@ class _CreateActivityFormPageState
                 ),
                 items: <Widget>[
                   if (_teachers.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                      child: Text(
-                        _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: _cultural
-                              ? colors.error
-                              : colors.onSurfaceVariant,
+                    AppSectionRow(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                        child: Text(
+                          _cultural ? '请至少添加一位指导老师' : '暂未添加指导老师',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: _cultural
+                                ? colors.error
+                                : colors.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
@@ -1715,10 +1722,10 @@ class _SelectorRow extends StatelessWidget {
               ),
             ),
           const SizedBox(width: 4),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 18,
-            color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+          GlyphIcon(
+            Glyphs.chevronForward,
+            size: 16,
+            color: colors.onSurfaceVariant.withValues(alpha: 0.5),
           ),
         ],
       ),

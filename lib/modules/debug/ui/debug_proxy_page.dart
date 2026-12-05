@@ -187,10 +187,8 @@ class _DebugProxyPageState extends ConsumerState<DebugProxyPage> {
       body: DebugModuleBody(
         subtitle: '探测下载加速节点并调整代理优先级',
         children: <Widget>[
-          Card(
-            inert: true,
+          AppCard(
             padding: const EdgeInsets.all(AppSpacing.card),
-            radius: AppRadii.lg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -241,28 +239,20 @@ class _DebugProxyPageState extends ConsumerState<DebugProxyPage> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      children: <Widget>[
-                        for (int index = 0; index < proxies.length; index++)
-                          _ProxyRow(
-                            proxy: proxies[index],
-                            index: index,
-                            total: proxies.length,
-                            selected: proxies[index] == selected,
-                            detail: _detail(proxies[index]),
-                            detailColor: _detailColor(colors, proxies[index]),
-                            onMove: (int delta) => _moveProxy(index, delta),
-                          ),
-                      ],
-                    ),
-                  ),
+                  generateGroup(<Widget>[
+                    for (int index = 0; index < proxies.length; index++)
+                      AppSectionRow(
+                        child: _ProxyRow(
+                          proxy: proxies[index],
+                          index: index,
+                          total: proxies.length,
+                          selected: proxies[index] == selected,
+                          detail: _detail(proxies[index]),
+                          detailColor: _detailColor(colors, proxies[index]),
+                          onMove: (int delta) => _moveProxy(index, delta),
+                        ),
+                      ),
+                  ]),
                   if (_probed && selected == null) ...<Widget>[
                     const SizedBox(height: 8),
                     Text(
@@ -312,18 +302,8 @@ class _ProxyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
-      decoration: BoxDecoration(
-        color: selected ? colors.secondaryContainer : null,
-        border: index < total - 1
-            ? Border(
-                bottom: BorderSide(
-                  color: colors.outlineVariant.withValues(alpha: 0.45),
-                ),
-              )
-            : null,
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
       child: Row(
         children: <Widget>[
           Text(
@@ -339,12 +319,7 @@ class _ProxyRow extends StatelessWidget {
                   proxy,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: selected
-                        ? colors.onSecondaryContainer
-                        : colors.onSurface,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: colors.onSurface),
                 ),
                 const SizedBox(height: 2),
                 Text(
