@@ -58,8 +58,14 @@ class UpdateController extends Notifier<UpdateState> {
   bool _pollBusy = false;
   int _attemptGeneration = 0;
 
+  /// How often the background-return check is allowed to hit the network.
+  static const Duration _autoCheckInterval = Duration(hours: 6);
+
   /// Version whose ready prompt was already delivered in this session.
   String _readyPromptedVersion = '';
+
+  /// Last time any check ran; guards the throttled auto check.
+  DateTime? _lastCheckAt;
 
   /// Version of the APK currently waiting to be installed.
   String get _pendingVersion {
@@ -113,6 +119,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// leaves the download to the dialog's "立即下载" action.
   Future<void> check({bool autoDownload = false}) async {
     if (state.phase == UpdatePhase.checking) return;
+    _lastCheckAt = DateTime.now();
     state = state.copyWith(
       phase: UpdatePhase.checking,
       error: '',
@@ -173,6 +180,19 @@ class UpdateController extends Notifier<UpdateState> {
         error: errorMessage(error),
       );
     }
+  }
+
+  /// Re-checks when the app returns from the background. Throttled, and it
+  /// never disturbs an ongoing or finished download.
+  Future<void> autoCheckIfDue() async {
+    if (!state.settings.autoCheckEnabled) return;
+    if (state.phase == UpdatePhase.checking || state.isBusy) return;
+    if (state.downloadPhase == DownloadPhase.ready) return;
+    final DateTime? last = _lastCheckAt;
+    if (last != null && DateTime.now().difference(last) < _autoCheckInterval) {
+      return;
+    }
+    await check(autoDownload: true);
   }
 
   /// Download start shared by the automatic path and a manual retry.

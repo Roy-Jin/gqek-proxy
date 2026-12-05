@@ -44,6 +44,8 @@ class _RootShellState extends ConsumerState<RootShell>
 
   int _index = 0;
 
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
@@ -54,10 +56,24 @@ class _RootShellState extends ConsumerState<RootShell>
       DefaultEntry.todo => 1,
       DefaultEntry.about => 2,
     };
+    // Back at the root only backgrounds the app, so the shell is never
+    // rebuilt; re-check for updates whenever the app comes back instead.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (!mounted) return;
+        unawaited(ref.read(updateProvider.notifier).autoCheckIfDue());
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       maybeCheckForUpdates(context, ref);
     });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   void _onSelected(int index) {
