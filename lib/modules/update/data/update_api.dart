@@ -67,6 +67,34 @@ class UpdateApi {
     return best;
   }
 
+  /// Published releases for the in-app changelog, newest first.
+  Future<List<ReleaseInfo>> fetchReleases({int perPage = 30}) async {
+    final Object? body = await _get(
+      AppConfig.releasesApiUrl,
+      query: <String, dynamic>{'per_page': perPage},
+    );
+    if (body is! List) throw ApiException('更新日志返回数据格式异常');
+
+    final List<ReleaseInfo> releases = <ReleaseInfo>[
+      for (final Object? item in body)
+        if (item is Map && item['draft'] != true)
+          ReleaseInfo.fromJson(item.cast<String, dynamic>()),
+    ];
+    releases.removeWhere((ReleaseInfo release) => release.version.isEmpty);
+    releases.sort(
+      (ReleaseInfo a, ReleaseInfo b) =>
+          compareVersions(b.version, a.version),
+    );
+    return releases;
+  }
+
+  /// Public GitHub profile for [login].
+  Future<GitHubProfile> fetchUserProfile(String login) async {
+    final Object? body = await _get(AppConfig.userProfileApiUrl(login));
+    if (body is! Map) throw ApiException('用户信息返回数据格式异常');
+    return GitHubProfile.fromJson(body.cast<String, dynamic>());
+  }
+
   Future<Object?> _get(
     String url, {
     Map<String, dynamic>? query,

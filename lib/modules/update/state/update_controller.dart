@@ -15,6 +15,19 @@ import '../domain/update_models.dart';
 final NotifierProvider<UpdateController, UpdateState> updateProvider =
     NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
 
+/// All published releases for the in-app changelog.
+final FutureProvider<List<ReleaseInfo>> changelogProvider =
+    FutureProvider<List<ReleaseInfo>>(
+      (Ref ref) => ref.watch(updateApiProvider).fetchReleases(),
+    );
+
+/// Public GitHub profiles, keyed by login.
+final FutureProviderFamily<GitHubProfile, String> githubProfileProvider =
+    FutureProvider.family<GitHubProfile, String>(
+      (Ref ref, String login) =>
+          ref.watch(updateApiProvider).fetchUserProfile(login),
+    );
+
 /// One download line: a proxy URL or the original GitHub URL as a fallback.
 class _DownloadCandidate {
   const _DownloadCandidate({required this.url, required this.proxy});

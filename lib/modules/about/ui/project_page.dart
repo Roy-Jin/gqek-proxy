@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons;
@@ -7,9 +9,14 @@ import '../../../core/config/app_config.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
+import '../../../core/ui/widgets/user_avatar.dart';
+import '../../debug/ui/debug_home_page.dart';
+import '../../settings/state/settings_controller.dart';
 import '../../update/domain/update_models.dart';
 import '../../update/state/update_controller.dart';
+import '../../update/ui/changelog_page.dart';
 import '../../update/ui/update_dialog.dart';
+import '../state/debug_unlock_controller.dart';
 
 class ProjectPage extends ConsumerStatefulWidget {
   const ProjectPage({super.key});
@@ -27,12 +34,27 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     'Material 3',
   ];
 
+  static const List<_Contributor> _contributors = <_Contributor>[
+    _Contributor('kai880716-maker', '软件测试'),
+  ];
+
   String _fallbackVersion = '';
+
+  static const int _developerTapTarget = 10;
+  static const Duration _developerTapTimeout = Duration(seconds: 2);
+  int _logoTaps = 0;
+  Timer? _logoTapTimer;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
+  }
+
+  @override
+  void dispose() {
+    _logoTapTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadVersion() async {
@@ -41,8 +63,48 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     setState(() => _fallbackVersion = version);
   }
 
+  void _handleLogoTap() {
+    if (ref.read(debugUnlockedProvider)) return;
+    _logoTapTimer?.cancel();
+    _logoTaps++;
+    if (_logoTaps >= _developerTapTarget) {
+      _logoTaps = 0;
+      ref.read(debugUnlockedProvider.notifier).unlock();
+      ToastService.success('开发者调试已解锁！');
+      BaseNavigator.push(context, const DebugHomePage());
+      return;
+    }
+    _logoTapTimer = Timer(_developerTapTimeout, () => _logoTaps = 0);
+  }
+
+  Future<void> _clearUpdateDownloads() async {
+    if (ref.read(updateProvider).isBusy) {
+      ToastService.error('请先取消正在进行的下载');
+      return;
+    }
+    final bool confirmed = await showAppConfirm(
+      context,
+      title: '清理安装包',
+      message: '将删除已下载的更新安装包，下次更新需要重新下载。',
+      confirmText: '清理',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
+    final int removed = await ref
+        .read(updateProvider.notifier)
+        .clearDownloads();
+    ToastService.success(
+      removed > 0 ? '已清理 $removed 个安装包' : '没有可清理的安装包',
+    );
+  }
+
   Future<void> _openExternal(String url) async {
-    final bool opened = await NativeService.openExternal(url);
+    final bool opened = await NativeService.openExternal(
+      url,
+      useSystemBrowser:
+          ref.read(settingsProvider).thirdPartyLinkMode ==
+          ThirdPartyLinkMode.systemBrowser,
+    );
     if (!opened && mounted) ToastService.error('无法打开链接');
   }
 
@@ -51,6 +113,13 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     final ColorScheme colors = ColorScheme.of(context);
     final EdgeInsets safe = MediaQuery.paddingOf(context);
     final UpdateState updateState = ref.watch(updateProvider);
+    final GitHubProfile? developer = ref
+        .watch(githubProfileProvider(AppConfig.updateRepoOwner))
+        .value;
+    final List<GitHubProfile?> contributorProfiles = <GitHubProfile?>[
+      for (final _Contributor contributor in _contributors)
+        ref.watch(githubProfileProvider(contributor.login)).value,
+    ];
     final String version = updateState.currentVersion.isEmpty
         ? _fallbackVersion
         : updateState.currentVersion;
@@ -72,7 +141,11 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
             padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
             child: Column(
               children: <Widget>[
-                _AppMark(),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _handleLogoTap,
+                  child: _AppMark(),
+                ),
                 const SizedBox(height: 14),
                 Text(
                   AppConfig.appName,
@@ -131,7 +204,76 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
           ),
 
           AppSection(
+            title: '更新',
+            icon: Icons.system_update_alt_rounded,
+            items: <Widget>[
+              AppSwitchTile(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.rocket_launch_outlined),
+                ),
+                title: '启动时自动检查更新',
+                subtitle: '启动应用时静默检查并后台下载',
+                value: updateState.settings.autoCheckEnabled,
+                onChanged: ref
+                    .read(updateProvider.notifier)
+                    .setAutoCheckEnabled,
+              ),
+              AppSwitchTile(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.science_outlined),
+                ),
+                title: '检测预发布版本',
+                subtitle: '开启后将检查先行测试版本',
+                value: updateState.settings.prereleaseEnabled,
+                onChanged: ref
+                    .read(updateProvider.notifier)
+                    .setPrereleaseEnabled,
+              ),
+              AppSwitchTile(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.speed_rounded),
+                ),
+                title: '下载走加速代理',
+                subtitle: '自动检测并选择可用线路，失败时自动切换',
+                value: updateState.settings.proxyEnabled,
+                onChanged: ref.read(updateProvider.notifier).setProxyEnabled,
+              ),
+              AppTile(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.delete_sweep_outlined),
+                ),
+                title: '清理安装包',
+                subtitle: '删除已下载的更新安装包',
+                onTap: _clearUpdateDownloads,
+              ),
+            ],
+          ),
+
+          AppSection(
+            title: '开发者&贡献者',
+            icon: Icons.groups_outlined,
+            items: <Widget>[
+              AppSectionRow(
+                child: _DeveloperRow(
+                  profile: developer,
+                  role: '开发者',
+                  onOpen: _openExternal,
+                ),
+              ),
+              for (int index = 0; index < _contributors.length; index++)
+                AppSectionRow(
+                  child: _DeveloperRow(
+                    profile: contributorProfiles[index],
+                    role: _contributors[index].role,
+                    onOpen: _openExternal,
+                  ),
+                ),
+            ],
+          ),
+
+          AppSection(
             title: '技术栈',
+            icon: Icons.layers_outlined,
             items: <Widget>[
               AppSectionRow(
                 child: Padding(
@@ -155,6 +297,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
           AppSection(
             title: '更多',
+            icon: Icons.link_rounded,
             items: <Widget>[
               AppOpenRow(
                 title: '项目源码',
@@ -173,12 +316,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 title: '更新日志',
                 subtitle: '查看历史版本与更新说明',
                 leading: AppIconBadge(icon: const Icon(Icons.history_rounded)),
-                trailing: Icon(
-                  Icons.arrow_outward_rounded,
-                  size: 18,
-                  color: colors.onSurfaceVariant,
-                ),
-                onTap: () => _openExternal('${AppConfig.repoUrl}/releases'),
+                page: const ChangelogPage(),
               ),
               AppOpenRow(
                 title: '问题反馈',
@@ -234,6 +372,135 @@ class _AppMark extends StatelessWidget {
           fontSize: 34,
           fontWeight: FontWeight.w700,
           color: colors.onPrimary,
+        ),
+      ),
+    );
+  }
+}
+
+class _Contributor {
+  const _Contributor(this.login, this.role);
+
+  final String login;
+  final String role;
+}
+
+class _DeveloperRow extends StatelessWidget {
+  const _DeveloperRow({
+    required this.role,
+    required this.onOpen,
+    this.profile,
+  });
+
+  final String role;
+  final ValueChanged<String> onOpen;
+
+  /// Null while loading or when the GitHub request failed.
+  final GitHubProfile? profile;
+
+  void _open() => onOpen(
+    profile?.htmlUrl.isNotEmpty == true
+        ? profile!.htmlUrl
+        : AppConfig.ownerProfileUrl,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final String login = profile?.login.isNotEmpty == true
+        ? profile!.login
+        : AppConfig.updateRepoOwner;
+    final String name = profile?.displayName ?? login;
+    final String bio = profile?.bio.trim() ?? '';
+    final String meta = profile == null
+        ? '$role · 点击打开 GitHub 主页'
+        : '$role · ${profile!.publicRepos} 仓库 · ${profile!.followers} 关注者';
+    final ItemPosition? position = ItemPositionProvider.of(context)?.position;
+
+    return PressSurface(
+      fill: const Color(0x00000000),
+      shape: RoundedSuperellipseBorder(
+        borderRadius: listItemRadiusOf(position),
+      ),
+      onPressed: _open,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        child: Row(
+          children: <Widget>[
+            UserAvatar(
+              url: profile?.avatarUrl ?? '',
+              name: name,
+              size: 44,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Flexible(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (login.toLowerCase() != name.toLowerCase()) ...<
+                        Widget
+                      >[
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '@$login',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (bio.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Text(
+                      bio,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    meta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.open_in_new_rounded,
+              size: 16,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+          ],
         ),
       ),
     );

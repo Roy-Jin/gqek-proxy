@@ -110,6 +110,41 @@ class ReleaseInfo {
   ];
 }
 
+/// Public GitHub profile of the project owner, shown on the about page.
+class GitHubProfile {
+  const GitHubProfile({
+    required this.login,
+    this.name = '',
+    this.avatarUrl = '',
+    this.bio = '',
+    this.htmlUrl = '',
+    this.publicRepos = 0,
+    this.followers = 0,
+  });
+
+  final String login;
+  final String name;
+  final String avatarUrl;
+  final String bio;
+  final String htmlUrl;
+  final int publicRepos;
+  final int followers;
+
+  String get displayName => name.trim().isEmpty ? login : name;
+
+  factory GitHubProfile.fromJson(Map<String, dynamic> json) {
+    return GitHubProfile(
+      login: _string(json['login']),
+      name: _string(json['name']),
+      avatarUrl: _string(json['avatar_url']),
+      bio: _string(json['bio']),
+      htmlUrl: _string(json['html_url']),
+      publicRepos: _int(json['public_repos']),
+      followers: _int(json['followers']),
+    );
+  }
+}
+
 String _string(Object? value) => value is String ? value : '';
 
 int _int(Object? value) => value is num ? value.toInt() : 0;
