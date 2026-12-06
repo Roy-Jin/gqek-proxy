@@ -147,8 +147,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
           24 + safe.bottom,
         ),
         children: <Widget>[
-          AppCard(
-            glass: true,
+          Padding(
             padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
             child: Column(
               children: <Widget>[
@@ -181,6 +180,11 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                       foreground: version.isEmpty
                           ? colors.onSecondaryContainer
                           : colors.onSuccessContainer,
+                    ),
+                    AppPill(
+                      label: 'GPL-3.0',
+                      background: colors.surfaceContainerHigh,
+                      foreground: colors.onSurfaceVariant,
                     ),
                     if (updateState.hasUpdate)
                       GestureDetector(
