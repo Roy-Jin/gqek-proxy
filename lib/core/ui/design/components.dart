@@ -4,6 +4,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../pull_to_refresh.dart';
 import '../tokens.dart';
 import 'list.dart';
+import 'subtitles.dart';
 
 /// Section heading for content that is not an [AppSection] item run, such as a
 /// card. Renders exactly like the headline [AppSection] draws, so every page
@@ -218,10 +219,14 @@ class AppSegmentedTile<T> extends StatelessWidget {
     required this.segments,
     required this.onChanged,
     this.subtitle,
+    this.leading,
   });
 
   final String title;
   final String? subtitle;
+
+  /// Optional icon or badge shown before the title.
+  final Widget? leading;
   final T value;
   final List<(T, String)> segments;
   final ValueChanged<T> onChanged;
@@ -229,28 +234,49 @@ class AppSegmentedTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
+    final bool showSubtitle =
+        subtitle != null && AppSubtitleScope.visibleOf(context);
     return AppSectionRow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-            ),
-            if (subtitle != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  subtitle!,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    height: 1.35,
-                    color: colors.onSurfaceVariant,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                if (leading != null) ...<Widget>[
+                  leading!,
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (showSubtitle)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            subtitle!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.35,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
+              ],
+            ),
             const SizedBox(height: 12),
             // Recess the track one level so it reads against the raised row
             // surface the tile now shares with the other section items.
@@ -295,6 +321,8 @@ class AppSliderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
+    final bool showSubtitle =
+        subtitle != null && AppSubtitleScope.visibleOf(context);
     return AppSectionRow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -323,7 +351,7 @@ class AppSliderTile extends StatelessWidget {
                   ),
               ],
             ),
-            if (subtitle != null)
+            if (showSubtitle)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(

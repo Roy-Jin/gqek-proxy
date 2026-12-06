@@ -11,51 +11,15 @@ import '../../../core/ui/design/design.dart';
 /// decision — mode, seed colour with its style, liquid glass, text size and
 /// motion.
 ///
-/// Changes are held in a draft and committed when the page closes: prism
-/// freezes a covered page into a snapshot for the zoom transition, so
-/// recolouring the app while this page is open would replay the old theme on
-/// the way back.
-class AppearancePage extends ConsumerStatefulWidget {
+/// Every change applies on the spot, so the page and the app repaint together.
+class AppearancePage extends ConsumerWidget {
   const AppearancePage({super.key});
 
   @override
-  ConsumerState<AppearancePage> createState() => _AppearancePageState();
-}
-
-class _AppearancePageState extends ConsumerState<AppearancePage> {
-  late final AppAppearanceController _controller;
-  late AppAppearance _draft;
-  bool _dirty = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = ref.read(appAppearanceProvider.notifier);
-    _draft = ref.read(appAppearanceProvider);
-  }
-
-  @override
-  void dispose() {
-    if (_dirty) {
-      final AppAppearance next = _draft;
-      // After the pop, so the return transition runs in the old theme.
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _controller.apply(next),
-      );
-    }
-    super.dispose();
-  }
-
-  void _update(AppAppearance next) {
-    setState(() {
-      _draft = next;
-      _dirty = true;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppAppearance appearance = _draft;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppAppearance appearance = ref.watch(appAppearanceProvider);
+    void update(AppAppearance next) =>
+        ref.read(appAppearanceProvider.notifier).apply(next);
     final ColorScheme colors = ColorScheme.of(context);
     final SystemSeeds seeds =
         ref.watch(systemSeedsProvider).value ?? noSystemSeeds;
@@ -110,7 +74,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     ? const SelectionCheck()
                     : null,
                 onTap: () =>
-                    _update(appearance.copyWith(themeMode: AppThemeMode.system)),
+                    update(appearance.copyWith(themeMode: AppThemeMode.system)),
               ),
               AppListRow(
                 leading: MiniScreenThumb(
@@ -122,7 +86,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     ? const SelectionCheck()
                     : null,
                 onTap: () =>
-                    _update(appearance.copyWith(themeMode: AppThemeMode.light)),
+                    update(appearance.copyWith(themeMode: AppThemeMode.light)),
               ),
               AppListRow(
                 leading: MiniScreenThumb(
@@ -134,7 +98,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                     ? const SelectionCheck()
                     : null,
                 onTap: () =>
-                    _update(appearance.copyWith(themeMode: AppThemeMode.dark)),
+                    update(appearance.copyWith(themeMode: AppThemeMode.dark)),
               ),
             ],
           ),
@@ -153,7 +117,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                           color: systemSeed,
                           selected: systemColorActive,
                           eyedropper: true,
-                          onTap: () => _update(
+                          onTap: () => update(
                             appearance.copyWith(useSystemColor: true),
                           ),
                         ),
@@ -162,7 +126,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                           color: seed.color,
                           selected:
                               !systemColorActive && seed == appearance.seed,
-                          onTap: () => _update(
+                          onTap: () => update(
                             appearance.copyWith(
                               seed: seed,
                               useSystemColor: false,
@@ -174,17 +138,17 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                 ),
               ),
               AppOptionsRow<ColorStyle>(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.color_lens_outlined),
+                ),
                 title: '配色风格',
                 value: appearance.colorStyle,
                 options: ColorStyle.values,
                 textBuilder: (ColorStyle style) => style.label,
                 onChanged: (ColorStyle style) =>
-                    _update(appearance.copyWith(colorStyle: style)),
+                    update(appearance.copyWith(colorStyle: style)),
               ),
             ],
-            footer: systemColorAvailable
-                ? '跟随壁纸的色块会随系统取色变化，其余为固定色。'
-                : '当前设备不支持系统取色，只能选固定色。',
           ),
           AppSection(
             title: '液态玻璃',
@@ -202,15 +166,27 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                   trailing: appearance.glass == glass
                       ? const SelectionCheck()
                       : null,
-                  onTap: () => _update(appearance.copyWith(glass: glass)),
+                  onTap: () => update(appearance.copyWith(glass: glass)),
                 ),
             ],
-            footer: '标题栏、卡片、弹层与底部导航的折射；极致最吃性能。',
           ),
           AppSection(
             title: '文字与动效',
             items: <Widget>[
+              AppToggleRow(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.subtitles_outlined),
+                ),
+                title: '显示条目副标题',
+                subtitle: '关闭后隐藏各页面条目下方的说明文字',
+                value: appearance.showSubtitles,
+                onChanged: (bool value) =>
+                    update(appearance.copyWith(showSubtitles: value)),
+              ),
               AppSegmentedTile<AppTextSize>(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.format_size_rounded),
+                ),
                 title: '字体大小',
                 subtitle: '整体缩放，列表与表单一起变',
                 segments: const <(AppTextSize, String)>[
@@ -221,9 +197,12 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                 ],
                 value: appearance.textSize,
                 onChanged: (AppTextSize size) =>
-                    _update(appearance.copyWith(textSize: size)),
+                    update(appearance.copyWith(textSize: size)),
               ),
               AppSegmentedTile<AppTabAnimation>(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.animation_rounded),
+                ),
                 title: '选项卡动画',
                 subtitle: '活动、待办、关于之间的切换方式',
                 segments: const <(AppTabAnimation, String)>[
@@ -233,7 +212,7 @@ class _AppearancePageState extends ConsumerState<AppearancePage> {
                 ],
                 value: appearance.tabAnimation,
                 onChanged: (AppTabAnimation animation) =>
-                    _update(appearance.copyWith(tabAnimation: animation)),
+                    update(appearance.copyWith(tabAnimation: animation)),
               ),
             ],
           ),

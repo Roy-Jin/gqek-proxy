@@ -11,8 +11,8 @@ import '../providers/app_providers.dart';
 /// The whole look of the app, in one persisted record.
 ///
 /// A theme mode, one seed colour, the colour style the seed is grown with, how
-/// much liquid glass the panes draw and the text size everything is laid out
-/// at.
+/// much liquid glass the panes draw, the text size everything is laid out at,
+/// and whether item subtitles are shown.
 enum AppThemeMode {
   system,
   light,
@@ -27,13 +27,13 @@ enum AppThemeMode {
 
 /// The seed palettes the appearance page offers.
 enum AppSeed {
+  green(Color(0xFF2E9E5B), '苔绿'),
   teal(Color(0xFF00A6B0), '青碧'),
   blue(Color(0xFF2F6BFF), '海蓝'),
   indigo(Color(0xFF5B5BD6), '靛青'),
   violet(Color(0xFF8B5CF6), '紫罗兰'),
   rose(Color(0xFFE8467C), '蔷薇'),
   amber(Color(0xFFE0910A), '琥珀'),
-  green(Color(0xFF2E9E5B), '苔绿'),
   graphite(Color(0xFF6B7280), '石墨');
 
   const AppSeed(this.color, this.label);
@@ -82,11 +82,12 @@ class AppAppearance {
   const AppAppearance({
     this.themeMode = AppThemeMode.system,
     this.seed = AppSeed.green,
-    this.colorStyle = ColorStyle.vivid,
+    this.colorStyle = ColorStyle.tinted,
     this.glass = AppGlass.standard,
     this.textSize = AppTextSize.standard,
     this.tabAnimation = AppTabAnimation.slide,
-    this.useSystemColor = true,
+    this.useSystemColor = false,
+    this.showSubtitles = false,
   });
 
   final AppThemeMode themeMode;
@@ -96,9 +97,12 @@ class AppAppearance {
   final AppTextSize textSize;
   final AppTabAnimation tabAnimation;
 
-  /// Seeds the palette from the wallpaper's own accent when the platform has
-  /// one; otherwise [seed] keeps its colour (苔绿 by default).
+  /// Seeds the palette from the wallpaper's own accent when enabled and the
+  /// platform has one; otherwise [seed] keeps its colour (苔绿 by default).
   final bool useSystemColor;
+
+  /// Shows the hint line under list rows across the whole app.
+  final bool showSubtitles;
 
   AppAppearance copyWith({
     AppThemeMode? themeMode,
@@ -108,6 +112,7 @@ class AppAppearance {
     AppTextSize? textSize,
     AppTabAnimation? tabAnimation,
     bool? useSystemColor,
+    bool? showSubtitles,
   }) {
     return AppAppearance(
       themeMode: themeMode ?? this.themeMode,
@@ -117,6 +122,7 @@ class AppAppearance {
       textSize: textSize ?? this.textSize,
       tabAnimation: tabAnimation ?? this.tabAnimation,
       useSystemColor: useSystemColor ?? this.useSystemColor,
+      showSubtitles: showSubtitles ?? this.showSubtitles,
     );
   }
 
@@ -138,7 +144,7 @@ class AppAppearance {
       colorStyle: pick(
         ColorStyle.values,
         json['colorStyle'] as String?,
-        ColorStyle.vivid,
+        ColorStyle.tinted,
       ),
       glass: pick(
         AppGlass.values,
@@ -155,7 +161,8 @@ class AppAppearance {
         json['tabAnimation'] as String?,
         AppTabAnimation.slide,
       ),
-      useSystemColor: json['useSystemColor'] != false,
+      useSystemColor: json['useSystemColor'] == true,
+      showSubtitles: json['showSubtitles'] == true,
     );
   }
 
@@ -167,6 +174,7 @@ class AppAppearance {
     'textSize': textSize.name,
     'tabAnimation': tabAnimation.name,
     'useSystemColor': useSystemColor,
+    'showSubtitles': showSubtitles,
   };
 }
 
@@ -271,7 +279,7 @@ class AppAppearanceController extends Notifier<AppAppearance> {
 extension AppColorStyleLabel on ColorStyle {
   String get label => switch (this) {
     ColorStyle.vivid => '鲜明',
-    ColorStyle.tinted => '淡彩',
+    ColorStyle.tinted => '氛围',
     ColorStyle.soft => '柔和',
     ColorStyle.monochrome => '单色',
   };

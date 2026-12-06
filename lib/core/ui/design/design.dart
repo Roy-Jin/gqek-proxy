@@ -7,5 +7,6 @@ export 'components.dart';
 export 'list.dart';
 export 'page_scaffold.dart';
 export 'sheets.dart';
+export 'subtitles.dart';
 export 'tab_strip.dart';
 export 'theme_preview.dart';

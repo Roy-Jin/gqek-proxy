@@ -3,6 +3,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../tokens.dart';
+import 'subtitles.dart';
 
 /// A settings-style row that belongs to a grouped section.
 ///
@@ -41,6 +42,8 @@ class AppListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
+    final bool showSubtitle =
+        subtitle != null && AppSubtitleScope.visibleOf(context);
     return DecorationListItem(
       leading: leading,
       title: Text.rich(
@@ -60,16 +63,16 @@ class AppListRow extends StatelessWidget {
           color: danger ? colors.error : colors.onSurface,
         ),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
+      subtitle: showSubtitle
+          ? Text(
               subtitle!,
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.35,
                 color: colors.onSurfaceVariant,
               ),
-            ),
+            )
+          : null,
       trailing: trailing,
       contentPadding: padding,
       minVerticalPadding: (minHeight - 20) / 2,
@@ -305,6 +308,7 @@ class AppSection extends StatelessWidget {
     super.key,
     required this.items,
     this.title,
+    this.icon,
     this.caption,
     this.footer,
     this.trailing,
@@ -312,6 +316,9 @@ class AppSection extends StatelessWidget {
 
   final List<Widget> items;
   final String? title;
+
+  /// Small neutral glyph shown before [title].
+  final IconData? icon;
   final String? caption;
   final String? footer;
 
@@ -326,12 +333,59 @@ class AppSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (title != null)
-          ListHeader(
-            title: title,
-            caption: caption,
-            trailing: trailing,
-            padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
-          )
+          icon == null
+              ? ListHeader(
+                  title: title,
+                  caption: caption,
+                  trailing: trailing,
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    AppSpacing.section,
+                    16,
+                    8,
+                  ),
+                )
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    16,
+                    AppSpacing.section,
+                    16,
+                    8,
+                  ),
+                  child: Row(
+                    spacing: 6,
+                    children: <Widget>[
+                      Icon(
+                        icon,
+                        size: 16,
+                        color: ColorScheme.of(context).onSurfaceVariant,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: <Widget>[
+                            Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.headline
+                                  .of(context)
+                                  .copyWith(
+                                    color: ColorScheme.of(
+                                      context,
+                                    ).onSurfaceVariant,
+                                  ),
+                            ),
+                            if (caption != null)
+                              Text(caption!, style: context.listCaptionStyle),
+                          ],
+                        ),
+                      ),
+                      if (trailing != null) trailing!,
+                    ],
+                  ),
+                )
         else
           const SizedBox(height: AppSpacing.section),
         generateGroup(<Widget>[
