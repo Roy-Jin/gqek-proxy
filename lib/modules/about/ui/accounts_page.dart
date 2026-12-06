@@ -223,12 +223,20 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     }
   }
 
-  void _removeAccount(String userId) {
+  Future<void> _removeAccount(String userId) async {
     final String currentId = ref.read(sessionProvider).user?.userId ?? '';
     if (userId == currentId) {
       ToastService.error('不能移除当前登录账号');
       return;
     }
+    final bool confirmed = await showAppConfirm(
+      context,
+      title: '移除账号',
+      message: '将删除本地保存的登录状态，之后使用该账号需要重新登录。',
+      confirmText: '移除',
+      danger: true,
+    );
+    if (!confirmed || !mounted) return;
     ref.read(accountsProvider.notifier).forget(userId);
     ToastService.success('已移除保存的账号');
   }
@@ -244,7 +252,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final bool confirmed = await showAppConfirm(
       context,
       title: '退出登录',
-      message: '退出后需要重新登录才能继续使用，确定要退出当前账号吗？',
+      message: '清除当前登录态后，使用该账号登录的所有密钥也会一并退出，且需要重新登录才能继续使用。',
       confirmText: '退出',
       danger: true,
     );
@@ -648,7 +656,7 @@ class _AccountTile extends StatelessWidget {
               ),
             ],
       child: AppListRow(
-        onTap: isCurrent || switchingAny ? null : onTap,
+        onTap: switchingAny ? null : (isCurrent ? () {} : onTap),
         leading: UserAvatar(
           url: avatarUrl,
           name: summary.nickName.isEmpty ? summary.userName : summary.nickName,
