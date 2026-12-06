@@ -432,23 +432,28 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                 tooltip: '更多操作',
                 onPressed: open,
               ),
-              popupBuilder: (_) => PopupMenu(
-                items: <PopupMenuItem>[
-                  if (_canEdit)
-                    PopupMenuItem(
-                      label: '编辑活动',
-                      subtitle: '修改活动信息',
-                      onPressed: _openEditActivity,
-                    ),
-                  if (_canCancel)
-                    PopupMenuItem(
-                      label: '取消活动',
-                      subtitle: '取消后活动将不再展示',
-                      danger: true,
-                      onPressed: _cancelActivity,
-                    ),
-                ],
-              ),
+              popupBuilder: (BuildContext popupContext) {
+                final bool showSubtitles = AppSubtitleScope.visibleOf(
+                  popupContext,
+                );
+                return PopupMenu(
+                  items: <PopupMenuItem>[
+                    if (_canEdit)
+                      PopupMenuItem(
+                        label: '编辑活动',
+                        subtitle: showSubtitles ? '修改活动信息' : null,
+                        onPressed: _openEditActivity,
+                      ),
+                    if (_canCancel)
+                      PopupMenuItem(
+                        label: '取消活动',
+                        subtitle: showSubtitles ? '取消后活动将不再展示' : null,
+                        danger: true,
+                        onPressed: _cancelActivity,
+                      ),
+                  ],
+                );
+              },
             ),
           if (!pullRefresh)
             AppBarIconButton(
@@ -565,6 +570,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           title: '签到管理',
           items: <Widget>[
             AppSegmentedTile<_SignMode>(
+              leading: const AppIconBadge(
+                icon: Icon(Icons.how_to_reg_outlined),
+              ),
               title: '签到签退',
               subtitle: '开启后参与者可扫码签到',
               value: _signMode,

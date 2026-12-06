@@ -929,50 +929,13 @@ class _CreateActivityFormPageState
     if (mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _saveAsTemplate() async {
-    _dismissKeyboard();
-    if (!_hasFormContent) {
-      ToastService.error('请先填写表单内容再保存模板');
-      return;
-    }
-    final String typedName = _name.text.trim();
-    final String defaultName = typedName.isEmpty
-        ? '未命名模板'
-        : typedName.length > activityTemplateNameMaxLength
-        ? typedName.substring(0, activityTemplateNameMaxLength)
-        : typedName;
-    final String? name = await showTemplateNameDialog(
-      context,
-      title: '保存模板',
-      initialName: defaultName,
-    );
-    if (name == null || !mounted) return;
-    if (_formStore.hasTemplate(_kind, name)) {
-      final bool overwrite = await showAppConfirm(
-        context,
-        title: '覆盖模板',
-        message: '已存在名为「$name」的模板，是否覆盖？',
-        confirmText: '覆盖',
-      );
-      if (!overwrite || !mounted) return;
-    }
-    await _formStore.saveTemplate(
-      _kind,
-      ActivityTemplate(
-        name: name,
-        savedAt: DateTime.now(),
-        form: _captureSnapshot(),
-      ),
-    );
-    if (mounted) ToastService.success('模板已保存');
-  }
-
   Future<void> _openTemplates() async {
     _dismissKeyboard();
     final ActivityFormSnapshot? snapshot = await showActivityTemplatesSheet(
       context,
       store: _formStore,
       kind: _kind,
+      form: _hasFormContent ? _captureSnapshot() : null,
     );
     if (snapshot == null || !mounted) return;
     await _applySnapshotWithFiles(snapshot);
@@ -1215,26 +1178,10 @@ class _CreateActivityFormPageState
         title: _editing ? (_cultural ? '编辑文体活动' : '编辑志愿活动') : _kind.pageTitle,
         actions: <Widget>[
           if (!_editing)
-            PopupAnchor(
-              targetBuilder: (PopupOpen open) => AppBarIconButton(
-                icon: Icons.bookmarks_outlined,
-                tooltip: '模板与暂存',
-                onPressed: open,
-              ),
-              popupBuilder: (_) => PopupMenu(
-                items: <PopupMenuItem>[
-                  PopupMenuItem(
-                    label: '保存模板',
-                    subtitle: '把当前表单存为模板',
-                    onPressed: _saveAsTemplate,
-                  ),
-                  PopupMenuItem(
-                    label: '加载模板',
-                    subtitle: '加载、重命名或删除模板',
-                    onPressed: _openTemplates,
-                  ),
-                ],
-              ),
+            AppBarIconButton(
+              icon: Icons.bookmarks_outlined,
+              tooltip: '模板管理',
+              onPressed: _openTemplates,
             ),
         ],
         body: AppPageBody(

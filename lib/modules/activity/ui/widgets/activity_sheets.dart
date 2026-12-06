@@ -917,9 +917,17 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
           title: _mode == _ManageMode.add ? '添加成员' : '成员管理',
           actions: <Widget>[
             if (widget.manageable && _mode == _ManageMode.list)
-              TextButton(onPressed: _startAdd, child: const Text('添加成员')),
+              IconButton(
+                tooltip: '添加成员',
+                onPressed: _startAdd,
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
+              ),
             if (_mode == _ManageMode.add)
-              TextButton(onPressed: _backToList, child: const Text('返回列表')),
+              IconButton(
+                tooltip: '返回列表',
+                onPressed: _backToList,
+                icon: const Icon(Icons.list_alt_rounded, size: 19),
+              ),
           ],
         ),
         if (_mode == _ManageMode.list)

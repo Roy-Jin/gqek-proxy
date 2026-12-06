@@ -192,22 +192,27 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
               tooltip: '创建活动',
               onPressed: open,
             ),
-            popupBuilder: (_) => PopupMenu(
-              items: <PopupMenuItem>[
-                PopupMenuItem(
-                  label: '志愿活动',
-                  subtitle: '创建志愿服务活动',
-                  onPressed: () =>
-                      _openCreateActivity(ActivityCreateKind.volunteer),
-                ),
-                PopupMenuItem(
-                  label: '文体活动',
-                  subtitle: '创建文体活动',
-                  onPressed: () =>
-                      _openCreateActivity(ActivityCreateKind.cultural),
-                ),
-              ],
-            ),
+            popupBuilder: (BuildContext popupContext) {
+              final bool showSubtitles = AppSubtitleScope.visibleOf(
+                popupContext,
+              );
+              return PopupMenu(
+                items: <PopupMenuItem>[
+                  PopupMenuItem(
+                    label: '志愿活动',
+                    subtitle: showSubtitles ? '创建志愿服务活动' : null,
+                    onPressed: () =>
+                        _openCreateActivity(ActivityCreateKind.volunteer),
+                  ),
+                  PopupMenuItem(
+                    label: '文体活动',
+                    subtitle: showSubtitles ? '创建文体活动' : null,
+                    onPressed: () =>
+                        _openCreateActivity(ActivityCreateKind.cultural),
+                  ),
+                ],
+              );
+            },
           ),
           if (!pullRefresh)
             AppBarIconButton(

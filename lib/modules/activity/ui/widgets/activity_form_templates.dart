@@ -90,16 +90,20 @@ Future<String?> showTemplateNameDialog(
   );
 }
 
-/// Lists this kind's templates; returns the chosen form to load.
+/// Manages this kind's templates, including saving the current form; returns
+/// the chosen form to load.
 Future<ActivityFormSnapshot?> showActivityTemplatesSheet(
   BuildContext context, {
   required ActivityFormStore store,
   required ActivityCreateKind kind,
+  required ActivityFormSnapshot? form,
 }) {
   return showAppSheet<ActivityFormSnapshot>(
     context,
-    builder: (BuildContext sheetContext) =>
-        _TemplateSheet(store: store, kind: kind),
+    builder: (BuildContext sheetContext) => SizedBox(
+      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      child: _TemplateSheet(store: store, kind: kind, form: form),
+    ),
   );
 }
 
@@ -187,10 +191,17 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
 }
 
 class _TemplateSheet extends StatefulWidget {
-  const _TemplateSheet({required this.store, required this.kind});
+  const _TemplateSheet({
+    required this.store,
+    required this.kind,
+    required this.form,
+  });
 
   final ActivityFormStore store;
   final ActivityCreateKind kind;
+
+  /// The form to save; null when it has nothing worth keeping.
+  final ActivityFormSnapshot? form;
 
   @override
   State<_TemplateSheet> createState() => _TemplateSheetState();
@@ -237,59 +248,130 @@ class _TemplateSheetState extends State<_TemplateSheet> {
     ToastService.success('模板已删除');
   }
 
+  Future<void> _saveCurrent() async {
+    final ActivityFormSnapshot? form = widget.form;
+    if (form == null) {
+      ToastService.error('请先填写表单内容再保存模板');
+      return;
+    }
+    final String typedName = form.name.trim();
+    final String defaultName = typedName.isEmpty
+        ? '未命名模板'
+        : typedName.length > activityTemplateNameMaxLength
+        ? typedName.substring(0, activityTemplateNameMaxLength)
+        : typedName;
+    final String? name = await showTemplateNameDialog(
+      context,
+      title: '保存模板',
+      initialName: defaultName,
+    );
+    if (name == null || !mounted) return;
+    if (widget.store.hasTemplate(widget.kind, name)) {
+      final bool overwrite = await showAppConfirm(
+        context,
+        title: '覆盖模板',
+        message: '已存在名为「$name」的模板，是否覆盖？',
+        confirmText: '覆盖',
+      );
+      if (!overwrite || !mounted) return;
+    }
+    await widget.store.saveTemplate(
+      widget.kind,
+      ActivityTemplate(name: name, savedAt: DateTime.now(), form: form),
+    );
+    if (!mounted) return;
+    _reload();
+    ToastService.success('模板已保存');
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return AppSheetBody(
-      title: '模板管理',
-      description: '仅显示${widget.kind.pageTitle}的模板，点击模板即可加载',
+    return Column(
       children: <Widget>[
-        if (_templates.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(
-              child: Text(
-                '暂无模板，先在右上角保存一个吧',
-                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
-              ),
+        const SizedBox(height: 8),
+        Center(
+          child: Container(
+            width: 38,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 18),
+            decoration: BoxDecoration(
+              color: colors.onSurfaceVariant.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
             ),
-          )
-        else
-          AppSection(
-            items: <Widget>[
-              for (final ActivityTemplate template in _templates)
-                AppListRow(
-                  title: template.name,
-                  subtitle: _savedLabel(template.savedAt),
-                  leading: const AppIconBadge(
-                    icon: Icon(Icons.bookmarks_outlined),
-                  ),
-                  onTap: () => Navigator.of(context).pop(template.form),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      IconButton(
-                        tooltip: '重命名',
-                        onPressed: () => _rename(template),
-                        icon: const Icon(
-                          Icons.drive_file_rename_outline_rounded,
-                          size: 18,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '删除',
-                        onPressed: () => _delete(template),
-                        icon: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: colors.error,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              const Text(
+                '模板管理',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              TonalButton(
+                label: '保存当前表单为模板',
+                onPressed: _saveCurrent,
+              ),
             ],
           ),
+        ),
+        Expanded(
+          child: _templates.isEmpty
+              ? Center(
+                  child: Text(
+                    '暂无模板',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  itemCount: _templates.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(height: 8),
+                  itemBuilder: (BuildContext context, int index) {
+                    final ActivityTemplate template = _templates[index];
+                    return ItemPositionProvider(
+                      position: ItemPosition.startAndEnd,
+                      child: AppListRow(
+                        title: template.name,
+                        subtitle: _savedLabel(template.savedAt),
+                        leading: const AppIconBadge(
+                          icon: Icon(Icons.bookmarks_outlined),
+                        ),
+                        onTap: () => Navigator.of(context).pop(template.form),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            IconButton(
+                              tooltip: '重命名',
+                              onPressed: () => _rename(template),
+                              icon: const Icon(
+                                Icons.drive_file_rename_outline_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '删除',
+                              onPressed: () => _delete(template),
+                              icon: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: colors.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
       ],
     );
   }
