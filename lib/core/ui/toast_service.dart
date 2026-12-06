@@ -44,7 +44,7 @@ class ToastService {
         return Positioned(
           left: 16,
           right: 16,
-          bottom: 24,
+          bottom: NavigationDock.insetOf(context) + 12,
           child: IgnorePointer(
             child: Surface(
               color: colors.inverseSurface,
