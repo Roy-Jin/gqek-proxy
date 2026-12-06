@@ -39,10 +39,10 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
   static const List<_Contributor> _contributors = <_Contributor>[
     _Contributor(
       role: '辅助开发',
-      name: '小鱼爱白饭🍚',
-      handle: '@deepseek',
-      avatarUrl: 'https://q1.qlogo.cn/g?b=qq&nk=1156462453&s=640',
-      url: 'https://qm.qq.com/q/ppfXWgeNfc',
+      name: '小鱼',
+      handle: '@deepseek-harness',
+      avatarUrl: 'assets/images/contributors/dsh.webp',
+      url: 'https://space.bilibili.com/3546980789782529',
     ),
     _Contributor(login: 'kai880716-maker', role: '软件测试'),
   ];

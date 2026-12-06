@@ -44,6 +44,14 @@ class UserAvatar extends StatelessWidget {
           height: size,
           child: url.isEmpty
               ? fallback
+              : url.startsWith('assets/')
+              ? Image.asset(
+                  url,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => fallback,
+                )
               : AppNetworkImage(
                   url: url,
                   fit: BoxFit.cover,
