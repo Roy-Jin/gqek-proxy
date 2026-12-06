@@ -15,6 +15,16 @@ extension ManualRefreshModeLabel on ManualRefreshMode {
   };
 }
 
+/// Where third-party web pages are opened.
+enum ThirdPartyLinkMode { inApp, systemBrowser }
+
+extension ThirdPartyLinkModeLabel on ThirdPartyLinkMode {
+  String get label => switch (this) {
+    ThirdPartyLinkMode.inApp => '应用内',
+    ThirdPartyLinkMode.systemBrowser => '系统浏览器',
+  };
+}
+
 extension DefaultEntryPath on DefaultEntry {
   String get path => switch (this) {
     DefaultEntry.activity => '/activity',
@@ -34,6 +44,7 @@ class SettingsState {
     this.defaultEntry = DefaultEntry.activity,
     this.autoRefresh = true,
     this.manualRefreshMode = ManualRefreshMode.pull,
+    this.thirdPartyLinkMode = ThirdPartyLinkMode.inApp,
   });
 
   final DefaultEntry defaultEntry;
@@ -44,19 +55,26 @@ class SettingsState {
   /// Whether the manual refresh lives on the title bar or on a pull gesture.
   final ManualRefreshMode manualRefreshMode;
 
+  /// Where third-party pages open.
+  final ThirdPartyLinkMode thirdPartyLinkMode;
+
   SettingsState copyWith({
     DefaultEntry? defaultEntry,
     bool? autoRefresh,
     ManualRefreshMode? manualRefreshMode,
+    ThirdPartyLinkMode? thirdPartyLinkMode,
   }) => SettingsState(
     defaultEntry: defaultEntry ?? this.defaultEntry,
     autoRefresh: autoRefresh ?? this.autoRefresh,
     manualRefreshMode: manualRefreshMode ?? this.manualRefreshMode,
+    thirdPartyLinkMode: thirdPartyLinkMode ?? this.thirdPartyLinkMode,
   );
 
   factory SettingsState.fromJson(Map<String, dynamic> json) {
     final String raw = (json['defaultEntry'] as String?) ?? 'activity';
     final String rawMode = (json['manualRefreshMode'] as String?) ?? 'pull';
+    final String rawLinkMode =
+        (json['thirdPartyLinkMode'] as String?) ?? 'inApp';
     return SettingsState(
       defaultEntry: DefaultEntry.values.firstWhere(
         (DefaultEntry entry) => entry.name == raw,
@@ -67,6 +85,10 @@ class SettingsState {
         (ManualRefreshMode mode) => mode.name == rawMode,
         orElse: () => ManualRefreshMode.pull,
       ),
+      thirdPartyLinkMode: ThirdPartyLinkMode.values.firstWhere(
+        (ThirdPartyLinkMode mode) => mode.name == rawLinkMode,
+        orElse: () => ThirdPartyLinkMode.inApp,
+      ),
     );
   }
 
@@ -74,6 +96,7 @@ class SettingsState {
     'defaultEntry': defaultEntry.name,
     'autoRefresh': autoRefresh,
     'manualRefreshMode': manualRefreshMode.name,
+    'thirdPartyLinkMode': thirdPartyLinkMode.name,
   };
 }
 
@@ -107,6 +130,14 @@ class SettingsController extends Notifier<SettingsState> {
   void setManualRefreshMode(ManualRefreshMode mode) {
     if (state.manualRefreshMode == mode) return;
     state = state.copyWith(manualRefreshMode: mode);
+    ref
+        .read(appStorageProvider)
+        .writeJson(AppStorage.settingsKey, state.toJson());
+  }
+
+  void setThirdPartyLinkMode(ThirdPartyLinkMode mode) {
+    if (state.thirdPartyLinkMode == mode) return;
+    state = state.copyWith(thirdPartyLinkMode: mode);
     ref
         .read(appStorageProvider)
         .writeJson(AppStorage.settingsKey, state.toJson());

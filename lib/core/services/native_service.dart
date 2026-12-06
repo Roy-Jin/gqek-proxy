@@ -67,10 +67,25 @@ class NativeService {
     }
   }
 
-  static Future<bool> openExternal(String url) async {
+  /// Opens a third-party page in the system browser when [useSystemBrowser]
+  /// is true, otherwise inside the in-app browser.
+  static Future<bool> openExternal(
+    String url, {
+    bool useSystemBrowser = false,
+  }) async {
     final Uri? uri = Uri.tryParse(url);
     if (uri == null) return false;
-    return launchUrl(uri, mode: LaunchMode.externalApplication);
+    final bool opened = await launchUrl(
+      uri,
+      mode: useSystemBrowser
+          ? LaunchMode.externalApplication
+          : LaunchMode.inAppBrowserView,
+    );
+    // Fall back to the system browser where no in-app browser is available.
+    if (!opened && !useSystemBrowser) {
+      return launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    return opened;
   }
 
   static Future<void> copyText(String text, {String? label}) {
