@@ -329,7 +329,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 title: '更新日志',
                 subtitle: '查看历史版本与更新说明',
                 leading: AppIconBadge(icon: const Icon(Icons.history_rounded)),
-                page: const ChangelogPage(),
+                onTap: () => BaseNavigator.push(context, const ChangelogPage()),
               ),
               AppOpenRow(
                 title: '问题反馈',

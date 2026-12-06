@@ -657,43 +657,15 @@ class _TodoCard extends StatelessWidget {
           // Finished rows open the detail on a normal tap.
           return _buildCard(context, open);
         }
-        // Pending rows keep tap-to-select; long press lifts an action sheet.
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onLongPress: () => _showActivityActions(context, open),
+        // Pending rows keep tap-to-select; long press lifts a glass menu.
+        return ContextMenuRegion(
+          menuItems: <PopupMenuItem>[
+            PopupMenuItem(label: '查看活动详情', onPressed: open),
+          ],
           child: _buildCard(context, onToggle),
         );
       },
     );
-  }
-
-  Future<void> _showActivityActions(
-    BuildContext context,
-    VoidCallback open,
-  ) async {
-    final String title = item.messageContent.isNotEmpty
-        ? item.messageContent
-        : item.messageTitle;
-    final bool? view = await showAppSheet<bool>(
-      context,
-      builder: (BuildContext sheetContext) => AppSheetBody(
-        title: title,
-        description:
-            '${item.messageTitle} · ${item.fromUserName} · ${item.createTime}',
-        actions: <Widget>[
-          SizedBox(
-            height: 50,
-            child: FilledButton.icon(
-              onPressed: () => Navigator.of(sheetContext).pop(true),
-              icon: const Icon(Icons.visibility_outlined, size: 19),
-              label: const Text('查看活动详情'),
-            ),
-          ),
-        ],
-        children: const <Widget>[],
-      ),
-    );
-    if (view == true) open();
   }
 
   Widget _buildCard(BuildContext context, VoidCallback? onTap) {

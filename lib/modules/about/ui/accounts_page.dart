@@ -615,28 +615,35 @@ class _AccountTile extends StatelessWidget {
         ? '未提供'
         : summary.userId.trim();
 
-    return AppListRow(
-      onTap: isCurrent || switchingAny ? null : onTap,
-      leading: UserAvatar(
-        url: avatarUrl,
-        name: summary.nickName.isEmpty ? summary.userName : summary.nickName,
-        size: 40,
+    return ContextMenuRegion(
+      menuItems: isCurrent || switchingAny
+          ? null
+          : <PopupMenuItem>[
+              PopupMenuItem(
+                label: '移除账号',
+                danger: true,
+                onPressed: onRemove,
+              ),
+            ],
+      child: AppListRow(
+        onTap: isCurrent || switchingAny ? null : onTap,
+        leading: UserAvatar(
+          url: avatarUrl,
+          name: summary.nickName.isEmpty ? summary.userName : summary.nickName,
+          size: 40,
+        ),
+        title: name,
+        subtitle: 'ID：$id',
+        trailing: isCurrent
+            ? AppPill(
+                label: '当前',
+                background: colors.primaryContainer,
+                foreground: colors.onPrimaryContainer,
+              )
+            : switching
+            ? const ActivityIndicator(size: 18)
+            : null,
       ),
-      title: name,
-      subtitle: 'ID：$id',
-      trailing: isCurrent
-          ? AppPill(
-              label: '当前',
-              background: colors.primaryContainer,
-              foreground: colors.onPrimaryContainer,
-            )
-          : switching
-          ? const ActivityIndicator(size: 18)
-          : TextButton(
-              onPressed: switchingAny ? null : onRemove,
-              style: ButtonStyle.from(foregroundColor: colors.error),
-              child: const Text('移除'),
-            ),
     );
   }
 }

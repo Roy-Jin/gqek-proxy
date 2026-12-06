@@ -338,34 +338,25 @@ class _TemplateSheetState extends State<_TemplateSheet> {
                     final ActivityTemplate template = _templates[index];
                     return ItemPositionProvider(
                       position: ItemPosition.startAndEnd,
-                      child: AppListRow(
-                        title: template.name,
-                        subtitle: _savedLabel(template.savedAt),
-                        leading: const AppIconBadge(
-                          icon: Icon(Icons.bookmarks_outlined),
-                        ),
-                        onTap: () => Navigator.of(context).pop(template.form),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            IconButton(
-                              tooltip: '重命名',
-                              onPressed: () => _rename(template),
-                              icon: const Icon(
-                                Icons.drive_file_rename_outline_rounded,
-                                size: 18,
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: '删除',
-                              onPressed: () => _delete(template),
-                              icon: Icon(
-                                Icons.delete_outline_rounded,
-                                size: 18,
-                                color: colors.error,
-                              ),
-                            ),
-                          ],
+                      child: ContextMenuRegion(
+                        menuItems: <PopupMenuItem>[
+                          PopupMenuItem(
+                            label: '重命名',
+                            onPressed: () => _rename(template),
+                          ),
+                          PopupMenuItem(
+                            label: '删除',
+                            danger: true,
+                            onPressed: () => _delete(template),
+                          ),
+                        ],
+                        child: AppListRow(
+                          title: template.name,
+                          subtitle: _savedLabel(template.savedAt),
+                          leading: const AppIconBadge(
+                            icon: Icon(Icons.bookmarks_outlined),
+                          ),
+                          onTap: () => Navigator.of(context).pop(template.form),
                         ),
                       ),
                     );

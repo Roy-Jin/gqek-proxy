@@ -156,7 +156,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 title: '账号与登录',
                 subtitle: '管理账号与退出登录',
                 leading: AppIconBadge(icon: const Icon(Icons.badge_outlined)),
-                page: const AccountsPage(),
+                onTap: () => BaseNavigator.push(context, const AccountsPage()),
               ),
             ],
           ),
@@ -220,7 +220,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 leading: AppIconBadge(
                   icon: const Icon(Icons.description_outlined),
                 ),
-                page: const StatementPage(),
+                onTap: () => BaseNavigator.push(context, const StatementPage()),
               ),
               // Hidden by default: the about page unlocks it, so it never
               // shows up on a fresh install.
@@ -231,7 +231,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   leading: AppIconBadge(
                     icon: const Icon(Icons.bug_report_outlined),
                   ),
-                  page: const DebugHomePage(),
+                  onTap: () =>
+                      BaseNavigator.push(context, const DebugHomePage()),
                 ),
               AppOpenRow(
                 title: '关于项目',
@@ -256,7 +257,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                     ),
                   ],
                 ),
-                page: const ProjectPage(),
+                onTap: () => BaseNavigator.push(context, const ProjectPage()),
               ),
             ],
           ),
