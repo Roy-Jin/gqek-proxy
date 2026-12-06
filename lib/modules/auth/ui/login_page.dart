@@ -662,6 +662,7 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
                     : item.user.userName,
                 subtitle:
                     'ID：${item.user.userId.isEmpty ? '未提供' : item.user.userId}',
+                alwaysShowSubtitle: true,
                 onTap: () => Navigator.of(context).pop(item),
               ),
           ],

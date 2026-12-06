@@ -408,6 +408,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                               ? '未命名团队'
                               : team.teamName,
                           subtitle: 'ID：${team.teamId}',
+                          alwaysShowSubtitle: true,
                           trailing: AppPill(
                             label: team.memberFlag == 1 ? '队长' : '队员',
                             background: team.memberFlag == 1
@@ -655,6 +656,7 @@ class _AccountTile extends StatelessWidget {
         ),
         title: name,
         subtitle: 'ID：$id',
+        alwaysShowSubtitle: true,
         trailing: isCurrent
             ? AppPill(
                 label: '当前',

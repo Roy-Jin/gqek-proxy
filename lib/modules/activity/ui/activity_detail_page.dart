@@ -531,6 +531,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             subtitle: manageable
                 ? '共 ${detail.memberNum} 人，可添加或移除成员'
                 : '共 ${detail.memberNum} 人',
+            alwaysShowSubtitle: true,
             trailing: const _Chevron(),
             onTap: _openMemberManage,
           ),
@@ -642,11 +643,13 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '报名时间',
             subtitle: '${detail.registerStartTime} ~ ${detail.registerEndTime}',
+            alwaysShowSubtitle: true,
           ),
           AppListRow(
             leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '活动时间',
             subtitle: '${detail.activityStartTime} ~ ${detail.activityEndTime}',
+            alwaysShowSubtitle: true,
           ),
           AppListRow(
             leading: AppIconBadge(icon: const Icon(LucideIcons.mapPin)),
@@ -654,6 +657,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             subtitle: detail.activityLocation.isEmpty
                 ? '—'
                 : detail.activityLocation,
+            alwaysShowSubtitle: true,
           ),
         ],
       ),
@@ -670,6 +674,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                   ),
                   title: teacher.name,
                   subtitle: teacher.summary.isEmpty ? '—' : teacher.summary,
+                  alwaysShowSubtitle: true,
                 ),
           ],
         ),

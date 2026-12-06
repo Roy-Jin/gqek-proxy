@@ -356,6 +356,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
                         child: AppListRow(
                           title: template.name,
                           subtitle: _savedLabel(template.savedAt),
+                          alwaysShowSubtitle: true,
                           leading: const AppIconBadge(
                             icon: Icon(LucideIcons.bookmark),
                           ),

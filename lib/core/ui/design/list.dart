@@ -22,6 +22,7 @@ class AppListRow extends StatelessWidget {
     this.danger = false,
     this.required = false,
     this.isSelected = false,
+    this.alwaysShowSubtitle = false,
     this.padding = const EdgeInsets.only(left: 16, right: 16),
     this.minHeight = 52,
   });
@@ -36,6 +37,10 @@ class AppListRow extends StatelessWidget {
   /// Draws the required marker in the error colour, the same as form tiles.
   final bool required;
   final bool isSelected;
+
+  /// Keeps the subtitle when the app-wide subtitle switch is off. Data lines
+  /// such as time, location or ids must stay readable; only hints may hide.
+  final bool alwaysShowSubtitle;
   final EdgeInsetsGeometry padding;
   final double minHeight;
 
@@ -43,7 +48,8 @@ class AppListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final bool showSubtitle =
-        subtitle != null && AppSubtitleScope.visibleOf(context);
+        subtitle != null &&
+        (alwaysShowSubtitle || AppSubtitleScope.visibleOf(context));
     return DecorationListItem(
       leading: leading,
       title: Text.rich(
@@ -94,6 +100,7 @@ class AppOpenRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.danger = false,
+    this.alwaysShowSubtitle = false,
     this.padding = const EdgeInsets.only(left: 16, right: 16),
   });
 
@@ -106,6 +113,7 @@ class AppOpenRow extends StatelessWidget {
   /// Opened with the same zoom a card uses, growing out of the row.
   final Widget? page;
   final bool danger;
+  final bool alwaysShowSubtitle;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -138,6 +146,7 @@ class AppOpenRow extends StatelessWidget {
     return AppListRow(
       title: title,
       subtitle: subtitle,
+      alwaysShowSubtitle: alwaysShowSubtitle,
       leading: leading,
       trailing:
           trailing ??

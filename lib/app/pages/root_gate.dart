@@ -25,7 +25,9 @@ class RootGate extends ConsumerWidget {
         ? const BootPage()
         : !session.isAuthed
         ? const LoginPage()
-        : const RootShell();
+        // Keyed by account so switching users rebuilds the shell from scratch,
+        // exactly like signing in on the login page does.
+        : RootShell(key: ValueKey<String>(session.user?.userId ?? ''));
     // At the root a system back moves the app to the background instead of
     // finishing the task, so it resumes where the user left it.
     return PopScope(

@@ -388,6 +388,7 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                         child: AppListRow(
                           title: user.displayName,
                           subtitle: user.userId,
+                          alwaysShowSubtitle: true,
                           leading: const AppIconBadge(
                             icon: GlyphIcon(AppGlyphs.account),
                           ),

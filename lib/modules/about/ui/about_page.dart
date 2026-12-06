@@ -173,6 +173,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                     '${appearance.themeMode.label}'
                     ' · ${appearance.useSystemColor && seeds.available ? '系统取色' : appearance.seed.label}'
                     ' · ${appearance.glass.label}',
+                alwaysShowSubtitle: true,
                 leading: AppIconBadge(
                   icon: const GlyphIcon(AppGlyphs.palette),
                 ),
@@ -193,6 +194,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               AppOpenRow(
                 title: '刷新选项',
                 subtitle: _refreshSubtitle(settings),
+                alwaysShowSubtitle: true,
                 leading: AppIconBadge(
                   icon: const GlyphIcon(AppGlyphs.sync),
                 ),
