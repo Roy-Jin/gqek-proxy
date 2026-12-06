@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/prism_widgets.dart';
 import '../../../core/ui/toast_service.dart';
@@ -116,12 +116,12 @@ class _DebugAccountPageState extends ConsumerState<DebugAccountPage> {
                   children: <Widget>[
                     DebugActionButton(
                       label: '复制当前密钥',
-                      icon: Icons.copy_rounded,
+                      icon: AppGlyphs.copy,
                       onPressed: _exportKey,
                     ),
                     DebugActionButton(
                       label: '生成临时密钥（10 分钟）',
-                      icon: Icons.key_rounded,
+                      icon: AppGlyphs.key,
                       onPressed: _shareTempKey,
                     ),
                   ],

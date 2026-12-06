@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/utils/error_message.dart';
 import '../domain/update_models.dart';
@@ -21,7 +23,7 @@ class ChangelogPage extends ConsumerWidget {
       title: '更新日志',
       actions: <Widget>[
         AppBarIconButton(
-          icon: Icons.refresh_rounded,
+          icon: const GlyphIcon(AppGlyphs.refresh),
           tooltip: '刷新',
           onPressed: () => ref.invalidate(changelogProvider),
         ),
@@ -44,7 +46,7 @@ class ChangelogPage extends ConsumerWidget {
               child: AppStateView(
                 title: '加载失败',
                 description: errorMessage(error),
-                icon: const Icon(Icons.cloud_off_rounded, size: 30),
+                icon: const Icon(LucideIcons.cloudOff, size: 30),
                 action: TonalButton(
                   label: '重新加载',
                   onPressed: () => ref.invalidate(changelogProvider),
@@ -62,7 +64,7 @@ class ChangelogPage extends ConsumerWidget {
                     child: AppStateView(
                       title: '暂无更新日志',
                       description: '发布新版本后会显示在这里',
-                      icon: Icon(Icons.history_rounded, size: 30),
+                      icon: Icon(LucideIcons.history, size: 30),
                     ),
                   ),
                 ],
@@ -180,8 +182,8 @@ class _ReleaseCardState extends State<_ReleaseCard> {
                     turns: _expanded ? 0.5 : 0,
                     duration: const Duration(milliseconds: 200),
                     curve: Curves.easeOutCubic,
-                    child: Icon(
-                      Icons.expand_more_rounded,
+                    child: GlyphIcon(
+                      AppGlyphs.chevronDown,
                       size: 20,
                       color: colors.onSurfaceVariant,
                     ),

@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -231,7 +231,7 @@ class _QrRetry extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(
-            Icons.image_not_supported_outlined,
+            LucideIcons.imageOff,
             size: 30,
             color: Colors.white.withValues(alpha: 0.55),
           ),

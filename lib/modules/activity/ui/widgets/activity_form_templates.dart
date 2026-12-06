@@ -1,8 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/toast_service.dart';
 import '../../data/activity_form_store.dart';
@@ -341,10 +342,12 @@ class _TemplateSheetState extends State<_TemplateSheet> {
                       child: ContextMenuRegion(
                         menuItems: <PopupMenuItem>[
                           PopupMenuItem(
+                            glyph: AppGlyphs.edit,
                             label: '重命名',
                             onPressed: () => _rename(template),
                           ),
                           PopupMenuItem(
+                            glyph: AppGlyphs.delete,
                             label: '删除',
                             danger: true,
                             onPressed: () => _delete(template),
@@ -354,7 +357,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
                           title: template.name,
                           subtitle: _savedLabel(template.savedAt),
                           leading: const AppIconBadge(
-                            icon: Icon(Icons.bookmarks_outlined),
+                            icon: Icon(LucideIcons.bookmark),
                           ),
                           onTap: () => Navigator.of(context).pop(template.form),
                         ),

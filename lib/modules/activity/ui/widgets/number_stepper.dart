@@ -1,8 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, IconData, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 
 /// A compact number field with minus/plus buttons, so common values are set
@@ -90,7 +91,7 @@ class _NumberStepperState extends State<NumberStepper> {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         _StepperButton(
-          icon: Icons.remove_rounded,
+          icon: AppGlyphs.remove,
           enabled: canDecrease,
           onPressed: () => _bump(-1),
         ),
@@ -129,7 +130,7 @@ class _NumberStepperState extends State<NumberStepper> {
           ),
         ),
         _StepperButton(
-          icon: Icons.add_rounded,
+          icon: AppGlyphs.add,
           enabled: canIncrease,
           onPressed: () => _bump(1),
         ),
@@ -145,7 +146,7 @@ class _StepperButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final IconData icon;
+  final Glyph icon;
   final bool enabled;
   final VoidCallback onPressed;
 
@@ -158,7 +159,7 @@ class _StepperButton extends StatelessWidget {
       minimum: const BoxConstraints(minWidth: 32, minHeight: 32),
       padding: const EdgeInsets.all(6),
       onPressed: enabled ? onPressed : null,
-      child: Icon(
+      child: GlyphIcon(
         icon,
         size: 18,
         color: enabled

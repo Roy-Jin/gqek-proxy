@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/services/native_service.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
@@ -214,11 +216,11 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
           AppSection(
             title: '更新',
-            icon: Icons.system_update_alt_rounded,
+            icon: const GlyphIcon(AppGlyphs.autoCheckUpdate),
             items: <Widget>[
               AppSwitchTile(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.rocket_launch_outlined),
+                  icon: Icon(LucideIcons.rocket),
                 ),
                 title: '启动时自动检查更新',
                 subtitle: '启动应用时静默检查并后台下载',
@@ -229,7 +231,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
               ),
               AppSwitchTile(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.science_outlined),
+                  icon: Icon(LucideIcons.flaskConical),
                 ),
                 title: '检测预发布版本',
                 subtitle: '开启后将检查先行测试版本',
@@ -240,7 +242,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
               ),
               AppSwitchTile(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.speed_rounded),
+                  icon: GlyphIcon(AppGlyphs.speed),
                 ),
                 title: '下载走加速代理',
                 subtitle: '自动检测并选择可用线路，失败时自动切换',
@@ -249,7 +251,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
               ),
               AppTile(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.delete_sweep_outlined),
+                  icon: GlyphIcon(AppGlyphs.clearAll),
                 ),
                 title: '清理安装包',
                 subtitle: '删除已下载的更新安装包',
@@ -260,7 +262,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
           AppSection(
             title: '开发者&贡献者',
-            icon: Icons.groups_outlined,
+            icon: const Icon(LucideIcons.users),
             items: <Widget>[
               AppSectionRow(
                 child: _DeveloperRow(
@@ -286,7 +288,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
           AppSection(
             title: '技术栈',
-            icon: Icons.layers_outlined,
+            icon: const GlyphIcon(AppGlyphs.layers),
             items: <Widget>[
               AppSectionRow(
                 child: Padding(
@@ -310,16 +312,16 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
           AppSection(
             title: '更多',
-            icon: Icons.link_rounded,
+            icon: const GlyphIcon(AppGlyphs.link),
             items: <Widget>[
               AppOpenRow(
                 title: '项目源码',
                 subtitle: '查看源码、提交记录与版本发布',
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.folder_open_rounded),
+                  icon: const Icon(LucideIcons.folderOpen),
                 ),
-                trailing: Icon(
-                  Icons.arrow_outward_rounded,
+                trailing: GlyphIcon(
+                  AppGlyphs.openExternal,
                   size: 18,
                   color: colors.onSurfaceVariant,
                 ),
@@ -328,17 +330,19 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
               AppOpenRow(
                 title: '更新日志',
                 subtitle: '查看历史版本与更新说明',
-                leading: AppIconBadge(icon: const Icon(Icons.history_rounded)),
+                leading: AppIconBadge(
+                  icon: const Icon(LucideIcons.history),
+                ),
                 onTap: () => BaseNavigator.push(context, const ChangelogPage()),
               ),
               AppOpenRow(
                 title: '问题反馈',
                 subtitle: '在 GitHub 提交 Issues',
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.chat_bubble_outline_rounded),
+                  icon: const Icon(LucideIcons.messageCircle),
                 ),
-                trailing: Icon(
-                  Icons.arrow_outward_rounded,
+                trailing: GlyphIcon(
+                  AppGlyphs.openExternal,
                   size: 18,
                   color: colors.onSurfaceVariant,
                 ),
@@ -545,8 +549,8 @@ class _DeveloperRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(
-              Icons.open_in_new_rounded,
+            GlyphIcon(
+              AppGlyphs.openExternal,
               size: 16,
               color: colors.onSurfaceVariant.withValues(alpha: 0.6),
             ),

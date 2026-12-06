@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../domain/update_models.dart';
 import '../state/update_controller.dart';
@@ -187,8 +188,8 @@ class UpdateDialog extends ConsumerWidget {
                 color: colors.primaryContainer,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.check_rounded,
+              child: GlyphIcon(
+                AppGlyphs.check,
                 color: colors.onPrimaryContainer,
                 size: 28,
               ),

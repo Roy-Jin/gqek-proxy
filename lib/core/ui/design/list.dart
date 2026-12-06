@@ -318,7 +318,7 @@ class AppSection extends StatelessWidget {
   final String? title;
 
   /// Small neutral glyph shown before [title].
-  final IconData? icon;
+  final Widget? icon;
   final String? caption;
   final String? footer;
 
@@ -329,6 +329,7 @@ class AppSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
     final String? title = this.title;
+    final Widget? icon = this.icon;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -355,10 +356,12 @@ class AppSection extends StatelessWidget {
                   child: Row(
                     spacing: 6,
                     children: <Widget>[
-                      Icon(
-                        icon,
-                        size: 16,
-                        color: ColorScheme.of(context).onSurfaceVariant,
+                      IconTheme(
+                        data: IconThemeData(
+                          size: 16,
+                          color: ColorScheme.of(context).onSurfaceVariant,
+                        ),
+                        child: icon,
                       ),
                       Expanded(
                         child: Column(

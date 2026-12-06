@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/services/native_service.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/prism_widgets.dart';
 import 'widgets/debug_widgets.dart';
@@ -69,7 +69,7 @@ class _DebugBridgePageState extends State<DebugBridgePage> {
                   title: '原生能力',
                   trailing: DebugActionButton(
                     label: '刷新',
-                    icon: Icons.refresh_rounded,
+                    icon: AppGlyphs.refresh,
                     loading: _loading,
                     onPressed: _refresh,
                   ),

@@ -4,11 +4,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../app/providers/app_providers.dart';
 import '../../../../core/network/api_result.dart';
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/widgets/app_dialogs.dart';
 import '../../../../core/ui/widgets/app_network_image.dart';
@@ -64,23 +66,23 @@ bool _isImageFile(OSSFileInfo file) {
 IconData _documentIcon(String name) {
   switch (_extensionOf(name)) {
     case 'pdf':
-      return Icons.picture_as_pdf_outlined;
+      return LucideIcons.fileText;
     case 'doc':
     case 'docx':
-      return Icons.description_outlined;
+      return LucideIcons.fileText;
     case 'xls':
     case 'xlsx':
     case 'csv':
-      return Icons.table_chart_outlined;
+      return LucideIcons.table;
     case 'ppt':
     case 'pptx':
-      return Icons.slideshow_outlined;
+      return LucideIcons.presentation;
     case 'zip':
     case 'rar':
     case '7z':
-      return Icons.folder_zip_outlined;
+      return LucideIcons.fileArchive;
     default:
-      return Icons.insert_drive_file_outlined;
+      return LucideIcons.file;
   }
 }
 
@@ -354,6 +356,7 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
             children: <Widget>[
               AppSection(
                 title: '报告信息',
+                icon: const Icon(LucideIcons.fileText),
                 items: <Widget>[
                   _FieldTile(
                     title: '活动经费',
@@ -395,6 +398,7 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
               ),
               AppSection(
                 title: '报告附件',
+                icon: const Icon(LucideIcons.paperclip),
                 items: <Widget>[
                   AppSectionRow(
                     child: Padding(
@@ -436,8 +440,8 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Icon(
-                        Icons.error_outline_rounded,
+                      GlyphIcon(
+                        AppGlyphs.error,
                         size: 15,
                         color: colors.error,
                       ),
@@ -514,7 +518,7 @@ class _FinishSheetHeader extends StatelessWidget {
               IconButton(
                 tooltip: '关闭',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, size: 19),
+                icon: const GlyphIcon(AppGlyphs.close, size: 19),
               ),
             ],
           ),
@@ -657,8 +661,8 @@ class _AttachmentThumb extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.close_rounded,
+                child: GlyphIcon(
+                  AppGlyphs.close,
                   size: 14,
                   color: colors.surface,
                 ),
@@ -722,7 +726,7 @@ class _AddAttachmentTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Icon(
-                    Icons.attach_file_rounded,
+                    LucideIcons.paperclip,
                     size: 24,
                     color: colors.onSurfaceVariant,
                   ),

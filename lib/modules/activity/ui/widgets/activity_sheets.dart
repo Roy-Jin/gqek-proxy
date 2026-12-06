@@ -1,11 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../app/providers/app_providers.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_result.dart';
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/prism_widgets.dart';
 import '../../../../core/ui/widgets/app_states.dart';
@@ -134,7 +136,7 @@ class _SheetHeader extends StatelessWidget {
               IconButton(
                 tooltip: '关闭',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded, size: 19),
+                icon: const GlyphIcon(AppGlyphs.close, size: 19),
               ),
             ],
           ),
@@ -241,7 +243,7 @@ class _SheetErrorLine extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
       child: Row(
         children: <Widget>[
-          Icon(Icons.error_outline_rounded, size: 15, color: colors.error),
+          GlyphIcon(AppGlyphs.error, size: 15, color: colors.error),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -417,7 +419,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
         label: '已签退',
         background: colors.success,
         foreground: colors.onSuccess,
-        icon: Icons.check_circle_rounded,
+        icon: const GlyphIcon(AppGlyphs.checkCircle),
       );
     }
     if (member.signNum > 0) {
@@ -425,14 +427,14 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
         label: '未签退',
         background: colors.warning,
         foreground: colors.onWarning,
-        icon: Icons.timelapse_rounded,
+        icon: const Icon(LucideIcons.timer),
       );
     }
     return StatusChip(
       label: '未签到',
       background: colors.surfaceContainerHighest,
       foreground: colors.onSurfaceVariant,
-      icon: Icons.schedule_rounded,
+      icon: const GlyphIcon(AppGlyphs.clock),
     );
   }
 
@@ -497,7 +499,7 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                   title: _filter.isNotEmpty || _keyword.text.trim().isNotEmpty
                       ? '没有符合条件的成员'
                       : '暂无成员数据',
-                  icon: Icons.how_to_reg_rounded,
+                  icon: const Icon(LucideIcons.userCheck),
                 )
               : ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -920,13 +922,13 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
               IconButton(
                 tooltip: '添加成员',
                 onPressed: _startAdd,
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 19),
+                icon: const Icon(LucideIcons.userPlus, size: 19),
               ),
             if (_mode == _ManageMode.add)
               IconButton(
                 tooltip: '返回列表',
                 onPressed: _backToList,
-                icon: const Icon(Icons.list_alt_rounded, size: 19),
+                icon: const Icon(LucideIcons.list, size: 19),
               ),
           ],
         ),
@@ -955,7 +957,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
             : members.isEmpty
             ? AppEmpty(
                 title: _keyword.text.trim().isNotEmpty ? '没有符合条件的成员' : '暂无成员数据',
-                icon: Icons.groups_2_outlined,
+                icon: const Icon(LucideIcons.users),
               )
             : ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -1001,7 +1003,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                                       label: '管理员',
                                       background: colors.primaryContainer,
                                       foreground: colors.onPrimaryContainer,
-                                      icon: Icons.shield_rounded,
+                                      icon: const Icon(LucideIcons.shield),
                                     ),
                                   ],
                                   if (member.studentIdentity == 2) ...<Widget>[
@@ -1010,7 +1012,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                                       label: '协管员',
                                       background: colors.secondaryContainer,
                                       foreground: colors.onSecondaryContainer,
-                                      icon: Icons.support_agent_rounded,
+                                      icon: const Icon(LucideIcons.headset),
                                     ),
                                   ],
                                 ],
@@ -1044,8 +1046,8 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                           IconButton(
                             tooltip: '移除成员',
                             onPressed: () => _askRemove(member),
-                            icon: Icon(
-                              Icons.delete_outline_rounded,
+                            icon: GlyphIcon(
+                              AppGlyphs.delete,
                               size: 19,
                               color: colors.error,
                             ),
@@ -1097,7 +1099,7 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
             : addable.isEmpty
             ? AppEmpty(
                 title: _searched ? '没有找到可添加的学生' : '输入姓名或学号后搜索',
-                icon: Icons.person_search_rounded,
+                icon: const Icon(LucideIcons.userSearch),
               )
             : ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1154,8 +1156,8 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                                     ),
                                   ),
                                   if (checked)
-                                    Icon(
-                                      Icons.check_circle_rounded,
+                                    GlyphIcon(
+                                      AppGlyphs.checkCircle,
                                       size: 18,
                                       color: colors.onPrimaryContainer,
                                     ),
@@ -1382,7 +1384,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
               : rows.isEmpty
               ? const AppEmpty(
                   title: '暂无可审核的报名',
-                  icon: Icons.fact_check_rounded,
+                  icon: Icon(LucideIcons.clipboardCheck),
                 )
               : ListView.separated(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -1442,8 +1444,8 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                                     ),
                                     if (checked) ...<Widget>[
                                       const SizedBox(width: 6),
-                                      Icon(
-                                        Icons.check_circle_rounded,
+                                      GlyphIcon(
+                                        AppGlyphs.checkCircle,
                                         size: 18,
                                         color: colors.onPrimaryContainer,
                                       ),
@@ -1453,7 +1455,7 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                                       label: '待审核',
                                       background: colors.warning,
                                       foreground: colors.onWarning,
-                                      icon: Icons.pending_actions_rounded,
+                                      icon: const Icon(LucideIcons.clipboardList),
                                     ),
                                   ],
                                 ),

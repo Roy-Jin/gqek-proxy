@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/pull_to_refresh.dart';
@@ -187,7 +189,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         actions: <Widget>[
           PopupAnchor(
             targetBuilder: (open) => AppBarIconButton(
-              icon: Icons.add_rounded,
+              icon: const GlyphIcon(AppGlyphs.add),
               tooltip: '创建活动',
               onPressed: open,
             ),
@@ -198,12 +200,14 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
               return PopupMenu(
                 items: <PopupMenuItem>[
                   PopupMenuItem(
+                    glyph: AppGlyphs.sparkle,
                     label: '志愿活动',
                     subtitle: showSubtitles ? '创建志愿服务活动' : null,
                     onPressed: () =>
                         _openCreateActivity(ActivityCreateKind.volunteer),
                   ),
                   PopupMenuItem(
+                    glyph: AppGlyphs.palette,
                     label: '文体活动',
                     subtitle: showSubtitles ? '创建文体活动' : null,
                     onPressed: () =>
@@ -215,7 +219,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
           ),
           if (!pullRefresh)
             AppBarIconButton(
-              icon: Icons.refresh_rounded,
+              icon: const GlyphIcon(AppGlyphs.refresh),
               tooltip: '刷新',
               onPressed: _refreshManually,
             ),
@@ -406,7 +410,7 @@ class _ActivityRowsState extends State<_ActivityRows> {
             child: AppStateView(
               title: '加载失败',
               description: data.error,
-              icon: const Icon(Icons.cloud_off_rounded, size: 30),
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
               action: TonalButton(label: '重新加载', onPressed: widget.onRefresh),
             ),
           ),
@@ -419,7 +423,7 @@ class _ActivityRowsState extends State<_ActivityRows> {
           padding: const EdgeInsets.only(top: 48),
           child: AppStateView(
             title: widget.keyword.trim().isEmpty ? '暂无活动' : '没有匹配的活动',
-            icon: const Icon(Icons.event_busy_rounded, size: 30),
+            icon: const Icon(LucideIcons.calendarX, size: 30),
           ),
         ),
       ),
@@ -555,7 +559,7 @@ class _ActivityCard extends StatelessWidget {
                     Row(
                       children: <Widget>[
                         Icon(
-                          Icons.account_balance_outlined,
+                          LucideIcons.landmark,
                           size: 14,
                           color: colors.onSurfaceVariant,
                         ),
@@ -640,8 +644,8 @@ class _ActivityCover extends StatelessWidget {
       return Container(
         color: colors.primaryContainer,
         alignment: Alignment.center,
-        child: Icon(
-          Icons.auto_awesome_rounded,
+        child: GlyphIcon(
+          AppGlyphs.sparkle,
           size: 26,
           color: colors.onPrimaryContainer.withValues(alpha: 0.7),
         ),

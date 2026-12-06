@@ -1,14 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/services/oss_service.dart';
 import '../../../core/state/refresh_policy.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/toast_service.dart';
@@ -351,7 +352,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         actions: <Widget>[
           if (!pullRefresh)
             AppBarIconButton(
-              icon: Icons.refresh_rounded,
+              icon: const GlyphIcon(AppGlyphs.refresh),
               tooltip: '刷新',
               onPressed: () => _load(),
             ),
@@ -361,7 +362,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             AppPageBody(
               onRefresh: pullRefresh ? () => _load() : null,
               children: <Widget>[
-                const AppSectionTitle(title: '当前账号'),
+                const AppSectionTitle(
+                  title: '当前账号',
+                  icon: GlyphIcon(AppGlyphs.account),
+                ),
                 AccountIdentityCard(
                   userName: nickName,
                   accountLabel: userName,
@@ -380,6 +384,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 if (!_teamLoading && _teams.isNotEmpty)
                   AppSection(
                     title: '我的团队',
+                    icon: const Icon(LucideIcons.users),
                     trailing: Text(
                       '共 ${_teams.length} 个',
                       style: TextStyle(
@@ -414,6 +419,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 if (saved.isNotEmpty)
                   AppSection(
                     title: '已保存的账号',
+                    icon: const GlyphIcon(AppGlyphs.account),
                     trailing: Text(
                       '共 ${saved.length} 个',
                       style: TextStyle(
@@ -435,9 +441,12 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     ],
                   )
                 else ...<Widget>[
-                  const AppSectionTitle(title: '已保存的账号'),
+                  const AppSectionTitle(
+                    title: '已保存的账号',
+                    icon: GlyphIcon(AppGlyphs.account),
+                  ),
                   const AppStateView(
-                    icon: Icon(Icons.people_outline_rounded),
+                    icon: Icon(LucideIcons.users),
                     title: '暂无已保存的账号',
                     description: '登录其他账号后，可在这里一键切换',
                   ),
@@ -453,8 +462,8 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     ),
                     child: Row(
                       children: <Widget>[
-                        Icon(
-                          Icons.error_outline_rounded,
+                        GlyphIcon(
+                          AppGlyphs.error,
                           size: 16,
                           color: colors.onErrorContainer,
                         ),
@@ -475,12 +484,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 ],
                 AppSection(
                   title: '账号操作',
+                  icon: const Icon(LucideIcons.userCog),
                   items: <Widget>[
                     AppListRow(
                       title: '添加账号',
                       subtitle: '添加和管理新的账号',
                       leading: AppIconBadge(
-                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        icon: const Icon(LucideIcons.userPlus),
                       ),
                       trailing: const _Chevron(),
                       onTap: _addAccount,
@@ -489,7 +499,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                       title: _loggingOut ? '正在退出…' : '退出登录',
                       subtitle: '清除当前账号的登录态',
                       danger: true,
-                      leading: AppIconBadge(icon: const Icon(Icons.logout_rounded)),
+                      leading: AppIconBadge(
+                        icon: const Icon(LucideIcons.logOut),
+                      ),
                       onTap: _loggingOut ? null : _logout,
                     ),
                   ],
@@ -497,6 +509,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 if (canCreateTempKey)
                   AppSection(
                     title: '临时密钥',
+                    icon: const GlyphIcon(AppGlyphs.key),
                     items: <Widget>[
                       AppSectionRow(
                         child: Padding(
@@ -533,8 +546,8 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                                 const SizedBox(height: 8),
                                 Row(
                                   children: <Widget>[
-                                    Icon(
-                                      Icons.schedule_rounded,
+                                    GlyphIcon(
+                                      AppGlyphs.clock,
                                       size: 14,
                                       color: colors.onSurfaceVariant,
                                     ),
@@ -620,6 +633,7 @@ class _AccountTile extends StatelessWidget {
           ? null
           : <PopupMenuItem>[
               PopupMenuItem(
+                glyph: AppGlyphs.delete,
                 label: '移除账号',
                 danger: true,
                 onPressed: onRemove,

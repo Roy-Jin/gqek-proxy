@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -11,6 +12,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/services/oss_service.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
@@ -359,7 +361,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             height: 50,
             child: OutlinedButton.icon(
               onPressed: _loading ? null : _pasteToken,
-              icon: const Icon(Icons.content_paste_rounded, size: 18),
+              icon: const GlyphIcon(AppGlyphs.paste, size: 18),
               label: const Text('粘贴'),
             ),
           ),
@@ -400,7 +402,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             onPressed: switching ? null : () => _openSavedAccounts(saved),
             icon: switching
                 ? const ActivityIndicator(size: 16)
-                : const Icon(Icons.people_alt_outlined, size: 18),
+                : const Icon(LucideIcons.users, size: 18),
             label: Text(
               switching ? '正在切换账号…' : '已保存账号（${saved.length}）',
             ),
@@ -458,10 +460,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               tooltip: _passwordVisible ? '隐藏密码' : '显示密码',
               onPressed: () =>
                   setState(() => _passwordVisible = !_passwordVisible),
-              icon: Icon(
-                _passwordVisible
-                    ? Icons.visibility_off_rounded
-                    : Icons.visibility_rounded,
+              icon: GlyphIcon(
+                _passwordVisible ? AppGlyphs.eyeOff : AppGlyphs.eye,
                 size: 19,
               ),
             ),
@@ -688,8 +688,8 @@ class _ErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(
-            Icons.error_outline_rounded,
+          GlyphIcon(
+            AppGlyphs.error,
             size: 18,
             color: colors.onErrorContainer,
           ),

@@ -373,7 +373,7 @@ class AppBarIconButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String tooltip;
   final VoidCallback? onPressed;
 
@@ -382,7 +382,13 @@ class AppBarIconButton extends StatelessWidget {
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 22, color: ColorScheme.of(context).onSurface),
+      icon: IconTheme(
+        data: IconThemeData(
+          size: 22,
+          color: ColorScheme.of(context).onSurface,
+        ),
+        child: icon,
+      ),
     );
   }
 }

@@ -1,17 +1,19 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart' show
     Icon,
-    Icons,
     TimeOfDay,
     showDatePicker,
     showTimePicker;
 import 'package:material_ui/material_ui.dart'
     as material
     show ColorScheme, Theme, ThemeData;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../core/network/api_result.dart';
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/utils/error_message.dart';
 import '../../../../core/utils/json_read.dart';
@@ -77,7 +79,7 @@ Future<ActivityTeamOption?> showTeamPicker(
                 AppListRow(
                   title: team.teamName,
                   leading: const AppIconBadge(
-                    icon: Icon(Icons.account_balance_rounded),
+                    icon: Icon(LucideIcons.landmark),
                   ),
                   onTap: () => Navigator.of(sheetContext).pop(team),
                 ),
@@ -107,7 +109,7 @@ Future<ActivityDeptOption?> showDeptPicker(
                   title: dept.deptName,
                   subtitle: dept.isOwned ? '我负责的组织' : null,
                   leading: const AppIconBadge(
-                    icon: Icon(Icons.account_balance_rounded),
+                    icon: Icon(LucideIcons.landmark),
                   ),
                   onTap: () => Navigator.of(sheetContext).pop(dept),
                 ),
@@ -136,7 +138,7 @@ Future<ActivityClassifyOption?> showClassifyPicker(
                 AppListRow(
                   title: classify.classifyName,
                   leading: const AppIconBadge(
-                    icon: Icon(Icons.category_outlined),
+                    icon: Icon(LucideIcons.shapes),
                   ),
                   onTap: () => Navigator.of(sheetContext).pop(classify),
                 ),
@@ -316,7 +318,7 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded, size: 19),
+                  icon: const GlyphIcon(AppGlyphs.close, size: 19),
                 ),
               ],
             ),
@@ -387,7 +389,7 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                           title: user.displayName,
                           subtitle: user.userId,
                           leading: const AppIconBadge(
-                            icon: Icon(Icons.person_outline_rounded),
+                            icon: GlyphIcon(AppGlyphs.account),
                           ),
                           onTap: () => Navigator.of(context).pop(user),
                         ),

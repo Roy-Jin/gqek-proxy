@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/widgets/app_network_image.dart';
 
@@ -76,20 +78,20 @@ class AccountIdentityCard extends StatelessWidget {
                 if (accountLabel.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 3),
                   _MetaLine(
-                    icon: Icons.person_outline_rounded,
+                    icon: const GlyphIcon(AppGlyphs.account),
                     text: accountLabel,
                   ),
                 ],
                 if (teamLabel.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 7),
                   _MetaLine(
-                    icon: Icons.groups_2_outlined,
+                    icon: const Icon(LucideIcons.users),
                     text: teamLabel,
                   ),
                 ],
                 const SizedBox(height: 3),
                 _MetaLine(
-                  icon: Icons.school_outlined,
+                  icon: const Icon(LucideIcons.graduationCap),
                   text: schoolLabel,
                 ),
               ],
@@ -104,7 +106,7 @@ class AccountIdentityCard extends StatelessWidget {
 class _MetaLine extends StatelessWidget {
   const _MetaLine({required this.icon, required this.text});
 
-  final IconData icon;
+  final Widget icon;
   final String text;
 
   @override
@@ -112,7 +114,10 @@ class _MetaLine extends StatelessWidget {
     final ColorScheme colors = ColorScheme.of(context);
     return Row(
       children: <Widget>[
-        Icon(icon, size: 14, color: colors.onSurfaceVariant),
+        IconTheme(
+          data: IconThemeData(size: 14, color: colors.onSurfaceVariant),
+          child: icon,
+        ),
         const SizedBox(width: 6),
         Expanded(
           child: Text(

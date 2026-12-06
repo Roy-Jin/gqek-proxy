@@ -1,8 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/pull_to_refresh.dart';
@@ -223,7 +225,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
         actions: <Widget>[
           if (!pullRefresh)
             AppBarIconButton(
-              icon: Icons.refresh_rounded,
+              icon: const GlyphIcon(AppGlyphs.refresh),
               tooltip: '刷新',
               onPressed: _refreshManually,
             ),
@@ -384,9 +386,9 @@ class _TodoTabList extends ConsumerWidget {
   List<Widget> _buildEmptySlivers(BuildContext context, TodoTabData data) {
     if (data.loading) {
       return const <Widget>[
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverToBoxAdapter(child: _TodoSkeleton()),
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(child: ActivityIndicator()),
         ),
       ];
     }
@@ -398,7 +400,7 @@ class _TodoTabList extends ConsumerWidget {
             child: AppStateView(
               title: '加载失败',
               description: data.error,
-              icon: const Icon(Icons.cloud_off_rounded, size: 30),
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
               action: TonalButton(label: '重新加载', onPressed: onRefresh),
             ),
           ),
@@ -416,7 +418,7 @@ class _TodoTabList extends ConsumerWidget {
             description: keyword.trim().isNotEmpty
                 ? '换个关键词再搜搜看'
                 : '有人发起需要你审核的申请时，会出现在这里',
-            icon: const Icon(Icons.inbox_rounded, size: 30),
+            icon: const Icon(LucideIcons.inbox, size: 30),
           ),
         ),
       ),
@@ -566,52 +568,6 @@ class _TodoEntry {
   }
 }
 
-class _TodoSkeleton extends StatelessWidget {
-  const _TodoSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Column(
-      children: <Widget>[
-        _SkeletonRow(),
-        SizedBox(height: AppSpacing.gap),
-        _SkeletonRow(),
-        SizedBox(height: AppSpacing.gap),
-        _SkeletonRow(),
-      ],
-    );
-  }
-}
-
-class _SkeletonRow extends StatelessWidget {
-  const _SkeletonRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return const AppCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          SkeletonPill(width: 42, height: 42),
-          SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                SkeletonPill(width: 90, height: 12),
-                SizedBox(height: 8),
-                SkeletonPill(width: 180, height: 14),
-                SizedBox(height: 8),
-                SkeletonPill(width: double.infinity, height: 11),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _TodoCard extends StatelessWidget {
   const _TodoCard({
     required this.item,
@@ -660,7 +616,11 @@ class _TodoCard extends StatelessWidget {
         // Pending rows keep tap-to-select; long press lifts a glass menu.
         return ContextMenuRegion(
           menuItems: <PopupMenuItem>[
-            PopupMenuItem(label: '查看活动详情', onPressed: open),
+            PopupMenuItem(
+              glyph: AppGlyphs.eye,
+              label: '查看活动详情',
+              onPressed: open,
+            ),
           ],
           child: _buildCard(context, onToggle),
         );
@@ -685,12 +645,9 @@ class _TodoCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           AppIconBadge(
-            icon: Icon(
-              selectable
-                  ? Icons.mark_chat_unread_rounded
-                  : Icons.task_alt_rounded,
-              size: 19,
-            ),
+            icon: selectable
+                ? const Icon(LucideIcons.messageSquareDot, size: 19)
+                : const GlyphIcon(AppGlyphs.checkCircle, size: 19),
             size: 42,
             background: selected
                 ? colors.surface.withValues(alpha: 0.65)

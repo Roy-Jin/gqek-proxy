@@ -1,7 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
+
+import '../app_glyphs.dart';
 
 class AppNetworkImage extends StatelessWidget {
   const AppNetworkImage({
@@ -35,8 +37,8 @@ class AppNetworkImage extends StatelessWidget {
           height: height,
           color: colors.surfaceContainerHigh,
           alignment: Alignment.center,
-          child: Icon(
-            Icons.image_outlined,
+          child: GlyphIcon(
+            AppGlyphs.photos,
             size: 18,
             color: colors.onSurfaceVariant,
           ),

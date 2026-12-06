@@ -13,21 +13,49 @@ class AppSectionTitle extends StatelessWidget {
   const AppSectionTitle({
     super.key,
     required this.title,
+    this.icon,
     this.caption,
     this.action,
   });
 
   final String title;
+  final Widget? icon;
   final String? caption;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    return ListHeader(
-      title: title,
-      caption: caption,
-      trailing: action,
+    final Widget? icon = this.icon;
+    if (icon == null) {
+      return ListHeader(
+        title: title,
+        caption: caption,
+        trailing: action,
+        padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
+      );
+    }
+    return Padding(
       padding: const EdgeInsets.fromLTRB(16, AppSpacing.section, 16, 8),
+      child: Row(
+        spacing: 6,
+        children: <Widget>[
+          IconTheme(
+            data: IconThemeData(
+              size: 16,
+              color: ColorScheme.of(context).onSurfaceVariant,
+            ),
+            child: icon,
+          ),
+          Expanded(
+            child: ListHeader(
+              title: title,
+              caption: caption,
+              trailing: action,
+              padding: EdgeInsets.zero,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

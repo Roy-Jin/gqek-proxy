@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.11.1
-  cupertino_icons: ^1.0.9
+  lucide_icons_flutter: 4.0.5
   flutter_riverpod: ^2.6.1
   dio: ^5.7.0
   pointycastle: ^3.9.1

@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
+
+import 'app_glyphs.dart';
 
 enum ToastTone { info, success, error }
 
@@ -31,10 +33,10 @@ class ToastService {
     entry = OverlayEntry(
       builder: (BuildContext context) {
         final ColorScheme colors = ColorScheme.of(context);
-        final IconData icon = switch (tone) {
-          ToastTone.success => Icons.check_circle_rounded,
-          ToastTone.error => Icons.error_rounded,
-          ToastTone.info => Icons.info_rounded,
+        final Glyph icon = switch (tone) {
+          ToastTone.success => AppGlyphs.checkCircle,
+          ToastTone.error => AppGlyphs.error,
+          ToastTone.info => AppGlyphs.info,
         };
         final Color tint = switch (tone) {
           ToastTone.success => const Color(0xFF6BDBA2),
@@ -56,7 +58,7 @@ class ToastService {
                 ),
                 child: Row(
                   children: <Widget>[
-                    Icon(icon, size: 20, color: tint),
+                    GlyphIcon(icon, size: 20, color: tint),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

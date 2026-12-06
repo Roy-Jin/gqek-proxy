@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../core/ui/design/design.dart';
@@ -144,12 +145,13 @@ class DebugActionButton extends StatelessWidget {
 
   final String label;
   final VoidCallback? onPressed;
-  final IconData? icon;
+  final Glyph? icon;
   final bool loading;
 
   @override
   Widget build(BuildContext context) {
     return TonalButton(
+      glyph: icon,
       label: loading ? '处理中…' : label,
       onPressed: loading ? null : onPressed,
     );

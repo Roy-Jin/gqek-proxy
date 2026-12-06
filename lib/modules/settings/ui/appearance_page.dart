@@ -1,10 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/theme/app_appearance.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 
 /// Appearance: a live phone preview first, then one grouped section per
@@ -60,6 +61,7 @@ class AppearancePage extends ConsumerWidget {
           ),
           AppSection(
             title: '主题模式',
+            icon: const GlyphIcon(AppGlyphs.sun),
             items: <Widget>[
               AppListRow(
                 leading: MiniScreenThumb(
@@ -104,6 +106,7 @@ class AppearancePage extends ConsumerWidget {
           ),
           AppSection(
             title: '主题色',
+            icon: const GlyphIcon(AppGlyphs.palette),
             items: <Widget>[
               AppSectionRow(
                 child: Padding(
@@ -139,7 +142,7 @@ class AppearancePage extends ConsumerWidget {
               ),
               AppOptionsRow<ColorStyle>(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.color_lens_outlined),
+                  icon: GlyphIcon(AppGlyphs.palette),
                 ),
                 title: '配色风格',
                 value: appearance.colorStyle,
@@ -152,6 +155,7 @@ class AppearancePage extends ConsumerWidget {
           ),
           AppSection(
             title: '液态玻璃',
+            icon: const GlyphIcon(AppGlyphs.liquidGlass),
             items: <Widget>[
               for (final AppGlass glass in AppGlass.values)
                 AppListRow(
@@ -172,10 +176,11 @@ class AppearancePage extends ConsumerWidget {
           ),
           AppSection(
             title: '文字与动效',
+            icon: const GlyphIcon(AppGlyphs.font),
             items: <Widget>[
               AppToggleRow(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.subtitles_outlined),
+                  icon: Icon(LucideIcons.subtitles),
                 ),
                 title: '显示条目副标题',
                 subtitle: '关闭后隐藏各页面条目下方的说明文字',
@@ -185,7 +190,7 @@ class AppearancePage extends ConsumerWidget {
               ),
               AppSegmentedTile<AppTextSize>(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.format_size_rounded),
+                  icon: GlyphIcon(AppGlyphs.textSize),
                 ),
                 title: '字体大小',
                 subtitle: '整体缩放，列表与表单一起变',
@@ -201,7 +206,7 @@ class AppearancePage extends ConsumerWidget {
               ),
               AppSegmentedTile<AppTabAnimation>(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.animation_rounded),
+                  icon: GlyphIcon(AppGlyphs.motion),
                 ),
                 title: '选项卡动画',
                 subtitle: '活动、待办、关于之间的切换方式',
@@ -291,8 +296,8 @@ class _Swatch extends StatelessWidget {
                     shape: AppShape.circle,
                   ),
                   padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.colorize_rounded,
+                  child: GlyphIcon(
+                    AppGlyphs.eyedropper,
                     size: 11,
                     color: colors.onSurfaceVariant,
                   ),

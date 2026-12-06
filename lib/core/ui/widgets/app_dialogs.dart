@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../app_glyphs.dart';
 import '../design/design.dart';
 
 enum DialogTone { info, success, error }
@@ -54,17 +55,17 @@ Future<void> showResultDialog(
   final ColorScheme colors = ColorScheme.of(context);
   final ({Widget icon, Color color, Color background}) style = switch (tone) {
     DialogTone.success => (
-      icon: const Icon(Icons.check_rounded),
+      icon: const GlyphIcon(AppGlyphs.check),
       color: colors.onPrimaryContainer,
       background: colors.primaryContainer,
     ),
     DialogTone.error => (
-      icon: const Icon(Icons.priority_high_rounded),
+      icon: const GlyphIcon(AppGlyphs.warning),
       color: colors.onErrorContainer,
       background: colors.errorContainer,
     ),
     DialogTone.info => (
-      icon: const Icon(Icons.info_outline_rounded),
+      icon: const GlyphIcon(AppGlyphs.info),
       color: colors.onTertiaryContainer,
       background: colors.tertiaryContainer,
     ),

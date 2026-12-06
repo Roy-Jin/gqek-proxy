@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../design/design.dart';
@@ -10,13 +10,13 @@ class AppEmpty extends StatelessWidget {
     super.key,
     this.title = '暂无数据',
     this.description,
-    this.icon = Icons.inbox_rounded,
+    this.icon = const Icon(LucideIcons.inbox),
     this.action,
   });
 
   final String title;
   final String? description;
-  final IconData icon;
+  final Widget? icon;
   final Widget? action;
 
   @override
@@ -24,7 +24,7 @@ class AppEmpty extends StatelessWidget {
     return AppStateView(
       title: title,
       description: description,
-      icon: Icon(icon, size: 30),
+      icon: icon,
       action: action,
     );
   }
@@ -48,7 +48,7 @@ class AppErrorState extends StatelessWidget {
     return AppStateView(
       title: title,
       description: message,
-      icon: const Icon(Icons.cloud_off_rounded, size: 30),
+      icon: const Icon(LucideIcons.cloudOff, size: 30),
       action: TonalButton(label: '重试', onPressed: onRetry),
     );
   }

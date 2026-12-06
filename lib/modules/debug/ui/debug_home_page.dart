@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import 'debug_account_page.dart';
 import 'debug_bridge_page.dart';
@@ -18,37 +19,37 @@ class DebugHomePage extends StatelessWidget {
     _DebugEntry(
       label: '账号与密钥',
       description: '查看当前账号信息，复制密钥或生成临时密钥',
-      icon: Icons.account_circle_outlined,
+      icon: const GlyphIcon(AppGlyphs.account),
       builder: () => const DebugAccountPage(),
     ),
     _DebugEntry(
       label: '网络与接口',
       description: '检测接口连通性，发起自定义 API 请求',
-      icon: Icons.wifi_rounded,
+      icon: const GlyphIcon(AppGlyphs.wifi),
       builder: () => const DebugNetworkPage(),
     ),
     _DebugEntry(
       label: '运行日志',
       description: '查看应用日志记录并管理开关',
-      icon: Icons.history_rounded,
+      icon: const Icon(LucideIcons.history),
       builder: () => const DebugLogPage(),
     ),
     _DebugEntry(
       label: '原生桥接',
       description: '检查原生能力与应用版本',
-      icon: Icons.info_outline_rounded,
+      icon: const GlyphIcon(AppGlyphs.info),
       builder: () => const DebugBridgePage(),
     ),
     _DebugEntry(
       label: '下载代理',
       description: '探测下载加速节点并调整代理优先级',
-      icon: Icons.download_rounded,
+      icon: const GlyphIcon(AppGlyphs.cloudDownload),
       builder: () => const DebugProxyPage(),
     ),
     _DebugEntry(
       label: '本地存储',
       description: '查看和清理本地存储数据',
-      icon: Icons.storage_rounded,
+      icon: const Icon(LucideIcons.database),
       builder: () => const DebugStoragePage(),
     ),
   ];
@@ -66,7 +67,7 @@ class DebugHomePage extends StatelessWidget {
             child: Row(
               children: <Widget>[
                 const AppIconBadge(
-                  icon: Icon(Icons.terminal_rounded),
+                  icon: Icon(LucideIcons.terminal),
                   size: 38,
                 ),
                 const SizedBox(width: 12),
@@ -97,10 +98,11 @@ class DebugHomePage extends StatelessWidget {
           ),
           AppSection(
             title: '工具',
+            icon: const GlyphIcon(AppGlyphs.tools),
             items: <Widget>[
               for (final _DebugEntry entry in _entries)
                 AppListRow(
-                  leading: AppIconBadge(icon: Icon(entry.icon)),
+                  leading: AppIconBadge(icon: entry.icon),
                   title: entry.label,
                   subtitle: entry.description,
                   trailing: GlyphIcon(
@@ -129,6 +131,6 @@ class _DebugEntry {
 
   final String label;
   final String description;
-  final IconData icon;
+  final Widget icon;
   final Widget Function() builder;
 }

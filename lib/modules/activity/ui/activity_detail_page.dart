@@ -3,13 +3,14 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/state/refresh_policy.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/pull_to_refresh.dart';
@@ -428,7 +429,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           if (_canEdit || _canCancel)
             PopupAnchor(
               targetBuilder: (PopupOpen open) => AppBarIconButton(
-                icon: Icons.more_horiz_rounded,
+                icon: const GlyphIcon(AppGlyphs.more),
                 tooltip: '更多操作',
                 onPressed: open,
               ),
@@ -440,12 +441,14 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                   items: <PopupMenuItem>[
                     if (_canEdit)
                       PopupMenuItem(
+                        glyph: AppGlyphs.edit,
                         label: '编辑活动',
                         subtitle: showSubtitles ? '修改活动信息' : null,
                         onPressed: _openEditActivity,
                       ),
                     if (_canCancel)
                       PopupMenuItem(
+                        glyph: AppGlyphs.delete,
                         label: '取消活动',
                         subtitle: showSubtitles ? '取消后活动将不再展示' : null,
                         danger: true,
@@ -457,7 +460,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
           if (!pullRefresh)
             AppBarIconButton(
-              icon: Icons.refresh_rounded,
+              icon: const GlyphIcon(AppGlyphs.refresh),
               tooltip: '刷新',
               onPressed: () => _fetchDetail(),
             ),
@@ -520,9 +523,10 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       _HeaderCard(detail: detail, tab: tab, listDuration: widget.listDuration),
       AppSection(
         title: '成员与报名',
+        icon: const Icon(LucideIcons.users),
         items: <Widget>[
           AppListRow(
-            leading: AppIconBadge(icon: Icon(Icons.groups_2_outlined)),
+            leading: AppIconBadge(icon: const Icon(LucideIcons.users)),
             title: '活动成员',
             subtitle: manageable
                 ? '共 ${detail.memberNum} 人，可添加或移除成员'
@@ -532,7 +536,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ),
           _qrEntry(
             closed: (VoidCallback open) => AppListRow(
-              leading: AppIconBadge(icon: Icon(Icons.qr_code_rounded)),
+              leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.qrCode)),
               title: '报名二维码',
               subtitle: '扫码报名参加活动',
               trailing: const _Chevron(outward: true),
@@ -551,7 +555,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ),
           if (_canAuditSignup)
             AppListRow(
-              leading: AppIconBadge(icon: Icon(Icons.fact_check_outlined)),
+              leading: AppIconBadge(
+                icon: const Icon(LucideIcons.clipboardCheck),
+              ),
               title: '报名审核',
               subtitle: '审核报名待办',
               trailing: const _Chevron(),
@@ -562,10 +568,11 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (_showSign) ...<Widget>[
         AppSection(
           title: '签到管理',
+          icon: const GlyphIcon(AppGlyphs.checkCircle),
           items: <Widget>[
             AppSegmentedTile<_SignMode>(
               leading: const AppIconBadge(
-                icon: Icon(Icons.how_to_reg_outlined),
+                icon: Icon(LucideIcons.userCheck),
               ),
               title: '签到签退',
               subtitle: '开启后参与者可扫码签到',
@@ -578,7 +585,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
             _qrEntry(
               closed: (VoidCallback open) => AppListRow(
-                leading: AppIconBadge(icon: Icon(Icons.qr_code_2_rounded)),
+                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.qrCode)),
                 title: '签到签退二维码',
                 subtitle: '点击预览二维码，供参与者扫码',
                 trailing: const _Chevron(outward: true),
@@ -598,7 +605,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
             AppListRow(
               leading: AppIconBadge(
-                icon: Icon(Icons.person_add_alt_1_outlined),
+                icon: const Icon(LucideIcons.userPlus),
               ),
               title: '成员补签',
               subtitle: '为未签到、未签退的成员补签',
@@ -611,10 +618,11 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (detail.status == 6 || detail.status == 8) ...<Widget>[
         AppSection(
           title: '活动结项',
+          icon: const Icon(LucideIcons.clipboardCheck),
           items: <Widget>[
             AppListRow(
               leading: AppIconBadge(
-                icon: Icon(Icons.assignment_turned_in_outlined),
+                icon: const Icon(LucideIcons.clipboardCheck),
               ),
               title: '活动完结报告',
               subtitle: detail.status == 8
@@ -628,19 +636,20 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       ],
       AppSection(
         title: '时间与地点',
+        icon: const Icon(LucideIcons.calendarDays),
         items: <Widget>[
           AppListRow(
-            leading: AppIconBadge(icon: Icon(Icons.event_note_rounded)),
+            leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '报名时间',
             subtitle: '${detail.registerStartTime} ~ ${detail.registerEndTime}',
           ),
           AppListRow(
-            leading: AppIconBadge(icon: Icon(Icons.calendar_month_rounded)),
+            leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '活动时间',
             subtitle: '${detail.activityStartTime} ~ ${detail.activityEndTime}',
           ),
           AppListRow(
-            leading: AppIconBadge(icon: Icon(Icons.place_outlined)),
+            leading: AppIconBadge(icon: const Icon(LucideIcons.mapPin)),
             title: '活动地点',
             subtitle: detail.activityLocation.isEmpty
                 ? '—'
@@ -651,11 +660,14 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (detail.teachers.any((ActivityTeacher t) => t.name.isNotEmpty))
         AppSection(
           title: '指导教师',
+          icon: const Icon(LucideIcons.graduationCap),
           items: <Widget>[
             for (final ActivityTeacher teacher in detail.teachers)
               if (teacher.name.isNotEmpty)
                 AppListRow(
-                  leading: AppIconBadge(icon: Icon(Icons.school_outlined)),
+                  leading: AppIconBadge(
+                    icon: const Icon(LucideIcons.graduationCap),
+                  ),
                   title: teacher.name,
                   subtitle: teacher.summary.isEmpty ? '—' : teacher.summary,
                 ),
@@ -664,6 +676,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (detail.classHours.isNotEmpty)
         AppSection(
           title: '学时明细',
+          icon: const GlyphIcon(AppGlyphs.clock),
           items: <Widget>[
             AppSectionRow(
               child: Padding(
@@ -687,6 +700,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       if (detail.content.isNotEmpty || detail.purpose.isNotEmpty)
         AppSection(
           title: '活动简介',
+          icon: const GlyphIcon(AppGlyphs.info),
           items: <Widget>[
             AppSectionRow(
               child: Padding(
@@ -929,14 +943,14 @@ class _HeaderCard extends StatelessWidget {
           if (detail.maintainerName.isNotEmpty) ...<Widget>[
             const SizedBox(height: 14),
             _MetaLine(
-              icon: Icons.account_balance_outlined,
+              icon: const Icon(LucideIcons.landmark),
               text: detail.maintainerName,
             ),
           ],
           if (owner.isNotEmpty) ...<Widget>[
             const SizedBox(height: 8),
             _MetaLine(
-              icon: Icons.person_outline_rounded,
+              icon: const GlyphIcon(AppGlyphs.account),
               text: owner.join(' · '),
             ),
           ],
@@ -981,7 +995,7 @@ class _HeaderCard extends StatelessWidget {
 class _MetaLine extends StatelessWidget {
   const _MetaLine({required this.icon, required this.text});
 
-  final IconData icon;
+  final Widget icon;
   final String text;
 
   @override
@@ -989,7 +1003,13 @@ class _MetaLine extends StatelessWidget {
     final ColorScheme colors = ColorScheme.of(context);
     return Row(
       children: <Widget>[
-        Icon(icon, size: 15, color: colors.primary.withValues(alpha: 0.85)),
+        IconTheme(
+          data: IconThemeData(
+            size: 15,
+            color: colors.primary.withValues(alpha: 0.85),
+          ),
+          child: icon,
+        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -1069,16 +1089,16 @@ class _StatRule extends StatelessWidget {
 }
 
 enum _SignMode {
-  off('关闭', '0', '0', Icons.block_rounded),
-  sign('签到', '1', '0', Icons.login_rounded),
-  signOut('签退', '0', '1', Icons.logout_rounded);
+  off('关闭', '0', '0', GlyphIcon(AppGlyphs.block)),
+  sign('签到', '1', '0', Icon(LucideIcons.logIn)),
+  signOut('签退', '0', '1', Icon(LucideIcons.logOut));
 
   const _SignMode(this.label, this.signFlag, this.signOutFlag, this.icon);
 
   final String label;
   final String signFlag;
   final String signOutFlag;
-  final IconData icon;
+  final Widget icon;
 
   static _SignMode of(ActivityDetail? detail) {
     if (detail?.signFlag == '1') return _SignMode.sign;
@@ -1096,8 +1116,8 @@ class _Chevron extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     if (outward) {
-      return Icon(
-        Icons.arrow_outward_rounded,
+      return GlyphIcon(
+        AppGlyphs.openExternal,
         size: 18,
         color: colors.onSurfaceVariant,
       );
@@ -1122,8 +1142,8 @@ class _ActivityCover extends StatelessWidget {
         ? Container(
             color: colors.primaryContainer,
             alignment: Alignment.center,
-            child: Icon(
-              Icons.auto_awesome_rounded,
+            child: GlyphIcon(
+              AppGlyphs.sparkle,
               size: 26,
               color: colors.onPrimaryContainer.withValues(alpha: 0.7),
             ),

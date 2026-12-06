@@ -1,11 +1,12 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons, IconData;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/network/proxy_probe.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/prism_widgets.dart';
 import '../../../core/ui/toast_service.dart';
@@ -341,12 +342,12 @@ class _ProxyRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               _MoveButton(
-                icon: Icons.keyboard_arrow_up_rounded,
+                icon: AppGlyphs.chevronUp,
                 enabled: index > 0,
                 onPressed: () => onMove(-1),
               ),
               _MoveButton(
-                icon: Icons.keyboard_arrow_down_rounded,
+                icon: AppGlyphs.chevronDown,
                 enabled: index < total - 1,
                 onPressed: () => onMove(1),
               ),
@@ -365,7 +366,7 @@ class _MoveButton extends StatelessWidget {
     required this.onPressed,
   });
 
-  final IconData icon;
+  final Glyph icon;
   final bool enabled;
   final VoidCallback onPressed;
 
@@ -373,7 +374,7 @@ class _MoveButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: enabled ? onPressed : null,
-      icon: Icon(icon, size: 18),
+      icon: GlyphIcon(icon, size: 18),
       iconSize: 18,
       padding: EdgeInsets.zero,
       style: ButtonStyle.from(

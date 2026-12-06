@@ -1,11 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/theme/app_appearance.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/scroll_registry.dart';
 import '../../../core/ui/toast_service.dart';
@@ -71,7 +72,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 items: <Widget>[
                   AppSwitchTile(
                     leading: const AppIconBadge(
-                      icon: Icon(Icons.autorenew_rounded),
+                      icon: GlyphIcon(AppGlyphs.sync),
                     ),
                     title: '自动刷新',
                     subtitle: '回到应用或页面时自动更新数据；关闭后仅手动刷新数据',
@@ -80,7 +81,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   ),
                   AppSegmentedTile<ManualRefreshMode>(
                     leading: const AppIconBadge(
-                      icon: Icon(Icons.touch_app_outlined),
+                      icon: Icon(LucideIcons.pointer),
                     ),
                     title: '手动刷新方式',
                     subtitle: '下拉刷新：在列表顶部下拉；按钮刷新：点击标题栏刷新按钮',
@@ -134,13 +135,13 @@ class _AboutPageState extends ConsumerState<AboutPage> {
         if (update.downloadPhase == DownloadPhase.preparing ||
             update.downloadPhase == DownloadPhase.downloading)
           AppBarIconButton(
-            icon: Icons.downloading_rounded,
+            icon: const GlyphIcon(AppGlyphs.cloudDownload),
             tooltip: '下载进度',
             onPressed: () => showUpdateDialog(context),
           ),
         if (update.downloadPhase == DownloadPhase.ready)
           AppBarIconButton(
-            icon: Icons.install_mobile_rounded,
+            icon: const Icon(LucideIcons.smartphone),
             tooltip: '安装更新',
             onPressed: () => showUpdateDialog(context),
           ),
@@ -150,19 +151,21 @@ class _AboutPageState extends ConsumerState<AboutPage> {
         children: <Widget>[
           AppSection(
             title: '账号',
-            icon: Icons.manage_accounts_outlined,
+            icon: const Icon(LucideIcons.userCog),
             items: <Widget>[
               AppOpenRow(
                 title: '账号与登录',
                 subtitle: '管理账号与退出登录',
-                leading: AppIconBadge(icon: const Icon(Icons.badge_outlined)),
+                leading: AppIconBadge(
+                  icon: const Icon(LucideIcons.idCard),
+                ),
                 onTap: () => BaseNavigator.push(context, const AccountsPage()),
               ),
             ],
           ),
           AppSection(
             title: '设置',
-            icon: Icons.settings_outlined,
+            icon: const GlyphIcon(AppGlyphs.settings),
             items: <Widget>[
               AppOpenRow(
                 title: '外观主题',
@@ -171,7 +174,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                     ' · ${appearance.useSystemColor && seeds.available ? '系统取色' : appearance.seed.label}'
                     ' · ${appearance.glass.label}',
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.palette_outlined),
+                  icon: const GlyphIcon(AppGlyphs.palette),
                 ),
                 onTap: () =>
                     BaseNavigator.push(context, const AppearancePage()),
@@ -183,7 +186,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 options: DefaultEntry.values,
                 textBuilder: (DefaultEntry entry) => entry.label,
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.play_circle_outline_rounded),
+                  icon: const Icon(LucideIcons.circlePlay),
                 ),
                 onChanged: ref.read(settingsProvider.notifier).setDefaultEntry,
               ),
@@ -191,13 +194,13 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 title: '刷新选项',
                 subtitle: _refreshSubtitle(settings),
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.sync_rounded),
+                  icon: const GlyphIcon(AppGlyphs.sync),
                 ),
                 onTap: _openRefreshSheet,
               ),
               AppOptionsRow<ThirdPartyLinkMode>(
                 leading: const AppIconBadge(
-                  icon: Icon(Icons.open_in_browser_rounded),
+                  icon: GlyphIcon(AppGlyphs.openExternal),
                 ),
                 title: '打开第三方页面',
                 subtitle: '第三方页面打开行为',
@@ -212,13 +215,13 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           ),
           AppSection(
             title: '应用',
-            icon: Icons.grid_view_rounded,
+            icon: const GlyphIcon(AppGlyphs.dashboard),
             items: <Widget>[
               AppOpenRow(
                 title: AppConfig.statementTitle,
                 subtitle: '软件性质、责任限制与隐私说明',
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.description_outlined),
+                  icon: const Icon(LucideIcons.fileText),
                 ),
                 onTap: () => BaseNavigator.push(context, const StatementPage()),
               ),
@@ -229,7 +232,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   title: '开发者调试',
                   subtitle: '接口调试与运行日志',
                   leading: AppIconBadge(
-                    icon: const Icon(Icons.bug_report_outlined),
+                    icon: const Icon(LucideIcons.bug),
                   ),
                   onTap: () =>
                       BaseNavigator.push(context, const DebugHomePage()),
@@ -238,7 +241,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 title: '关于项目',
                 subtitle: '版本信息、源码与问题反馈',
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.info_outline_rounded),
+                  icon: const GlyphIcon(AppGlyphs.info),
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -265,14 +268,14 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           // The danger action sits last, out of the way of everyday rows.
           AppSection(
             title: '其他',
-            icon: Icons.more_horiz_rounded,
+            icon: const GlyphIcon(AppGlyphs.more),
             items: <Widget>[
               AppOpenRow(
                 title: '恢复默认设置',
                 subtitle: '全部设置恢复出厂值，账号不受影响',
                 danger: true,
                 leading: AppIconBadge(
-                  icon: const Icon(Icons.restore_rounded),
+                  icon: const GlyphIcon(AppGlyphs.reset),
                 ),
                 onTap: _resetSettings,
               ),

@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/services/native_service.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/prism_widgets.dart';
 import '../../../core/ui/toast_service.dart';
@@ -84,7 +85,7 @@ class _DebugLogPageState extends State<DebugLogPage> {
         IconButton(
           tooltip: '复制日志',
           onPressed: _copyLogs,
-          icon: const Icon(Icons.copy_all_rounded),
+          icon: const GlyphIcon(AppGlyphs.copy),
         ),
       ],
       body: DebugModuleBody(

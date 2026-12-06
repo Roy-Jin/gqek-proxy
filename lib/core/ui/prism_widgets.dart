@@ -86,7 +86,7 @@ class StatusChip extends StatelessWidget {
   final String label;
   final Color background;
   final Color foreground;
-  final IconData? icon;
+  final Widget? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +105,10 @@ class StatusChip extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Icon(icon, size: 13, color: foreground),
+            IconTheme(
+              data: IconThemeData(size: 13, color: foreground),
+              child: icon!,
+            ),
             const SizedBox(width: 4),
             Text(
               label,

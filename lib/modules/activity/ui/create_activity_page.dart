@@ -4,13 +4,14 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Icon, Icons;
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
@@ -1179,7 +1180,7 @@ class _CreateActivityFormPageState
         actions: <Widget>[
           if (!_editing)
             AppBarIconButton(
-              icon: Icons.bookmarks_outlined,
+              icon: const Icon(LucideIcons.bookmark),
               tooltip: '模板管理',
               onPressed: _openTemplates,
             ),
@@ -1197,8 +1198,8 @@ class _CreateActivityFormPageState
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: <Widget>[
-                    Icon(
-                      Icons.error_outline_rounded,
+                    GlyphIcon(
+                      AppGlyphs.error,
                       size: 15,
                       color: colors.error,
                     ),
@@ -1218,6 +1219,7 @@ class _CreateActivityFormPageState
               ),
             AppSection(
               title: '基本信息',
+              icon: const Icon(LucideIcons.fileText),
               items: <Widget>[
                 _FieldTile(
                   title: '活动名称',
@@ -1410,6 +1412,7 @@ class _CreateActivityFormPageState
             ),
             AppSection(
               title: '活动海报',
+              icon: const GlyphIcon(AppGlyphs.photos),
               caption: '必填，最多 1 张',
               items: <Widget>[
                 AppSectionRow(
@@ -1427,6 +1430,7 @@ class _CreateActivityFormPageState
             ),
             AppSection(
               title: '附件（上传活动方案等）',
+              icon: const Icon(LucideIcons.paperclip),
               caption: '选填，最多 5 个',
               items: <Widget>[
                 AppSectionRow(
@@ -1449,14 +1453,15 @@ class _CreateActivityFormPageState
             _locked(
               AppSection(
                 title: '指导老师',
+                icon: const Icon(LucideIcons.graduationCap),
                 caption: _cultural ? '必填，最多 5 位' : '可选填，最多 5 位',
                 trailing: IconButton(
                   tooltip: '添加指导老师',
                   onPressed: (_submitting || widget.limitedEdit)
                       ? null
                       : _addTeacher,
-                  icon: Icon(
-                    Icons.add_rounded,
+                  icon: GlyphIcon(
+                    AppGlyphs.add,
                     color: colors.primary,
                     size: 20,
                   ),
@@ -1492,6 +1497,7 @@ class _CreateActivityFormPageState
               _locked(
                 AppSection(
                   title: '报名信息',
+                  icon: const Icon(LucideIcons.clipboardList),
                   items: <Widget>[
                     AppOptionsRow<int>(
                       title: '报名方式',
@@ -1513,6 +1519,7 @@ class _CreateActivityFormPageState
             _locked(
               AppSection(
                 title: '考核方式',
+                icon: const Icon(LucideIcons.clipboardCheck),
                 items: <Widget>[
                   if (_cultural)
                     AppOptionsRow<int>(
@@ -1798,8 +1805,8 @@ class _CoverField extends StatelessWidget {
                       : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
-                            Icon(
-                              Icons.add_photo_alternate_outlined,
+                            GlyphIcon(
+                              AppGlyphs.photos,
                               size: 24,
                               color: colors.onSurfaceVariant,
                             ),
@@ -1830,8 +1837,8 @@ class _CoverField extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      Icons.close_rounded,
+                    child: GlyphIcon(
+                      AppGlyphs.close,
                       size: 14,
                       color: const Color(0xFFFFFFFF),
                     ),
@@ -1973,8 +1980,8 @@ class _AttachmentThumb extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.close_rounded,
+                child: GlyphIcon(
+                  AppGlyphs.close,
                   size: 14,
                   color: const Color(0xFFFFFFFF),
                 ),
@@ -2038,7 +2045,7 @@ class _AddAttachmentTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
                   Icon(
-                    Icons.attach_file_rounded,
+                    LucideIcons.paperclip,
                     size: 24,
                     color: colors.onSurfaceVariant,
                   ),
@@ -2080,8 +2087,8 @@ class _TeacherRow extends StatelessWidget {
           IconButton(
             tooltip: '移除',
             onPressed: enabled ? onRemove : null,
-            icon: Icon(
-              Icons.close_rounded,
+            icon: GlyphIcon(
+              AppGlyphs.close,
               size: 17,
               color: colors.onSurfaceVariant,
             ),
@@ -2130,8 +2137,8 @@ class _SubmitBar extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Icon(
-                        Icons.error_outline_rounded,
+                      GlyphIcon(
+                        AppGlyphs.error,
                         size: 15,
                         color: colors.error,
                       ),
@@ -2191,22 +2198,22 @@ bool _isImageFile(OSSFileInfo file) {
 IconData _documentIcon(String name) {
   switch (_extensionOf(name)) {
     case 'pdf':
-      return Icons.picture_as_pdf_outlined;
+      return LucideIcons.fileText;
     case 'doc':
     case 'docx':
-      return Icons.description_outlined;
+      return LucideIcons.fileText;
     case 'xls':
     case 'xlsx':
     case 'csv':
-      return Icons.table_chart_outlined;
+      return LucideIcons.table;
     case 'ppt':
     case 'pptx':
-      return Icons.slideshow_outlined;
+      return LucideIcons.presentation;
     case 'zip':
     case 'rar':
     case '7z':
-      return Icons.folder_zip_outlined;
+      return LucideIcons.fileArchive;
     default:
-      return Icons.insert_drive_file_outlined;
+      return LucideIcons.file;
   }
 }
