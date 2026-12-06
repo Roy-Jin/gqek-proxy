@@ -35,7 +35,14 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
   ];
 
   static const List<_Contributor> _contributors = <_Contributor>[
-    _Contributor('kai880716-maker', '软件测试'),
+    _Contributor(
+      role: '辅助开发',
+      name: '小鱼爱白饭🍚',
+      handle: '@deepseek',
+      avatarUrl: 'https://q1.qlogo.cn/g?b=qq&nk=1156462453&s=640',
+      url: 'https://qm.qq.com/q/ppfXWgeNfc',
+    ),
+    _Contributor(login: 'kai880716-maker', role: '软件测试'),
   ];
 
   String _fallbackVersion = '';
@@ -118,7 +125,9 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
         .value;
     final List<GitHubProfile?> contributorProfiles = <GitHubProfile?>[
       for (final _Contributor contributor in _contributors)
-        ref.watch(githubProfileProvider(contributor.login)).value,
+        contributor.login.isEmpty
+            ? null
+            : ref.watch(githubProfileProvider(contributor.login)).value,
     ];
     final String version = updateState.currentVersion.isEmpty
         ? _fallbackVersion
@@ -256,7 +265,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
               AppSectionRow(
                 child: _DeveloperRow(
                   profile: developer,
-                  role: '开发者',
+                  role: '软件开发',
                   onOpen: _openExternal,
                 ),
               ),
@@ -265,6 +274,10 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                   child: _DeveloperRow(
                     profile: contributorProfiles[index],
                     role: _contributors[index].role,
+                    name: _contributors[index].name,
+                    handle: _contributors[index].handle,
+                    avatarUrl: _contributors[index].avatarUrl,
+                    url: _contributors[index].url,
                     onOpen: _openExternal,
                   ),
                 ),
@@ -379,10 +392,24 @@ class _AppMark extends StatelessWidget {
 }
 
 class _Contributor {
-  const _Contributor(this.login, this.role);
+  const _Contributor({
+    this.login = '',
+    required this.role,
+    this.name,
+    this.handle,
+    this.avatarUrl,
+    this.url,
+  });
 
+  /// GitHub login; empty for custom entries.
   final String login;
   final String role;
+
+  /// Custom fields used when the contributor is not looked up on GitHub.
+  final String? name;
+  final String? handle;
+  final String? avatarUrl;
+  final String? url;
 }
 
 class _DeveloperRow extends StatelessWidget {
@@ -390,6 +417,10 @@ class _DeveloperRow extends StatelessWidget {
     required this.role,
     required this.onOpen,
     this.profile,
+    this.name,
+    this.handle,
+    this.avatarUrl,
+    this.url,
   });
 
   final String role;
@@ -398,11 +429,24 @@ class _DeveloperRow extends StatelessWidget {
   /// Null while loading or when the GitHub request failed.
   final GitHubProfile? profile;
 
-  void _open() => onOpen(
-    profile?.htmlUrl.isNotEmpty == true
-        ? profile!.htmlUrl
-        : AppConfig.ownerProfileUrl,
-  );
+  /// Optional overrides for contributors that are not GitHub accounts.
+  final String? name;
+  final String? handle;
+  final String? avatarUrl;
+  final String? url;
+
+  void _open() {
+    final String? customUrl = url;
+    if (customUrl != null && customUrl.isNotEmpty) {
+      onOpen(customUrl);
+      return;
+    }
+    onOpen(
+      profile?.htmlUrl.isNotEmpty == true
+          ? profile!.htmlUrl
+          : AppConfig.ownerProfileUrl,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -410,9 +454,17 @@ class _DeveloperRow extends StatelessWidget {
     final String login = profile?.login.isNotEmpty == true
         ? profile!.login
         : AppConfig.updateRepoOwner;
-    final String name = profile?.displayName ?? login;
+    final String displayName = name ?? profile?.displayName ?? login;
+    final String displayHandle = handle ?? '@$login';
+    final bool showHandle = handle != null
+        ? handle!.isNotEmpty
+        : login.toLowerCase() != displayName.toLowerCase();
+    final String avatar = avatarUrl ?? profile?.avatarUrl ?? '';
     final String bio = profile?.bio.trim() ?? '';
-    final String meta = profile == null
+    final bool isCustom = url != null && url!.isNotEmpty;
+    final String meta = isCustom
+        ? role
+        : profile == null
         ? '$role · 点击打开 GitHub 主页'
         : '$role · ${profile!.publicRepos} 仓库 · ${profile!.followers} 关注者';
     final ItemPosition? position = ItemPositionProvider.of(context)?.position;
@@ -428,8 +480,8 @@ class _DeveloperRow extends StatelessWidget {
         child: Row(
           children: <Widget>[
             UserAvatar(
-              url: profile?.avatarUrl ?? '',
-              name: name,
+              url: avatar,
+              name: displayName,
               size: 44,
             ),
             const SizedBox(width: 12),
@@ -441,7 +493,7 @@ class _DeveloperRow extends StatelessWidget {
                     children: <Widget>[
                       Flexible(
                         child: Text(
-                          name,
+                          displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -450,13 +502,11 @@ class _DeveloperRow extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (login.toLowerCase() != name.toLowerCase()) ...<
-                        Widget
-                      >[
+                      if (showHandle) ...<Widget>[
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
-                            '@$login',
+                            displayHandle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
