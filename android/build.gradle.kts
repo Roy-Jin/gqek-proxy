@@ -1,5 +1,8 @@
 allprojects {
     repositories {
+        // Mirrors first: Maven Central frequently answers 429 on CI runners.
+        maven("https://maven.aliyun.com/repository/google")
+        maven("https://maven.aliyun.com/repository/central")
         google()
         mavenCentral()
     }

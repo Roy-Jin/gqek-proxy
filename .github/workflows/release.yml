@@ -70,6 +70,14 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$CODE" >> "$GITHUB_OUTPUT"
 
+      # Applies the mirror repositories to every Gradle build in the tree,
+      # including the Flutter tool's own included build.
+      - name: Configure Gradle repositories
+        run: |
+          INIT_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$INIT_DIR"
+          cp .github/gradle/repositories.init.gradle.kts "$INIT_DIR/"
+
       - name: Install dependencies
         run: flutter pub get
 
