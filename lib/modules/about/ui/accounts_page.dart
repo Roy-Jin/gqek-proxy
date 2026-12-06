@@ -362,24 +362,28 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             AppPageBody(
               onRefresh: pullRefresh ? () => _load() : null,
               children: <Widget>[
-                const AppSectionTitle(
+                AppSection(
                   title: '当前账号',
                   icon: GlyphIcon(AppGlyphs.account),
-                ),
-                AccountIdentityCard(
-                  userName: nickName,
-                  accountLabel: userName,
-                  schoolLabel: schoolLabel,
-                  avatarUrl: _avatarUrl,
-                  avatarName: nickName,
-                  // Only the login method stays on the card.
-                  nameTrailing: session.loginMethod.isEmpty
-                      ? null
-                      : AppPill(
-                          label: session.loginMethod == 'account' ? '密码登录' : '密钥登录',
-                          background: colors.secondaryContainer,
-                          foreground: colors.onSecondaryContainer,
-                        ),
+                  items: <Widget>[
+                    AccountIdentityCard(
+                      userName: nickName,
+                      accountLabel: userName,
+                      schoolLabel: schoolLabel,
+                      avatarUrl: _avatarUrl,
+                      avatarName: nickName,
+                      // Only the login method stays on the card.
+                      nameTrailing: session.loginMethod.isEmpty
+                          ? null
+                          : AppPill(
+                              label: session.loginMethod == 'account'
+                                  ? '密码登录'
+                                  : '密钥登录',
+                              background: colors.secondaryContainer,
+                              foreground: colors.onSecondaryContainer,
+                            ),
+                    ),
+                  ],
                 ),
                 if (!_teamLoading && _teams.isNotEmpty)
                   AppSection(
@@ -455,7 +459,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   const SizedBox(height: 12),
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: colors.errorContainer,
                       borderRadius: BorderRadius.circular(AppRadii.sm),
