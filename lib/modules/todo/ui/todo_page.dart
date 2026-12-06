@@ -30,7 +30,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
       <TodoTab, ScrollController>{};
   final TextEditingController _searchController = TextEditingController();
   bool _searching = false;
-  final ValueNotifier<bool> _manualRefreshing = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -53,25 +53,24 @@ class _TodoPageState extends ConsumerState<TodoPage> {
       ScrollRegistry.detach('todo', controller);
     }
     _searchController.dispose();
-    _manualRefreshing.dispose();
+    _refreshing.dispose();
     super.dispose();
   }
 
   /// The progress line lives outside the page state, so showing it does not
   /// rebuild the list. Automatic refreshes stay silent.
   Future<void> _refreshManually() async {
-    if (_manualRefreshing.value) return;
-    _manualRefreshing.value = true;
+    if (_refreshing.value) return;
+    _refreshing.value = true;
     try {
       await ref.read(todoControllerProvider.notifier).refresh();
     } finally {
-      if (mounted) _manualRefreshing.value = false;
+      if (mounted) _refreshing.value = false;
     }
   }
 
-  /// Pull-to-refresh keeps the spinner on the list, so it skips the top line.
-  Future<void> _pullRefresh() =>
-      ref.read(todoControllerProvider.notifier).refresh();
+  /// Pull-to-refresh shares the same top progress line as the toolbar button.
+  Future<void> _pullRefresh() => _refreshManually();
 
   void _onScroll(TodoTab tab) {
     final ScrollController controller = _scroll[tab]!;
@@ -233,7 +232,28 @@ class _TodoPageState extends ConsumerState<TodoPage> {
           children: <Widget>[
             Column(
               children: <Widget>[
-                SizedBox(height: context.appBarInset + 8),
+                Stack(
+                  children: <Widget>[
+                    SizedBox(height: context.appBarInset + 8),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: context.appBarInset,
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: _refreshing,
+                        builder: (
+                          BuildContext context,
+                          bool refreshing,
+                          Widget? _,
+                        ) {
+                          return refreshing
+                              ? const AppRefreshProgress()
+                              : const SizedBox.shrink();
+                        },
+                      ),
+                    ),
+                  ],
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.page,
@@ -246,21 +266,6 @@ class _TodoPageState extends ConsumerState<TodoPage> {
                     selected: tab.index,
                     onSelected: _selectTab,
                   ),
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _manualRefreshing,
-                  builder: (BuildContext context, bool refreshing, Widget? _) {
-                    return SizedBox(
-                      height: 2,
-                      width: double.infinity,
-                      child: refreshing
-                          ? const LinearProgressIndicator(
-                              minHeight: 2,
-                              backgroundColor: Color(0x00000000),
-                            )
-                          : null,
-                    );
-                  },
                 ),
                 const SizedBox(height: 4),
                 Expanded(

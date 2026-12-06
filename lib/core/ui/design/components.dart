@@ -377,6 +377,22 @@ class AppSliderTile extends StatelessWidget {
   }
 }
 
+/// Thin progress line shared by every page refresh entry point.
+class AppRefreshProgress extends StatelessWidget {
+  const AppRefreshProgress({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 2,
+      child: LinearProgressIndicator(
+        minHeight: 2,
+        backgroundColor: Color(0x00000000),
+      ),
+    );
+  }
+}
+
 /// Small rounded status label.
 class AppPill extends StatelessWidget {
   const AppPill({

@@ -359,7 +359,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         body: Stack(
           children: <Widget>[
             AppPageBody(
-              onRefresh: pullRefresh ? () => _load(silent: true) : null,
+              onRefresh: pullRefresh ? () => _load() : null,
               children: <Widget>[
                 const AppSectionTitle(title: '当前账号'),
                 AccountIdentityCard(
@@ -559,18 +559,12 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                   ),
               ],
             ),
-            if (!pullRefresh && _refreshing)
+            if (_refreshing)
               Positioned(
                 left: 0,
                 right: 0,
                 top: context.appBarInset,
-                child: const SizedBox(
-                  height: 2,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    backgroundColor: Color(0x00000000),
-                  ),
-                ),
+                child: const AppRefreshProgress(),
               ),
           ],
         ),

@@ -200,6 +200,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                   icon: Icon(Icons.open_in_browser_rounded),
                 ),
                 title: '打开第三方页面',
+                subtitle: '第三方页面打开行为',
                 options: ThirdPartyLinkMode.values,
                 value: settings.thirdPartyLinkMode,
                 textBuilder: (ThirdPartyLinkMode mode) => mode.label,

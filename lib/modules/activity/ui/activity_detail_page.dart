@@ -464,25 +464,19 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         ],
         body: Stack(
           children: <Widget>[
-            // Pull mode shows its own spinner, so the top line joins only the
-            // title-bar button.
+            // The top line carries both refresh and sign-toggle progress,
+            // including pull-to-refresh.
             PullToRefresh(
               enabled: pullRefresh,
               onRefresh: _fetchDetail,
               child: scroll,
             ),
-            if (!pullRefresh && _loading && detail != null)
+            if ((_loading || _signing) && detail != null)
               Positioned(
                 left: 0,
                 right: 0,
                 top: context.appBarInset,
-                child: const SizedBox(
-                  height: 2,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    backgroundColor: Color(0x00000000),
-                  ),
-                ),
+                child: const AppRefreshProgress(),
               ),
           ],
         ),
@@ -613,17 +607,6 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
           ],
         ),
-        if (_signing)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              child: LinearProgressIndicator(
-                minHeight: 3,
-                backgroundColor: colors.primary.withValues(alpha: 0.12),
-              ),
-            ),
-          ),
       ],
       if (detail.status == 6 || detail.status == 8) ...<Widget>[
         AppSection(
