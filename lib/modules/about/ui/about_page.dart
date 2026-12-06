@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icon, Icons;
@@ -21,6 +19,7 @@ import '../../update/ui/update_dialog.dart';
 import '../state/debug_unlock_controller.dart';
 import 'accounts_page.dart';
 import 'project_page.dart';
+import 'statement_page.dart';
 
 class AboutPage extends ConsumerStatefulWidget {
   const AboutPage({super.key});
@@ -50,20 +49,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     return ref.read(sessionProvider.notifier).refreshCurrentUser();
   }
 
-  Future<void> _openStatement() {
-    return showFloatingDialog<void>(
-      context: context,
-      child: const _StatementDialog(),
-    );
-  }
-
-  String _updateSubtitle(UpdateState update) {
-    final String auto = update.settings.autoCheckEnabled ? '自动检查' : '手动检查';
-    final String channel = update.settings.prereleaseEnabled ? '含预发布' : '仅正式版';
-    final String proxy = update.settings.proxyEnabled ? '加速代理' : '直连下载';
-    return '$auto · $channel · $proxy';
-  }
-
   String _refreshSubtitle(SettingsState settings) {
     final String auto = settings.autoRefresh ? '自动刷新' : '仅手动';
     return '$auto · ${settings.manualRefreshMode.label}';
@@ -85,12 +70,18 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               AppSection(
                 items: <Widget>[
                   AppSwitchTile(
+                    leading: const AppIconBadge(
+                      icon: Icon(Icons.autorenew_rounded),
+                    ),
                     title: '自动刷新',
                     subtitle: '回到应用或页面时自动更新数据；关闭后仅手动刷新数据',
                     value: settings.autoRefresh,
                     onChanged: controller.setAutoRefresh,
                   ),
                   AppSegmentedTile<ManualRefreshMode>(
+                    leading: const AppIconBadge(
+                      icon: Icon(Icons.touch_app_outlined),
+                    ),
                     title: '手动刷新方式',
                     subtitle: '下拉刷新：在列表顶部下拉；按钮刷新：点击标题栏刷新按钮',
                     value: settings.manualRefreshMode,
@@ -107,94 +98,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           );
         },
       ),
-    );
-  }
-
-  Future<void> _openUpdateSheet() {
-    final WidgetRef ref = this.ref;
-    return showAppSheet<void>(
-      context,
-      builder: (BuildContext sheetContext) => Consumer(
-        builder: (BuildContext context, WidgetRef sheetRef, Widget? _) {
-          final UpdateState update = sheetRef.watch(updateProvider);
-          return AppSheetBody(
-            title: '更新选项',
-            description: update.currentVersion.isEmpty
-                ? null
-                : '当前版本 v${update.currentVersion}',
-            actions: <Widget>[
-              TonalButton(
-                label: '立即检查',
-                // Close the sheet first, then run the check in the shared
-                // dialog so progress and the result are both visible.
-                onPressed: () {
-                  Navigator.of(sheetContext).pop();
-                  maybeCheckForUpdates(context, ref, manual: true);
-                },
-              ),
-            ],
-            children: <Widget>[
-              AppSection(
-                items: <Widget>[
-                  AppSwitchTile(
-                    title: '启动时自动检查更新',
-                    subtitle: '启动应用时静默检查并后台下载',
-                    value: update.settings.autoCheckEnabled,
-                    onChanged: (bool value) => sheetRef
-                        .read(updateProvider.notifier)
-                        .setAutoCheckEnabled(value),
-                  ),
-                  AppSwitchTile(
-                    title: '检测预发布版本',
-                    subtitle: '开启后将检查先行测试版本',
-                    value: update.settings.prereleaseEnabled,
-                    onChanged: (bool value) => sheetRef
-                        .read(updateProvider.notifier)
-                        .setPrereleaseEnabled(value),
-                  ),
-                  AppSwitchTile(
-                    title: '下载走加速代理',
-                    subtitle: '自动检测并选择可用线路，失败时自动切换',
-                    value: update.settings.proxyEnabled,
-                    onChanged: (bool value) => sheetRef
-                        .read(updateProvider.notifier)
-                        .setProxyEnabled(value),
-                  ),
-                  AppTile(
-                    leading: const AppIconBadge(
-                      icon: Icon(Icons.delete_sweep_outlined),
-                    ),
-                    title: '清理安装包',
-                    subtitle: '删除已下载的更新安装包',
-                    onTap: _clearUpdateDownloads,
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _clearUpdateDownloads() async {
-    if (ref.read(updateProvider).isBusy) {
-      ToastService.error('请先取消正在进行的下载');
-      return;
-    }
-    final bool confirmed = await showAppConfirm(
-      context,
-      title: '清理安装包',
-      message: '将删除已下载的更新安装包，下次更新需要重新下载。',
-      confirmText: '清理',
-      danger: true,
-    );
-    if (!confirmed || !mounted) return;
-    final int removed = await ref
-        .read(updateProvider.notifier)
-        .clearDownloads();
-    ToastService.success(
-      removed > 0 ? '已清理 $removed 个安装包' : '没有可清理的安装包',
     );
   }
 
@@ -247,6 +150,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
         children: <Widget>[
           AppSection(
             title: '账号',
+            icon: Icons.manage_accounts_outlined,
             items: <Widget>[
               AppOpenRow(
                 title: '账号与登录',
@@ -258,6 +162,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           ),
           AppSection(
             title: '设置',
+            icon: Icons.settings_outlined,
             items: <Widget>[
               AppOpenRow(
                 title: '外观主题',
@@ -268,7 +173,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 leading: AppIconBadge(
                   icon: const Icon(Icons.palette_outlined),
                 ),
-                page: const AppearancePage(),
+                onTap: () =>
+                    BaseNavigator.push(context, const AppearancePage()),
               ),
               AppOptionsRow<DefaultEntry>(
                 title: '启动入口',
@@ -289,26 +195,31 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 ),
                 onTap: _openRefreshSheet,
               ),
-              AppOpenRow(
-                title: '更新选项',
-                subtitle: _updateSubtitle(update),
-                leading: AppIconBadge(
-                  icon: const Icon(Icons.system_update_alt_rounded),
+              AppOptionsRow<ThirdPartyLinkMode>(
+                leading: const AppIconBadge(
+                  icon: Icon(Icons.open_in_browser_rounded),
                 ),
-                onTap: _openUpdateSheet,
+                title: '打开第三方页面',
+                options: ThirdPartyLinkMode.values,
+                value: settings.thirdPartyLinkMode,
+                textBuilder: (ThirdPartyLinkMode mode) => mode.label,
+                onChanged: ref
+                    .read(settingsProvider.notifier)
+                    .setThirdPartyLinkMode,
               ),
             ],
           ),
           AppSection(
             title: '应用',
+            icon: Icons.grid_view_rounded,
             items: <Widget>[
               AppOpenRow(
                 title: AppConfig.statementTitle,
-                subtitle: '仅供组织（团队）负责人内部使用',
+                subtitle: '软件性质、责任限制与隐私说明',
                 leading: AppIconBadge(
                   icon: const Icon(Icons.description_outlined),
                 ),
-                onTap: _openStatement,
+                page: const StatementPage(),
               ),
               // Hidden by default: the about page unlocks it, so it never
               // shows up on a fresh install.
@@ -352,6 +263,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
           // The danger action sits last, out of the way of everyday rows.
           AppSection(
             title: '其他',
+            icon: Icons.more_horiz_rounded,
             items: <Widget>[
               AppOpenRow(
                 title: '恢复默认设置',
@@ -376,89 +288,6 @@ class _AboutPageState extends ConsumerState<AboutPage> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatementDialog extends ConsumerStatefulWidget {
-  const _StatementDialog();
-
-  @override
-  ConsumerState<_StatementDialog> createState() => _StatementDialogState();
-}
-
-class _StatementDialogState extends ConsumerState<_StatementDialog> {
-  static const Duration _holdDuration = Duration(seconds: 5);
-  static const Duration _clickSuppress = Duration(milliseconds: 800);
-
-  Timer? _timer;
-  DateTime? _suppressUntil;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _startPress() {
-    if (ref.read(debugUnlockedProvider) || _timer != null) return;
-    _suppressUntil = null;
-    _timer = Timer(_holdDuration, _onHoldComplete);
-  }
-
-  void _cancelPress() {
-    _timer?.cancel();
-    _timer = null;
-  }
-
-  void _onHoldComplete() {
-    _timer = null;
-    if (!mounted) return;
-    _suppressUntil = DateTime.now().add(_clickSuppress);
-    ref.read(debugUnlockedProvider.notifier).unlock();
-    Navigator.of(context).pop();
-    ToastService.success('开发者调试已解锁！');
-    BaseNavigator.push(context, const DebugHomePage());
-  }
-
-  void _confirm() {
-    final DateTime? until = _suppressUntil;
-    if (until != null && DateTime.now().isBefore(until)) {
-      _suppressUntil = null;
-      return;
-    }
-    Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return AlertDialog(
-      title: AppConfig.statementTitle,
-      actions: <Widget>[
-        Listener(
-          onPointerDown: (PointerDownEvent _) => _startPress(),
-          onPointerUp: (PointerUpEvent _) => _cancelPress(),
-          onPointerCancel: (PointerCancelEvent _) => _cancelPress(),
-          child: TextButton(onPressed: _confirm, child: const Text('知道了')),
-        ),
-      ],
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (ScrollNotification notification) {
-          if (notification is ScrollStartNotification) _cancelPress();
-          return false;
-        },
-        child: SingleChildScrollView(
-          child: Text(
-            AppConfig.statementText,
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.65,
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ),
       ),
     );
   }

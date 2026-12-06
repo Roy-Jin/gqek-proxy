@@ -7,9 +7,7 @@ class AppConfig {
   static const String defaultSchoolId = '14241';
 
   static const String contactQq = '724011786';
-  static const String statementTitle = '开发者声明';
-  static const String statementText =
-      '本系统仅供组织（团队）负责人内部使用，未经授权请勿对外传播。软件仅用于学习交流，如涉及侵权，可联系作者（QQ $contactQq）删除。';
+  static const String statementTitle = '免责声明';
 
   static const String aboutSubtitle = '应用信息与账号管理';
   static const String aboutDescription =
@@ -30,6 +28,13 @@ class AppConfig {
 
   static String get repoUrl =>
       'https://github.com/$updateRepoOwner/$updateRepoName';
+
+  /// Public GitHub profile URL of the project owner.
+  static String get ownerProfileUrl => 'https://github.com/$updateRepoOwner';
+
+  /// GitHub REST: public profile of any GitHub user.
+  static String userProfileApiUrl(String login) =>
+      'https://api.github.com/users/$login';
 
   /// GitHub REST: newest stable release (prereleases are excluded).
   static String get latestReleaseApiUrl =>

@@ -17,6 +17,9 @@ class AppStorage {
   /// The whole appearance record (mode, seed, glass, text size).
   static const String appearanceKey = 'gqek:appearance';
 
+  /// Whether the user accepted the disclaimer on first launch.
+  static const String disclaimerAcceptedKey = 'gqek:disclaimer-accepted';
+
   Map<String, dynamic>? readJson(String key) {
     final Object? value = _read(key);
     return value is Map ? value.cast<String, dynamic>() : null;

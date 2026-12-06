@@ -6,17 +6,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/native_service.dart';
 import '../../modules/auth/state/session_controller.dart';
 import '../../modules/auth/ui/login_page.dart';
+import '../state/disclaimer_consent_controller.dart';
 import '../pages/boot_page.dart';
 import '../shell/root_shell.dart';
+import 'disclaimer_consent_page.dart';
 
-/// Auth gate replacing go_router's redirect logic.
+/// Auth and first-launch disclaimer gate replacing go_router's redirect logic.
 class RootGate extends ConsumerWidget {
   const RootGate({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final SessionState session = ref.watch(sessionProvider);
-    final Widget child = !session.authChecked
+    final bool consentAccepted = ref.watch(disclaimerConsentProvider);
+    final Widget child = !consentAccepted
+        ? const DisclaimerConsentPage()
+        : !session.authChecked
         ? const BootPage()
         : !session.isAuthed
         ? const LoginPage()
