@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../services/oss_service.dart';
-import '../design/design.dart';
 import 'app_network_image.dart';
 
 /// Square team/organization avatar backed by the shared OSS URL cache.
@@ -75,8 +74,7 @@ class _TeamAvatarState extends ConsumerState<TeamAvatar> {
     final String url = _url;
     final double size = widget.size;
     if (url.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.sm),
+      return ClipOval(
         child: SizedBox(
           width: size,
           height: size,
@@ -96,7 +94,7 @@ class _TeamAvatarState extends ConsumerState<TeamAvatar> {
       height: size,
       decoration: BoxDecoration(
         color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
+        shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
       child: Text(

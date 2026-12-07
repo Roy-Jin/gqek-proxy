@@ -1778,10 +1778,10 @@ class _CoverField extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: colors.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    shape: BoxShape.circle,
                   ),
                   foregroundDecoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppRadii.card),
+                    shape: BoxShape.circle,
                     border: Border.all(
                       color: colors.outlineVariant.withValues(alpha: 0.8),
                     ),

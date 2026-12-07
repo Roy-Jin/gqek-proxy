@@ -529,8 +529,7 @@ class _ActivityCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadii.md),
+            ClipOval(
               child: SizedBox(
                 width: _cover,
                 height: _cover,
