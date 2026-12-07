@@ -22,6 +22,7 @@ class OssService {
   static const int _maxEntries = 500;
 
   Map<String, String>? _urls;
+  Map<String, String>? _ids;
 
   Map<String, String> get _cache {
     final Map<String, String>? loaded = _urls;
@@ -35,6 +36,37 @@ class OssService {
       if (id.isNotEmpty && url.isNotEmpty) urls[id] = url;
     });
     return _urls = urls;
+  }
+
+  Map<String, String> get _idCache {
+    final Map<String, String>? loaded = _ids;
+    if (loaded != null) return loaded;
+    final Map<String, String> ids = <String, String>{};
+    final Map<String, dynamic>? json = _storage.readJson(
+      AppStorage.ossIdCacheKey,
+    );
+    json?.forEach((String url, dynamic value) {
+      final String id = jsonText(value);
+      if (url.isNotEmpty && id.isNotEmpty) ids[url] = id;
+    });
+    return _ids = ids;
+  }
+
+  /// Reuses the id of a file previously uploaded from [url], if any.
+  String cachedId(String url) {
+    if (url.isEmpty) return '';
+    return _idCache[url] ?? '';
+  }
+
+  /// Remembers a logo that was uploaded from [url] so it is only uploaded once.
+  void rememberId(String url, String ossId) {
+    if (url.isEmpty || ossId.isEmpty) return;
+    _idCache[url] = ossId;
+    _cache[ossId] = url;
+    _trim(_idCache);
+    _trim(_cache);
+    unawaited(_storage.writeJson(AppStorage.ossIdCacheKey, _idCache));
+    unawaited(_storage.writeJson(AppStorage.ossUrlCacheKey, _cache));
   }
 
   /// Synchronous cache hit, for painting the first frame without a request.
@@ -106,21 +138,20 @@ class OssService {
     }
     if (fetched.isNotEmpty) {
       _cache.addAll(fetched);
-      _trim();
+      _trim(_cache);
       unawaited(_storage.writeJson(AppStorage.ossUrlCacheKey, _cache));
     }
     result.addAll(fetched);
     return result;
   }
 
-  void _trim() {
-    final Map<String, String> cache = _cache;
+  void _trim(Map<String, String> cache) {
     if (cache.length <= _maxEntries) return;
     final List<String> stale = cache.keys
         .take(cache.length - _maxEntries)
         .toList(growable: false);
-    for (final String id in stale) {
-      cache.remove(id);
+    for (final String key in stale) {
+      cache.remove(key);
     }
   }
 }

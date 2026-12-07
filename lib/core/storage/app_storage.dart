@@ -26,6 +26,9 @@ class AppStorage {
   /// Persistent OSS file id -> public URL map, shared by avatars and covers.
   static const String ossUrlCacheKey = 'app-oss-urls';
 
+  /// Persistent public URL -> OSS file id map, used to reuse uploaded logos.
+  static const String ossIdCacheKey = 'app-oss-ids';
+
   String _cacheKey(String userId, String feature) =>
       '$cachePrefix:$userId:$feature';
 

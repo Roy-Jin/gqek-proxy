@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -11,6 +12,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/services/oss_service.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
@@ -117,6 +119,7 @@ class _CreateActivityFormPageState
   int _taskFlag = 0;
 
   bool _uploadingCover = false;
+  bool _applyingLogo = false;
   bool _uploadingAttachments = false;
   int _attachDone = 0;
   int _attachTotal = 0;
@@ -128,6 +131,8 @@ class _CreateActivityFormPageState
   ActivityCreateKind get _kind => widget.kind;
   bool get _cultural => _kind.isCultural;
   bool get _editing => widget.editActivityId != null;
+  bool get _hostLogoAvailable =>
+      ((_cultural ? _dept?.avatar : _team?.avatar) ?? '').isNotEmpty;
 
   @override
   void initState() {
@@ -562,6 +567,98 @@ class _CreateActivityFormPageState
     if (_cover == null) return;
     setState(() => _cover = null);
   }
+
+  /// Reuses the selected host's logo as the poster. When the host only exposes
+  /// a URL, the image is uploaded once and the resulting id is cached.
+  Future<void> _useHostLogo() async {
+    if (_applyingLogo || _uploadingCover || _submitting) return;
+    final String label = _cultural ? '组织' : '团队';
+    final String sourceUrl = (_cultural ? _dept?.avatar : _team?.avatar) ?? '';
+    String ossId = (_cultural ? _dept?.avatarOssId : _team?.avatarOssId) ?? '';
+    String displayUrl = sourceUrl;
+    if (ossId.isEmpty && sourceUrl.isEmpty) return;
+
+    setState(() => _applyingLogo = true);
+    try {
+      if (ossId.isEmpty) {
+        ossId = ref.read(ossServiceProvider).cachedId(sourceUrl);
+      }
+      if (ossId.isEmpty) {
+        final OSSFileInfo uploaded = await _uploadLogoFromUrl(sourceUrl);
+        ossId = uploaded.ossId;
+        if (uploaded.url.isNotEmpty) displayUrl = uploaded.url;
+        ref.read(ossServiceProvider).rememberId(sourceUrl, ossId);
+      }
+      // The host may only expose an OSS id, so resolve it for the preview.
+      if (!_isRemoteUrl(displayUrl)) {
+        try {
+          final String resolved = await ref
+              .read(ossServiceProvider)
+              .resolveUrl(ossId);
+          if (resolved.isNotEmpty) displayUrl = resolved;
+        } catch (_) {
+          // Keep the failure handling below.
+        }
+      }
+      if (!mounted) return;
+      if (ossId.isEmpty || displayUrl.isEmpty) {
+        ToastService.error('无法获取${label}LOGO');
+        return;
+      }
+      setState(() {
+        _cover = OSSFileInfo(
+          ossId: ossId,
+          url: displayUrl,
+          name: '${label}LOGO',
+        );
+        _error = '';
+      });
+    } catch (error) {
+      if (mounted) {
+        ToastService.error('使用${label}LOGO失败：${errorMessage(error)}');
+      }
+    } finally {
+      if (mounted) setState(() => _applyingLogo = false);
+    }
+  }
+
+  /// Downloads a logo that only has a URL and stores it as an OSS file.
+  Future<OSSFileInfo> _uploadLogoFromUrl(String url) async {
+    final Dio dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 20),
+      ),
+    );
+    final Response<List<int>> response = await dio.get<List<int>>(
+      url,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final List<int>? data = response.data;
+    if (data == null || data.isEmpty) throw Exception('LOGO 下载失败');
+    if (data.length > _maxFileBytes) throw Exception('LOGO 超过 10MB');
+
+    final ApiResult result = await _api.uploadAttachment(
+      fileName: _logoFileName(url),
+      bytes: Uint8List.fromList(data),
+    );
+    result.ensureSuccess();
+    final Map<String, dynamic>? payload = jsonMap(result.payload);
+    if (payload == null) throw Exception('上传返回数据为空');
+    final OSSFileInfo parsed = OSSFileInfo.fromJson(payload);
+    if (parsed.ossId.isEmpty) throw Exception('上传返回附件 ID 为空');
+    return parsed;
+  }
+
+  String _logoFileName(String url) {
+    final String path = Uri.tryParse(url)?.path ?? '';
+    final int dot = path.lastIndexOf('.');
+    final String ext = dot >= 0 ? path.substring(dot) : '.png';
+    return 'logo$ext';
+  }
+
+  static bool _isRemoteUrl(String value) =>
+      value.startsWith('http://') || value.startsWith('https://');
 
   Future<void> _pickAttachments() async {
     _dismissKeyboard();
@@ -1400,6 +1497,21 @@ class _CreateActivityFormPageState
               title: '活动海报',
               icon: const GlyphIcon(AppGlyphs.photos),
               caption: '必填，最多 1 张',
+              trailing: _applyingLogo
+                  ? const Padding(
+                      padding: EdgeInsets.only(right: 12),
+                      child: ActivityIndicator(size: 16),
+                    )
+                  : TonalButton(
+                      size: TonalButtonSize.compact,
+                      label: _cultural ? '使用组织LOGO' : '使用团队LOGO',
+                      onPressed:
+                          (_submitting ||
+                              _uploadingCover ||
+                              !_hostLogoAvailable)
+                          ? null
+                          : _useHostLogo,
+                    ),
               items: <Widget>[
                 AppSectionRow(
                   child: Padding(
@@ -1415,9 +1527,9 @@ class _CreateActivityFormPageState
               ],
             ),
             AppSection(
-              title: '附件（上传活动方案等）',
+              title: '附件',
               icon: const Icon(LucideIcons.paperclip),
-              caption: '选填，最多 5 个',
+              caption: '选填，最多 5 个（上传活动方案等）',
               items: <Widget>[
                 AppSectionRow(
                   child: Padding(

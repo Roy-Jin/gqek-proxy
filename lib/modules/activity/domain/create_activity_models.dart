@@ -25,6 +25,7 @@ class ActivityTeamOption {
     this.teamId = '',
     this.teamName = '',
     this.avatar = '',
+    this.avatarOssId = '',
   });
 
   final String teamId;
@@ -33,11 +34,16 @@ class ActivityTeamOption {
   /// An OSS file id or a full URL, resolved by the shared avatar widget.
   final String avatar;
 
+  /// Set when [avatar] is an OSS file id, which can be submitted as a cover.
+  final String avatarOssId;
+
   factory ActivityTeamOption.fromJson(Map<String, dynamic> json) {
+    final String avatar = jsonText(json['teamAvatar']);
     return ActivityTeamOption(
       teamId: jsonText(json['teamId']),
       teamName: jsonText(json['teamName']),
-      avatar: jsonText(json['teamAvatar']),
+      avatar: avatar,
+      avatarOssId: _isRemoteAvatar(avatar) ? '' : avatar,
     );
   }
 }
@@ -49,6 +55,7 @@ class ActivityDeptOption {
     this.memberFlag = 0,
     this.identity = 0,
     this.avatar = '',
+    this.avatarOssId = '',
   });
 
   final String deptId;
@@ -63,16 +70,21 @@ class ActivityDeptOption {
   /// An OSS file id or a full URL, resolved by the shared avatar widget.
   final String avatar;
 
+  /// Set when the organisation logo has an OSS file id.
+  final String avatarOssId;
+
   bool get isOwned => memberFlag == 1;
 
   factory ActivityDeptOption.fromJson(Map<String, dynamic> json) {
     final String avatarUrl = jsonText(json['avatarUrl']);
+    final String avatarOssId = jsonText(json['avatar']);
     return ActivityDeptOption(
       deptId: jsonText(json['deptId']),
       deptName: jsonText(json['deptName']),
       memberFlag: _readInt(json['memberFlag']),
       identity: _readInt(json['identity']),
-      avatar: avatarUrl.isNotEmpty ? avatarUrl : jsonText(json['avatar']),
+      avatar: avatarUrl.isNotEmpty ? avatarUrl : avatarOssId,
+      avatarOssId: _isRemoteAvatar(avatarOssId) ? '' : avatarOssId,
     );
   }
 
@@ -140,3 +152,6 @@ class ActivityUserCandidate {
     );
   }
 }
+
+bool _isRemoteAvatar(String value) =>
+    value.startsWith('http://') || value.startsWith('https://');
