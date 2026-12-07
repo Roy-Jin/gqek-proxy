@@ -247,7 +247,7 @@ class _AvailableContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme colors = ColorScheme.of(context);
     final UpdateController controller = ref.read(updateProvider.notifier);
-    final String notes = release.notes.trim();
+    final String notes = _dialogNotes(release.notes);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -280,34 +280,11 @@ class _AvailableContent extends ConsumerWidget {
                       )
                     : null,
               ),
-              const SizedBox(height: 7),
-              _VersionRow(
-                label: '适配安装包',
-                value: _assetLabel(state),
-                valueColor: colors.onSurfaceVariant,
-              ),
             ],
           ),
         ),
-        if (notes.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 14),
-          Text(
-            '更新说明',
-            style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 6),
-          Container(
-            constraints: const BoxConstraints(maxHeight: 180),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: SingleChildScrollView(
-              child: ReleaseNotesView(data: notes),
-            ),
-          ),
-        ],
+        if (notes.isNotEmpty)
+          _ReleaseNotesSection(notes: notes),
         if (state.downloadPhase != DownloadPhase.idle) ...<Widget>[
           const SizedBox(height: 14),
           _DownloadStatus(state: state),
@@ -412,16 +389,100 @@ class _AvailableContent extends ConsumerWidget {
         );
     }
   }
+}
 
-  String _assetLabel(UpdateState state) {
-    final ReleaseAsset? asset = state.asset;
-    if (asset == null) return '该版本未提供安装包';
-    final String name = asset.name.toLowerCase();
-    final String chip = name.contains('universal')
-        ? '通用包'
-        : (state.deviceAbi.isEmpty ? '安装包' : state.deviceAbi);
-    if (asset.size <= 0) return chip;
-    return '$chip · ${_formatSize(asset.size)}';
+/// Release notes cut down to the change list: the install-package table and
+/// checksum notes are noise inside the update dialog.
+String _dialogNotes(String notes) {
+  final List<String> lines = notes.trim().split('\n');
+  final int cut = lines.indexWhere(
+    (String line) => line.trim().startsWith('## 安装包'),
+  );
+  final String body = cut < 0 ? notes : lines.take(cut).join('\n');
+  return body.trim();
+}
+
+/// Collapsible release notes; kept closed so the dialog stays compact.
+class _ReleaseNotesSection extends StatefulWidget {
+  const _ReleaseNotesSection({required this.notes});
+
+  final String notes;
+
+  @override
+  State<_ReleaseNotesSection> createState() => _ReleaseNotesSectionState();
+}
+
+class _ReleaseNotesSectionState extends State<_ReleaseNotesSection> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          PressSurface(
+            fill: const Color(0x00000000),
+            shape: AppShape.all(AppRadii.sm),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            onPressed: () => setState(() => _expanded = !_expanded),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  '更新说明',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  _expanded ? '收起' : '展开',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: GlyphIcon(
+                    AppGlyphs.chevronDown,
+                    size: 14,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Container(
+                constraints: const BoxConstraints(maxHeight: 180),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: SingleChildScrollView(
+                  child: ReleaseNotesView(data: widget.notes),
+                ),
+              ),
+            ),
+            crossFadeState: _expanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 180),
+            sizeCurve: Curves.easeOutCubic,
+          ),
+        ],
+      ),
+    );
   }
 }
 
