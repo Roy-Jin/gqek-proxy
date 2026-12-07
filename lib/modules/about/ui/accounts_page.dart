@@ -260,6 +260,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       if (!mounted) return;
       Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
       ToastService.success('已切换到 ${summary.userName}');
+    } on NoMembershipException {
+      if (!mounted) return;
+      await showAppNotice(
+        context,
+        title: '无法切换账号',
+        message: kNoMembershipMessage,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() => _switchError = '账号切换失败：${errorMessage(error)}');

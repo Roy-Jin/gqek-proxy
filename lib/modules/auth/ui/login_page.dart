@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -121,13 +122,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         token: token,
       );
       if (!scope.hasMembership) {
-        throw ApiException(kNoMembershipMessage);
+        throw NoMembershipException();
       }
       if (!mounted) return;
       ref
           .read(sessionProvider.notifier)
           .loginWithUser(user, token: token, method: 'key', scope: scope);
       ToastService.success('登录成功，欢迎回来');
+    } on NoMembershipException {
+      if (!mounted) return;
+      await _showNoMembership();
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorMsg = _message(error));
@@ -192,13 +196,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         token: token,
       );
       if (!scope.hasMembership) {
-        throw ApiException(kNoMembershipMessage);
+        // Invalidate the freshly issued token; a failed call must not block.
+        unawaited(api.logout(token: token).catchError((Object _) {}));
+        throw NoMembershipException();
       }
       if (!mounted) return;
       ref
           .read(sessionProvider.notifier)
           .loginWithUser(user, token: token, method: 'account', scope: scope);
       ToastService.success('登录成功，欢迎回来');
+    } on NoMembershipException {
+      if (!mounted) return;
+      _code.clear();
+      _fetchCaptcha();
+      await _showNoMembership();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -214,6 +225,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String _message(Object error) =>
       error is ApiException ? error.message : error.toString();
 
+  Future<void> _showNoMembership({String title = '无法登录'}) {
+    return showAppNotice(context, title: title, message: kNoMembershipMessage);
+  }
+
   Future<void> _switchTo(SavedAccount account) async {
     if (_switchingId.isNotEmpty) return;
     setState(() {
@@ -224,6 +239,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       await ref.read(sessionProvider.notifier).switchAccount(account);
       if (!mounted) return;
       ToastService.success('已切换到 ${account.user.userName}');
+    } on NoMembershipException {
+      if (!mounted) return;
+      await _showNoMembership(title: '无法切换账号');
     } catch (error) {
       if (!mounted) return;
       setState(() => _switchError = '账号切换失败：${_message(error)}');

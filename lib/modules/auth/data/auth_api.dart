@@ -136,5 +136,5 @@ class AuthApi {
     return identity == 1 || identity == 2;
   }
 
-  Future<void> logout() => _client.post('/logout');
+  Future<void> logout({String? token}) => _client.post('/logout', token: token);
 }

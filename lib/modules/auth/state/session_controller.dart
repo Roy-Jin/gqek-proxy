@@ -1,10 +1,15 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' show rootNavigatorKey;
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/state/app_reload_provider.dart';
 import '../../../core/storage/app_storage.dart';
+import '../../../core/ui/design/sheets.dart';
 import '../../../core/ui/toast_service.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
@@ -12,8 +17,13 @@ import '../domain/user_brief.dart';
 import '../domain/user_scope.dart';
 import 'accounts_controller.dart';
 
-/// Shown when an account has no team and no organisation admin rights.
-const String kNoMembershipMessage = '当前账号未加入任何团队，也未在任何组织中担任管理员及以上职务，无法登录';
+/// Shown when an account belongs to no team and holds no organisation admin role.
+const String kNoMembershipMessage = '本辅助工具仅面向团队及组织管理员（负责人）使用，当前账号暂无使用权限！';
+
+/// Sign-in refused because the account has no eligible membership.
+class NoMembershipException extends ApiException {
+  NoMembershipException() : super(kNoMembershipMessage);
+}
 
 class SessionState {
   const SessionState({
@@ -232,7 +242,7 @@ class SessionController extends Notifier<SessionState> {
       token: account.token,
     );
     if (!scope.hasMembership) {
-      throw ApiException(kNoMembershipMessage);
+      throw NoMembershipException();
     }
     state = state.copyWith(
       token: account.token,
@@ -272,9 +282,21 @@ class SessionController extends Notifier<SessionState> {
         schoolId: user.schoolId,
       );
       if (!scope.hasMembership) {
+        // The token cannot be used by this app, so drop the server session too.
+        final String deniedToken = state.token;
+        unawaited(_api.logout(token: deniedToken).catchError((Object _) {}));
         forgetCurrent();
         clear();
-        ToastService.error(kNoMembershipMessage);
+        final BuildContext? dialogContext = rootNavigatorKey.currentContext;
+        if (dialogContext != null && dialogContext.mounted) {
+          await showAppNotice(
+            dialogContext,
+            title: '无法登录',
+            message: kNoMembershipMessage,
+          );
+        } else {
+          ToastService.error(kNoMembershipMessage);
+        }
         return;
       }
       state = state.copyWith(

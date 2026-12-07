@@ -74,6 +74,36 @@ Future<T?> showAppSheet<T>(
   return showSheet<T>(context: context, builder: builder);
 }
 
+/// Tells the reader something that only needs an acknowledgement.
+Future<void> showAppNotice(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmText = '我知道了',
+}) async {
+  final ColorScheme colors = ColorScheme.of(context);
+  await showFloatingDialog<void>(
+    context: context,
+    child: AlertDialog(
+      title: title,
+      actions: <Widget>[
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(confirmText),
+        ),
+      ],
+      child: Text(
+        message,
+        style: TextStyle(
+          fontSize: 13.5,
+          height: 1.55,
+          color: colors.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Asks before a destructive or irreversible step.
 Future<bool> showAppConfirm(
   BuildContext context, {
