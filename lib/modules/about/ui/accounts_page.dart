@@ -14,6 +14,7 @@ import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/toast_service.dart';
+import '../../../core/ui/widgets/team_avatar.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/domain/saved_account.dart';

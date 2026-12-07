@@ -5,7 +5,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
-import '../../../../core/ui/widgets/app_network_image.dart';
+import '../../../../core/ui/widgets/team_avatar.dart';
 
 /// The identity card both the about page and the accounts page show, so the
 /// two pages share one card instead of two that merely look alike.
@@ -45,11 +45,7 @@ class AccountIdentityCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
       child: Row(
         children: <Widget>[
-          TeamAvatar(
-            avatarUrl: avatarUrl,
-            teamName: avatarName,
-            size: 58,
-          ),
+          TeamAvatar(avatarUrl: avatarUrl, teamName: avatarName, size: 58),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -128,60 +124,6 @@ class _MetaLine extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Team avatar with an initial fallback, shared by the account page.
-class TeamAvatar extends StatelessWidget {
-  const TeamAvatar({
-    super.key,
-    required this.avatarUrl,
-    required this.teamName,
-    this.size = 56,
-  });
-
-  final String avatarUrl;
-  final String teamName;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    if (avatarUrl.isNotEmpty) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: AppNetworkImage(
-            url: avatarUrl,
-            fit: BoxFit.cover,
-            memCacheWidth: (size * 3).round(),
-          ),
-        ),
-      );
-    }
-    final String initial = teamName.isEmpty
-        ? 'LOGO'
-        : teamName.substring(0, 1).toUpperCase();
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: colors.primaryContainer,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        maxLines: 1,
-        style: TextStyle(
-          fontSize: size * 0.3,
-          fontWeight: FontWeight.w700,
-          color: colors.onPrimaryContainer,
-        ),
-      ),
     );
   }
 }

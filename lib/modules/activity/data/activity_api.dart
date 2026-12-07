@@ -225,12 +225,21 @@ class ActivityApi {
     );
   }
 
-  Future<ApiResult> listDepartments(String schoolId, {String? depId}) {
+  /// Organisations the user belongs to; used as the cultural host options so
+  /// only the reader's own organisations can be picked.
+  Future<ApiResult> listOwnDepartments({
+    required String userId,
+    required String schoolId,
+  }) {
     return _client.get(
-      '/system/dept/list',
+      '/system/deptApply/list',
       params: <String, Object?>{
+        'pageSize': 9999,
+        'pageNum': 1,
         'schoolId': schoolId,
-        if (depId != null && depId.isNotEmpty) 'depId': depId,
+        'userId': userId,
+        'operType': '6',
+        'status': '1',
       },
     );
   }

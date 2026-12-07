@@ -16,6 +16,7 @@ import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
+import '../../../core/ui/widgets/team_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
 import '../../auth/domain/user_brief.dart';
@@ -82,9 +83,7 @@ class _CreateActivityFormPageState
   final TextEditingController _intro = TextEditingController();
   final TextEditingController _fund = TextEditingController(text: '10');
   final TextEditingController _hours = TextEditingController(text: '0.5');
-  final TextEditingController _serviceTime = TextEditingController(
-    text: '0.5',
-  );
+  final TextEditingController _serviceTime = TextEditingController(text: '0.5');
   final List<_TeacherDraft> _teachers = <_TeacherDraft>[];
 
   List<ActivityTeamOption> _teams = const <ActivityTeamOption>[];
@@ -105,9 +104,6 @@ class _CreateActivityFormPageState
   ActivityUserCandidate? _admin;
 
   /// Host ids of activities the signed-in user created, used to preselect the
-  /// department that actually belongs to them.
-  Set<String> _ownOrgIds = <String>{};
-
   DateTimeRangeValue? _registerRange;
   DateTimeRangeValue? _activityRange;
   OSSFileInfo? _cover;
@@ -156,6 +152,7 @@ class _CreateActivityFormPageState
       _loadProcess();
     }
     if (_cultural) {
+      _bindCurrentAdmin(notify: false);
       _bootstrapCultural();
     } else {
       _loadTeams();
@@ -185,49 +182,34 @@ class _CreateActivityFormPageState
     super.dispose();
   }
 
-  /// The account page reads the signed-in profile through `getInfo`; the create
-  /// form reuses it so the admin and organizer default to the current account.
+  /// The admin field is fixed to the signed-in account, so cultural creation
+  /// never asks the reader to pick somebody else.
   Future<void> _bootstrapCultural() async {
     await _refreshCurrentUser();
     if (!mounted) return;
     _prefillPhone();
-    final UserBrief? user = _user;
-    if (user != null && _admin == null && user.userId.isNotEmpty) {
-      setState(() {
-        _admin = ActivityUserCandidate(
-          userId: user.userId,
-          nickName: user.nickName,
-          userName: user.userName,
-        );
-      });
-    }
-    await _loadOwnOrgIds();
+    _bindCurrentAdmin();
     await _loadDepts();
   }
 
-  /// Resolves the organisers the user owns: maintainer ids from activities they
-  /// created. `getInfo` returns these org ids as null for many accounts, so this
-  /// is what lets the host default to "my own" department instead of the first.
-  Future<void> _loadOwnOrgIds() async {
-    final String userId = _user?.userId ?? '';
-    if (userId.isEmpty) return;
-    try {
-      final ApiResult result = await _api.listActivities(
-        tab: ActivityTab.sports,
-        pageNum: 1,
-        userId: userId,
-      );
-      result.ensureSuccess();
-      final Set<String> ids = <String>{};
-      for (final Map<String, dynamic> raw in result.rows) {
-        if ('${raw['createBy'] ?? ''}' != userId) continue;
-        final String maintainerId = '${raw['maintainerId'] ?? ''}';
-        if (maintainerId.isNotEmpty) ids.add(maintainerId);
-      }
-      if (mounted) setState(() => _ownOrgIds = ids);
-    } catch (_) {
-      // Best effort: id/name matching still runs below.
+  void _bindCurrentAdmin({bool notify = true}) {
+    final ActivityUserCandidate? value = _currentAdminValue();
+    if (value == null) return;
+    if (notify) {
+      setState(() => _admin = value);
+    } else {
+      _admin = value;
     }
+  }
+
+  ActivityUserCandidate? _currentAdminValue() {
+    final UserBrief? user = _user;
+    if (user == null || user.userId.isEmpty) return null;
+    return ActivityUserCandidate(
+      userId: user.userId,
+      nickName: user.nickName,
+      userName: user.userName,
+    );
   }
 
   Future<void> _refreshCurrentUser() async {
@@ -295,7 +277,14 @@ class _CreateActivityFormPageState
       if (!mounted) return;
       setState(() {
         _teams = teams;
-        _team ??= teams.isEmpty ? null : teams.first;
+        final ActivityTeamOption? current = _team;
+        // Rebind a restored selection so its avatar comes from the loaded list.
+        _team = current == null
+            ? (teams.isEmpty ? null : teams.first)
+            : teams.firstWhere(
+                (ActivityTeamOption item) => item.teamId == current.teamId,
+                orElse: () => current,
+              );
       });
     } catch (error) {
       if (!mounted) return;
@@ -336,19 +325,38 @@ class _CreateActivityFormPageState
       _deptError = '';
     });
     try {
-      final ApiResult result = await _api.listDepartments(
-        _schoolId,
-        depId: _user?.deptId,
+      final ApiResult result = await _api.listOwnDepartments(
+        userId: _user?.userId ?? '',
+        schoolId: _schoolId,
       );
       result.ensureSuccess();
-      final List<ActivityDeptOption> list = jsonMapList(result.payload)
+      // The organisations endpoint may return a bare array or a page envelope.
+      final Object? payload = result.payload;
+      final List<Map<String, dynamic>> rows = payload is List
+          ? payload
+                .whereType<Map>()
+                .map((Map item) => item.cast<String, dynamic>())
+                .toList(growable: false)
+          : result.rows;
+      final List<ActivityDeptOption> list = rows
           .map(ActivityDeptOption.fromJson)
-          .where((ActivityDeptOption item) => item.deptId.isNotEmpty)
+          // Only admin/owner organisations may host a cultural activity.
+          .where(
+            (ActivityDeptOption item) =>
+                item.deptId.isNotEmpty && item.identity >= 1,
+          )
           .toList(growable: false);
       if (!mounted) return;
       setState(() {
         _depts = list;
-        _dept ??= _findOwnDept(list);
+        final ActivityDeptOption? current = _dept;
+        // Rebind a restored selection so its avatar comes from the loaded list.
+        _dept = current == null
+            ? _findOwnDept(list)
+            : list.firstWhere(
+                (ActivityDeptOption item) => item.deptId == current.deptId,
+                orElse: () => current,
+              );
       });
     } catch (error) {
       if (!mounted) return;
@@ -364,28 +372,12 @@ class _CreateActivityFormPageState
     final List<String> ids = <String>[
       if (user != null && user.orgId.isNotEmpty) user.orgId,
       if (user != null && user.deptId.isNotEmpty) user.deptId,
-      ..._ownOrgIds,
     ];
-    // 1) Departments the signed-in user leads (memberFlag == 1).
-    final List<ActivityDeptOption> owned = depts
-        .where((ActivityDeptOption dept) => dept.isOwned)
-        .toList();
-    if (owned.isNotEmpty) {
-      for (final String id in ids) {
-        for (final ActivityDeptOption dept in owned) {
-          if (dept.deptId == id) return dept;
-        }
-      }
-      return owned.first;
-    }
-    // 2) Exact id match against the account's own org/dept and created-activity
-    //    hosts. These ids are how the backend links a department to the user.
     for (final String id in ids) {
       for (final ActivityDeptOption dept in depts) {
         if (dept.deptId == id) return dept;
       }
     }
-    // 3) Fall back to the account's organisation name.
     final String orgName = user?.orgName ?? '';
     if (orgName.isNotEmpty) {
       for (final ActivityDeptOption dept in depts) {
@@ -416,22 +408,6 @@ class _CreateActivityFormPageState
     if (selected == null || !mounted) return;
     setState(() {
       _dept = selected;
-      _error = '';
-    });
-  }
-
-  Future<void> _chooseAdmin() async {
-    _dismissKeyboard();
-    final ActivityUserCandidate? selected = await showUserPicker(
-      context,
-      api: _api,
-      schoolId: _schoolId,
-      title: '选择活动管理员',
-      teacherOnly: false,
-    );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _admin = selected;
       _error = '';
     });
   }
@@ -693,8 +669,7 @@ class _CreateActivityFormPageState
   bool get _hasFormContent {
     // A phone prefilled from the profile is not content the user typed.
     final String phone = _phone.text.trim();
-    final bool phoneChanged =
-        phone.isNotEmpty && phone != (_user?.phone ?? '');
+    final bool phoneChanged = phone.isNotEmpty && phone != (_user?.phone ?? '');
     return _name.text.trim().isNotEmpty ||
         _people.text.trim().isNotEmpty ||
         _location.text.trim().isNotEmpty ||
@@ -823,6 +798,11 @@ class _CreateActivityFormPageState
               nickName: snapshot.adminNickName,
               userName: snapshot.adminUserName,
             );
+      // The cultural admin is always the signed-in account, drafts included.
+      if (_cultural) {
+        final ActivityUserCandidate? self = _currentAdminValue();
+        if (self != null) _admin = self;
+      }
       _registerRange = rangeOf(snapshot.registerStart, snapshot.registerEnd);
       _activityRange = rangeOf(snapshot.activityStart, snapshot.activityEnd);
       _degree = snapshot.degree;
@@ -1198,11 +1178,7 @@ class _CreateActivityFormPageState
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: <Widget>[
-                    GlyphIcon(
-                      AppGlyphs.error,
-                      size: 15,
-                      color: colors.error,
-                    ),
+                    GlyphIcon(AppGlyphs.error, size: 15, color: colors.error),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -1244,6 +1220,11 @@ class _CreateActivityFormPageState
                       value: _dept?.deptName ?? '',
                       hint: _deptError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
                       loading: _loadingDepts,
+                      leading: TeamAvatar(
+                        avatarUrl: _dept?.avatar ?? '',
+                        teamName: _dept?.deptName ?? '',
+                        size: 28,
+                      ),
                       onTap: _chooseDept,
                     ),
                   ),
@@ -1269,8 +1250,8 @@ class _CreateActivityFormPageState
                       title: '活动管理员',
                       required: true,
                       value: _admin?.displayName ?? '',
-                      hint: '请选择活动管理员',
-                      onTap: _chooseAdmin,
+                      hint: '当前账号',
+                      showChevron: false,
                     ),
                   ),
                 ] else ...<Widget>[
@@ -1281,6 +1262,11 @@ class _CreateActivityFormPageState
                       value: _team?.teamName ?? '',
                       hint: _teamError.isNotEmpty ? '加载失败，点击重试' : '请选择主办单位',
                       loading: _loadingTeams,
+                      leading: TeamAvatar(
+                        avatarUrl: _team?.avatar ?? '',
+                        teamName: _team?.teamName ?? '',
+                        size: 28,
+                      ),
                       onTap: _chooseTeam,
                     ),
                   ),
@@ -1640,6 +1626,8 @@ class _SelectorRow extends StatelessWidget {
     this.onTap,
     this.required = false,
     this.loading = false,
+    this.leading,
+    this.showChevron = true,
   });
 
   final String title;
@@ -1648,6 +1636,8 @@ class _SelectorRow extends StatelessWidget {
   final VoidCallback? onTap;
   final bool required;
   final bool loading;
+  final Widget? leading;
+  final bool showChevron;
 
   @override
   Widget build(BuildContext context) {
@@ -1656,6 +1646,7 @@ class _SelectorRow extends StatelessWidget {
     return AppListRow(
       title: title,
       required: required,
+      leading: leading,
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -1675,12 +1666,14 @@ class _SelectorRow extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(width: 4),
-          GlyphIcon(
-            Glyphs.chevronForward,
-            size: 16,
-            color: colors.onSurfaceVariant.withValues(alpha: 0.5),
-          ),
+          if (showChevron) ...<Widget>[
+            const SizedBox(width: 4),
+            GlyphIcon(
+              Glyphs.chevronForward,
+              size: 16,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+            ),
+          ],
         ],
       ),
       onTap: loading ? null : onTap,
@@ -2137,11 +2130,7 @@ class _SubmitBar extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      GlyphIcon(
-                        AppGlyphs.error,
-                        size: 15,
-                        color: colors.error,
-                      ),
+                      GlyphIcon(AppGlyphs.error, size: 15, color: colors.error),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(

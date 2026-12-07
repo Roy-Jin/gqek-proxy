@@ -21,15 +21,23 @@ enum ActivityCreateKind {
 }
 
 class ActivityTeamOption {
-  const ActivityTeamOption({this.teamId = '', this.teamName = ''});
+  const ActivityTeamOption({
+    this.teamId = '',
+    this.teamName = '',
+    this.avatar = '',
+  });
 
   final String teamId;
   final String teamName;
+
+  /// An OSS file id or a full URL, resolved by the shared avatar widget.
+  final String avatar;
 
   factory ActivityTeamOption.fromJson(Map<String, dynamic> json) {
     return ActivityTeamOption(
       teamId: jsonText(json['teamId']),
       teamName: jsonText(json['teamName']),
+      avatar: jsonText(json['teamAvatar']),
     );
   }
 }
@@ -39,6 +47,8 @@ class ActivityDeptOption {
     this.deptId = '',
     this.deptName = '',
     this.memberFlag = 0,
+    this.identity = 0,
+    this.avatar = '',
   });
 
   final String deptId;
@@ -47,13 +57,22 @@ class ActivityDeptOption {
   /// 1 means the signed-in user leads this department, mirroring `TeamInfo`.
   final int memberFlag;
 
+  /// 1 admin, 2 owner in `deptApply/list`; 0 when unknown.
+  final int identity;
+
+  /// An OSS file id or a full URL, resolved by the shared avatar widget.
+  final String avatar;
+
   bool get isOwned => memberFlag == 1;
 
   factory ActivityDeptOption.fromJson(Map<String, dynamic> json) {
+    final String avatarUrl = jsonText(json['avatarUrl']);
     return ActivityDeptOption(
       deptId: jsonText(json['deptId']),
       deptName: jsonText(json['deptName']),
       memberFlag: _readInt(json['memberFlag']),
+      identity: _readInt(json['identity']),
+      avatar: avatarUrl.isNotEmpty ? avatarUrl : jsonText(json['avatar']),
     );
   }
 
@@ -64,10 +83,7 @@ class ActivityDeptOption {
 }
 
 class ActivityClassifyOption {
-  const ActivityClassifyOption({
-    this.classifyId = '',
-    this.classifyName = '',
-  });
+  const ActivityClassifyOption({this.classifyId = '', this.classifyName = ''});
 
   final String classifyId;
   final String classifyName;

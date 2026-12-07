@@ -1,11 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:material_ui/material_ui.dart' show
-    Icon,
-    TimeOfDay,
-    showDatePicker,
-    showTimePicker;
+import 'package:material_ui/material_ui.dart'
+    show Icon, TimeOfDay, showDatePicker, showTimePicker;
 import 'package:material_ui/material_ui.dart'
     as material
     show ColorScheme, Theme, ThemeData;
@@ -15,6 +12,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../../../core/network/api_result.dart';
 import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
+import '../../../../core/ui/widgets/team_avatar.dart';
 import '../../../../core/utils/error_message.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../data/activity_api.dart';
@@ -38,26 +36,27 @@ String formatActivityDateTime(DateTime value) {
 material.ThemeData _pickerTheme(BuildContext context) {
   final ColorScheme colors = ColorScheme.of(context);
   return material.ThemeData(
-    colorScheme: material.ColorScheme.fromSeed(
-      seedColor: colors.primary,
-      brightness: colors.brightness,
-    ).copyWith(
-      primary: colors.primary,
-      onPrimary: colors.onPrimary,
-      primaryContainer: colors.primaryContainer,
-      onPrimaryContainer: colors.onPrimaryContainer,
-      surface: colors.surface,
-      onSurface: colors.onSurface,
-      surfaceContainerLow: colors.surfaceContainerLow,
-      surfaceContainer: colors.surfaceContainer,
-      surfaceContainerHigh: colors.surfaceContainerHigh,
-      surfaceContainerHighest: colors.surfaceContainerHighest,
-      onSurfaceVariant: colors.onSurfaceVariant,
-      outline: colors.outline,
-      outlineVariant: colors.outlineVariant,
-      error: colors.error,
-      onError: colors.onError,
-    ),
+    colorScheme:
+        material.ColorScheme.fromSeed(
+          seedColor: colors.primary,
+          brightness: colors.brightness,
+        ).copyWith(
+          primary: colors.primary,
+          onPrimary: colors.onPrimary,
+          primaryContainer: colors.primaryContainer,
+          onPrimaryContainer: colors.onPrimaryContainer,
+          surface: colors.surface,
+          onSurface: colors.onSurface,
+          surfaceContainerLow: colors.surfaceContainerLow,
+          surfaceContainer: colors.surfaceContainer,
+          surfaceContainerHigh: colors.surfaceContainerHigh,
+          surfaceContainerHighest: colors.surfaceContainerHighest,
+          onSurfaceVariant: colors.onSurfaceVariant,
+          outline: colors.outline,
+          outlineVariant: colors.outlineVariant,
+          error: colors.error,
+          onError: colors.onError,
+        ),
   );
 }
 
@@ -78,8 +77,10 @@ Future<ActivityTeamOption?> showTeamPicker(
               for (final ActivityTeamOption team in teams)
                 AppListRow(
                   title: team.teamName,
-                  leading: const AppIconBadge(
-                    icon: Icon(LucideIcons.landmark),
+                  leading: TeamAvatar(
+                    avatarUrl: team.avatar,
+                    teamName: team.teamName,
+                    size: 40,
                   ),
                   onTap: () => Navigator.of(sheetContext).pop(team),
                 ),
@@ -108,8 +109,10 @@ Future<ActivityDeptOption?> showDeptPicker(
                 AppListRow(
                   title: dept.deptName,
                   subtitle: dept.isOwned ? '我负责的组织' : null,
-                  leading: const AppIconBadge(
-                    icon: Icon(LucideIcons.landmark),
+                  leading: TeamAvatar(
+                    avatarUrl: dept.avatar,
+                    teamName: dept.deptName,
+                    size: 40,
                   ),
                   onTap: () => Navigator.of(sheetContext).pop(dept),
                 ),
@@ -137,9 +140,7 @@ Future<ActivityClassifyOption?> showClassifyPicker(
               for (final ActivityClassifyOption classify in classifies)
                 AppListRow(
                   title: classify.classifyName,
-                  leading: const AppIconBadge(
-                    icon: Icon(LucideIcons.shapes),
-                  ),
+                  leading: const AppIconBadge(icon: Icon(LucideIcons.shapes)),
                   onTap: () => Navigator.of(sheetContext).pop(classify),
                 ),
             ],
