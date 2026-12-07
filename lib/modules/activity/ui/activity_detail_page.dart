@@ -9,6 +9,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/services/oss_service.dart';
 import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
@@ -207,7 +208,9 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     try {
       final bool remote =
           avatar.startsWith('http://') || avatar.startsWith('https://');
-      final String url = remote ? avatar : await _api.ossFileUrl(avatar);
+      final String url = remote
+          ? avatar
+          : await ref.read(ossServiceProvider).resolveUrl(avatar);
       if (!mounted || url.isEmpty) return;
       if (_detail?.activityId != detail.activityId) return;
       setState(() => _ossCover = url);
@@ -320,8 +323,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   /// edited until they finish. The form limits fields after the first review.
   bool get _canEdit {
     final int status = _detail?.status ?? 0;
-    final bool cultural =
-        (_resolvedTab ?? widget.tab) == ActivityTab.sports;
+    final bool cultural = (_resolvedTab ?? widget.tab) == ActivityTab.sports;
     return !cultural && status >= 1 && status < 10;
   }
 
@@ -329,8 +331,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   /// activity is completed.
   bool get _canCancel {
     final int status = _detail?.status ?? 0;
-    final bool cultural =
-        (_resolvedTab ?? widget.tab) == ActivityTab.sports;
+    final bool cultural = (_resolvedTab ?? widget.tab) == ActivityTab.sports;
     return cultural && status >= 1 && status <= 6;
   }
 
@@ -572,9 +573,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           icon: const GlyphIcon(AppGlyphs.checkCircle),
           items: <Widget>[
             AppSegmentedTile<_SignMode>(
-              leading: const AppIconBadge(
-                icon: Icon(LucideIcons.userCheck),
-              ),
+              leading: const AppIconBadge(icon: Icon(LucideIcons.userCheck)),
               title: '签到签退',
               subtitle: '开启后参与者可扫码签到',
               value: _signMode,
@@ -605,9 +604,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               ),
             ),
             AppListRow(
-              leading: AppIconBadge(
-                icon: const Icon(LucideIcons.userPlus),
-              ),
+              leading: AppIconBadge(icon: const Icon(LucideIcons.userPlus)),
               title: '成员补签',
               subtitle: '为未签到、未签退的成员补签',
               trailing: const _Chevron(),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
+import '../../../app/providers/app_providers.dart';
 import '../../../core/crypto/temp_key.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/services/oss_service.dart';
@@ -32,6 +33,9 @@ class AccountsPage extends ConsumerStatefulWidget {
 }
 
 class _AccountsPageState extends ConsumerState<AccountsPage> {
+  static const String _teamsCache = 'about-teams';
+  static const String _orgsCache = 'about-orgs';
+
   List<TeamInfo> _teams = const <TeamInfo>[];
   List<OrgInfo> _orgs = const <OrgInfo>[];
   String _avatarUrl = '';
@@ -53,7 +57,60 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   @override
   void initState() {
     super.initState();
+    // Paint the last known lists first; _load then replaces them atomically.
+    _restoreCache();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _restoreCache() {
+    _teams = _readCache(_teamsCache, TeamInfo.fromJson);
+    _orgs = _readCache(_orgsCache, OrgInfo.fromJson);
+    _teamLoading = _teams.isEmpty;
+    _orgLoading = _orgs.isEmpty;
+    _restoreAvatars();
+  }
+
+  /// Avatars come from the shared OSS URL cache, so cached ones paint at once.
+  void _restoreAvatars() {
+    final OssService oss = ref.read(ossServiceProvider);
+    final String avatar = ref.read(sessionProvider).user?.avatar ?? '';
+    final String cached = _isRemoteAvatar(avatar)
+        ? avatar
+        : oss.cachedUrl(avatar);
+    _avatarOssId = cached.isEmpty ? '' : avatar;
+    _avatarUrl = cached;
+    final List<String> ids = <String>[
+      for (final AccountSummary summary in ref.read(accountSummariesProvider))
+        if (summary.avatar.isNotEmpty && !_isRemoteAvatar(summary.avatar))
+          summary.avatar,
+    ];
+    _savedAvatarUrls = oss.cachedUrls(ids);
+  }
+
+  List<T> _readCache<T>(
+    String feature,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    final String userId = ref.read(sessionProvider).user?.userId ?? '';
+    final Object? items = ref
+        .read(appStorageProvider)
+        .readCache(userId, feature)?['items'];
+    if (items is! List) return <T>[];
+    return items
+        .whereType<Map>()
+        .map((Map item) => parse(item.cast<String, dynamic>()))
+        .toList(growable: false);
+  }
+
+  void _writeCache(String feature, List<Object?> items) {
+    final String userId = ref.read(sessionProvider).user?.userId ?? '';
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        userId,
+        feature,
+        <String, Object?>{'items': items},
+      ),
+    );
   }
 
   @override
@@ -106,6 +163,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       // A silent refresh that returns the same teams skips the rebuild.
       if (_sameTeams(_teams, teams)) return;
       setState(() => _teams = teams);
+      _writeCache(_teamsCache, <Object?>[
+        for (final TeamInfo team in teams) team.toJson(),
+      ]);
     } catch (error) {
       // Keep the previous teams on a failed refresh.
       debugPrint('fetchTeams failed: $error');
@@ -146,6 +206,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       if (!mounted) return;
       if (_sameOrgs(_orgs, orgs)) return;
       setState(() => _orgs = orgs);
+      _writeCache(_orgsCache, <Object?>[
+        for (final OrgInfo org in orgs) org.toJson(),
+      ]);
     } catch (error) {
       // Keep the previous organisations on a failed refresh.
       debugPrint('fetchMyOrgs failed: $error');
@@ -187,7 +250,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     try {
       final String url = _isRemoteAvatar(avatar)
           ? avatar
-          : await ref.read(aboutApiProvider).ossFileUrl(avatar);
+          : await ref.read(ossServiceProvider).resolveUrl(avatar);
       if (!mounted) return;
       setState(() {
         _avatarOssId = avatar;

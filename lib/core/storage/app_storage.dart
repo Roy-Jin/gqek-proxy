@@ -20,6 +20,40 @@ class AppStorage {
   /// Whether the user accepted the disclaimer on first launch.
   static const String disclaimerAcceptedKey = 'gqek:disclaimer-accepted';
 
+  /// Prefix of account-scoped page caches.
+  static const String cachePrefix = 'app-cache';
+
+  /// Persistent OSS file id -> public URL map, shared by avatars and covers.
+  static const String ossUrlCacheKey = 'app-oss-urls';
+
+  String _cacheKey(String userId, String feature) =>
+      '$cachePrefix:$userId:$feature';
+
+  /// Reads a page cache for one account; null when nothing was cached.
+  Map<String, dynamic>? readCache(String userId, String feature) {
+    if (userId.isEmpty) return null;
+    return readJson(_cacheKey(userId, feature));
+  }
+
+  Future<void> writeCache(String userId, String feature, Object? value) {
+    if (userId.isEmpty) return Future<void>.value();
+    return writeJson(_cacheKey(userId, feature), value);
+  }
+
+  /// Drops every cached page of one account; called when the account is
+  /// signed out or removed so a stale list never leaks to another user.
+  Future<void> clearCache(String userId) async {
+    if (userId.isEmpty) return;
+    final String prefix = '$cachePrefix:$userId:';
+    final List<String> keys = _prefs
+        .getKeys()
+        .where((String key) => key.startsWith(prefix))
+        .toList(growable: false);
+    for (final String key in keys) {
+      await _prefs.remove(key);
+    }
+  }
+
   Map<String, dynamic>? readJson(String key) {
     final Object? value = _read(key);
     return value is Map ? value.cast<String, dynamic>() : null;

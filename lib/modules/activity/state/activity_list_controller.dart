@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -118,8 +120,62 @@ class ActivityListController extends Notifier<ActivityListState> {
       sessionProvider.select((SessionState value) => value.user?.userId),
     );
     _cursors.clear();
+    // Show the account's cached lists at once; the load below replaces them.
+    final Map<ActivityTab, ActivityTabData> tabs =
+        <ActivityTab, ActivityTabData>{};
+    for (final ActivityTab tab in ActivityTab.values) {
+      _restoreCache(tab, tabs);
+    }
     Future<void>.microtask(() => ensureLoaded(ActivityTab.volunteer));
-    return const ActivityListState();
+    return ActivityListState(tabs: tabs);
+  }
+
+  String _cacheFeature(ActivityTab tab) => 'activity-${tab.query}';
+
+  void _restoreCache(ActivityTab tab, Map<ActivityTab, ActivityTabData> tabs) {
+    final Map<String, dynamic>? json = ref
+        .read(appStorageProvider)
+        .readCache(_userId, _cacheFeature(tab));
+    if (json == null) return;
+    final List<ActivityItem> rows = (json['rows'] as List? ?? const <dynamic>[])
+        .whereType<Map>()
+        .map((Map item) => ActivityItem.fromCache(item.cast<String, dynamic>()))
+        .toList(growable: false);
+    if (rows.isEmpty) return;
+    final _TabCursor cursor = _TabCursor();
+    // A cold entry starts at the top, so only the first batch is revalidated;
+    // the cached depth is not refetched page by page.
+    cursor.serverPage = 1;
+    cursor.rowsSignature = '${json['signature'] ?? ''}';
+    _cursors[tab] = cursor;
+    tabs[tab] = ActivityTabData(
+      rows: rows,
+      noMore: json['noMore'] == true,
+      loading: false,
+    );
+  }
+
+  /// Only the first batch is cached, so a cold entry costs one request.
+  static const int _cacheRowLimit = ActivityListConfig.pageSize * 2;
+
+  void _persistCache(ActivityTab tab, List<ActivityItem> rows, bool noMore) {
+    final bool clamped = rows.length > _cacheRowLimit;
+    final List<ActivityItem> cached = clamped
+        ? rows.sublist(0, _cacheRowLimit)
+        : rows;
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        _userId,
+        _cacheFeature(tab),
+        <String, Object?>{
+          'rows': <Object?>[
+            for (final ActivityItem row in cached) row.toJson(),
+          ],
+          'noMore': noMore && !clamped,
+          'signature': _activitySignature(cached),
+        },
+      ),
+    );
   }
 
   Future<void> switchTab(ActivityTab tab) async {
@@ -200,9 +256,9 @@ class ActivityListController extends Notifier<ActivityListState> {
     }
     final int seq = ++cursor.seq;
     cursor.started = true;
-    // An atomic refresh with rows on screen keeps them until the new batch is
-    // ready; a first load still shows the skeleton.
-    final bool keepRows = reset && atomic && data.rows.isNotEmpty;
+    // A refresh with rows on screen (including a cached placeholder) keeps
+    // them until the new batch is ready; a first load still shows the skeleton.
+    final bool keepRows = reset && data.rows.isNotEmpty;
     // A kept list still paginates from where it was, so the refresh walks a
     // draft cursor and only commits it once the batch is ready.
     final _TabCursor working = keepRows ? _TabCursor() : cursor;
@@ -269,6 +325,10 @@ class ActivityListController extends Notifier<ActivityListState> {
         cursor.seenIds = working.seenIds;
       }
       cursor.lastLoadedAt = DateTime.now();
+      // Load-more only extends the visible list; the cached first batch stays.
+      if (reset && !unchanged) {
+        _persistCache(tab, rows, batch.noMore);
+      }
     } catch (error) {
       if (seq != cursor.seq) return;
       final String message = errorMessage(error);

@@ -130,6 +130,44 @@ class ActivityItem {
       activityEndTime: jsonText(json['activityEndTime']),
     );
   }
+
+  /// Round-trips [toJson] output; the tab-specific duration was already
+  /// resolved when the row was cached.
+  factory ActivityItem.fromCache(Map<String, dynamic> json) {
+    return ActivityItem(
+      activityId: jsonText(json['activityId']),
+      activityName: jsonText(json['activityName']),
+      activityAvatarUrl: jsonText(json['activityAvatarUrl']),
+      maintainerName: jsonText(json['maintainerName']),
+      maintainerId: jsonText(json['maintainerId']),
+      createBy: jsonText(json['createBy']),
+      teacherName: jsonText(json['teacherName']),
+      activityClassifyName: jsonText(json['activityClassifyName']),
+      activityLocation: jsonText(json['activityLocation']),
+      duration: jsonText(json['duration']),
+      memberNum: jsonInt(json['memberNum']),
+      status: jsonInt(json['status']),
+      activityStartTime: jsonText(json['activityStartTime']),
+      activityEndTime: jsonText(json['activityEndTime']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'activityId': activityId,
+    'activityName': activityName,
+    'activityAvatarUrl': activityAvatarUrl,
+    'maintainerName': maintainerName,
+    'maintainerId': maintainerId,
+    'createBy': createBy,
+    'teacherName': teacherName,
+    'activityClassifyName': activityClassifyName,
+    'activityLocation': activityLocation,
+    'duration': duration,
+    'memberNum': memberNum,
+    'status': status,
+    'activityStartTime': activityStartTime,
+    'activityEndTime': activityEndTime,
+  };
 }
 
 class ActivityDetail {

@@ -27,4 +27,12 @@ class OrgInfo {
       identityName: jsonText(json['identityName']),
     );
   }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'deptId': deptId,
+    'deptName': deptName,
+    'avatarUrl': avatarUrl,
+    'identity': identity,
+    'identityName': identityName,
+  };
 }

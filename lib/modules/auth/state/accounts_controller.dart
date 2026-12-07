@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -79,6 +81,8 @@ class AccountsController extends Notifier<List<SavedAccount>> {
         .where((SavedAccount item) => item.user.userId != userId)
         .toList(growable: false);
     _persist();
+    // Saved pages of a removed account must not outlive its login.
+    unawaited(_storage.clearCache(userId));
   }
 
   SavedAccount? findByUserId(String userId) {

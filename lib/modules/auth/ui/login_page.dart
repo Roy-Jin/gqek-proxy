@@ -128,6 +128,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ref
           .read(sessionProvider.notifier)
           .loginWithUser(user, token: token, method: 'key', scope: scope);
+      _cacheAvatar(user.avatar);
       ToastService.success('登录成功，欢迎回来');
     } on NoMembershipException {
       if (!mounted) return;
@@ -204,6 +205,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ref
           .read(sessionProvider.notifier)
           .loginWithUser(user, token: token, method: 'account', scope: scope);
+      _cacheAvatar(user.avatar);
       ToastService.success('登录成功，欢迎回来');
     } on NoMembershipException {
       if (!mounted) return;
@@ -227,6 +229,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Future<void> _showNoMembership({String title = '无法登录'}) {
     return showAppNotice(context, title: title, message: kNoMembershipMessage);
+  }
+
+  /// Persists the avatar URL while the token is valid, so the saved account
+  /// keeps its picture on the signed-out page.
+  void _cacheAvatar(String avatar) {
+    if (avatar.isEmpty) return;
+    if (avatar.startsWith('http://') || avatar.startsWith('https://')) return;
+    unawaited(ref.read(ossServiceProvider).resolveUrls(<String>[avatar]));
   }
 
   Future<void> _switchTo(SavedAccount account) async {
@@ -647,21 +657,24 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
   }
 
   Future<void> _resolveAvatars() async {
-    final List<String> ids = <String>[
-      for (final SavedAccount account in widget.accounts)
-        if (account.user.avatar.isNotEmpty && !_isRemote(account.user.avatar))
-          account.user.avatar,
-    ];
-    if (ids.isEmpty) return;
-    try {
-      final Map<String, String> urls = await ref
-          .read(ossServiceProvider)
-          .resolveUrls(ids);
-      if (!mounted) return;
-      setState(() => _avatars = urls);
-    } catch (_) {
-      // Keep the nick name initial when the lookup fails.
+    final Map<String, String> urls = <String, String>{};
+    for (final SavedAccount account in widget.accounts) {
+      final String avatar = account.user.avatar;
+      if (avatar.isEmpty || _isRemote(avatar)) continue;
+      try {
+        // This page runs signed out, so each account authenticates its own
+        // lookup with the token it was saved with.
+        urls.addAll(
+          await ref.read(ossServiceProvider).resolveUrls(<String>[
+            avatar,
+          ], token: account.token),
+        );
+      } catch (_) {
+        // Keep the nick name initial when the lookup fails.
+      }
     }
+    if (!mounted || urls.isEmpty) return;
+    setState(() => _avatars = urls);
   }
 
   String _avatarUrlOf(SavedAccount account) {

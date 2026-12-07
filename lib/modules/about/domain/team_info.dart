@@ -22,6 +22,13 @@ class TeamInfo {
     );
   }
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'teamId': teamId,
+    'teamName': teamName,
+    'teamAvatar': teamAvatar,
+    'memberFlag': memberFlag,
+  };
+
   static String _readString(Object? value) {
     if (value is String) return value;
     if (value is num) return value.toString();

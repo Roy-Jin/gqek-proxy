@@ -4,7 +4,6 @@ import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
-import '../../../core/utils/json_read.dart';
 import '../domain/org_info.dart';
 import '../domain/team_info.dart';
 
@@ -59,22 +58,6 @@ class AboutApi {
         .map(OrgInfo.fromJson)
         .where((OrgInfo org) => org.deptId.isNotEmpty)
         .toList(growable: false);
-  }
-
-  /// Resolves an OSS file id, such as the profile avatar, to its URL.
-  Future<String> ossFileUrl(String ossId) async {
-    final ApiResult result = await _client.get('/system/oss/listByIds/$ossId');
-    result.ensureSuccess();
-    final Object? payload = result.payload;
-    if (payload is List) {
-      for (final Object? item in payload) {
-        if (item is Map) {
-          final String url = jsonText(item['url']);
-          if (url.isNotEmpty) return url;
-        }
-      }
-    }
-    return '';
   }
 }
 
