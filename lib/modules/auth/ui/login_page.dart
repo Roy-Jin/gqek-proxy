@@ -19,6 +19,7 @@ import '../../../core/ui/widgets/user_avatar.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
 import '../domain/user_brief.dart';
+import '../domain/user_scope.dart';
 import '../state/accounts_controller.dart';
 import '../state/session_controller.dart';
 
@@ -112,13 +113,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
     try {
       // Validate before leaving the login page so a dead key cannot slip in.
-      final UserBrief user = await ref
-          .read(authApiProvider)
-          .getInfo(token: token);
+      final AuthApi api = ref.read(authApiProvider);
+      final UserBrief user = await api.getInfo(token: token);
+      final UserScope scope = await api.fetchScope(
+        userId: user.userId,
+        schoolId: user.schoolId,
+        token: token,
+      );
+      if (!scope.hasMembership) {
+        throw ApiException(kNoMembershipMessage);
+      }
       if (!mounted) return;
       ref
           .read(sessionProvider.notifier)
-          .loginWithUser(user, token: token, method: 'key');
+          .loginWithUser(user, token: token, method: 'key', scope: scope);
       ToastService.success('登录成功，欢迎回来');
     } catch (error) {
       if (!mounted) return;
@@ -166,19 +174,30 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _errorMsg = '';
     });
     try {
-      final String token = await ref
-          .read(authApiProvider)
-          .login(
-            username: username,
-            password: password,
-            code: code,
-            uuid: _captchaUuid,
-            schoolId: AppConfig.defaultSchoolId,
-          );
-      final SessionController session = ref.read(sessionProvider.notifier);
-      session.loginWithToken(token, method: 'account');
-      // Resolve the profile so the account is remembered for quick switching.
-      await session.refreshCurrentUser();
+      final AuthApi api = ref.read(authApiProvider);
+      final String token = await api.login(
+        username: username,
+        password: password,
+        code: code,
+        uuid: _captchaUuid,
+        schoolId: AppConfig.defaultSchoolId,
+      );
+      // Resolve the profile and membership before committing the session, so
+      // an account with no team and no organisation admin rights never
+      // reaches the app.
+      final UserBrief user = await api.getInfo(token: token);
+      final UserScope scope = await api.fetchScope(
+        userId: user.userId,
+        schoolId: user.schoolId,
+        token: token,
+      );
+      if (!scope.hasMembership) {
+        throw ApiException(kNoMembershipMessage);
+      }
+      if (!mounted) return;
+      ref
+          .read(sessionProvider.notifier)
+          .loginWithUser(user, token: token, method: 'account', scope: scope);
       ToastService.success('登录成功，欢迎回来');
     } catch (error) {
       if (!mounted) return;
@@ -225,9 +244,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       color: SurfaceLevel.page.colorOf(colors),
       child: Stack(
         children: <Widget>[
-          const Positioned.fill(
-            child: IgnorePointer(child: _LoginBackdrop()),
-          ),
+          const Positioned.fill(child: IgnorePointer(child: _LoginBackdrop())),
           SafeArea(
             bottom: false,
             child: Padding(
@@ -259,9 +276,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          adding
-                              ? '添加后可在「关于 → 账号」中一键切换'
-                              : '组织负责人专用 · 第二课堂管理',
+                          adding ? '添加后可在「关于 → 账号」中一键切换' : '组织负责人专用 · 第二课堂管理',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
@@ -384,9 +399,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       height: 50,
       child: FilledButton(
         onPressed: _loading ? null : _submit,
-        child: _loading
-            ? const ActivityIndicator(size: 20)
-            : const Text('登录'),
+        child: _loading ? const ActivityIndicator(size: 20) : const Text('登录'),
       ),
     );
   }
@@ -403,9 +416,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             icon: switching
                 ? const ActivityIndicator(size: 16)
                 : const Icon(LucideIcons.users, size: 18),
-            label: Text(
-              switching ? '正在切换账号…' : '已保存账号（${saved.length}）',
-            ),
+            label: Text(switching ? '正在切换账号…' : '已保存账号（${saved.length}）'),
           ),
         ),
         if (_switchError.isNotEmpty) ...<Widget>[
@@ -657,9 +668,7 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
                       ? item.user.userName
                       : item.user.nickName,
                 ),
-                title: item.user.userName.isEmpty
-                    ? '未提供'
-                    : item.user.userName,
+                title: item.user.userName.isEmpty ? '未提供' : item.user.userName,
                 subtitle:
                     'ID：${item.user.userId.isEmpty ? '未提供' : item.user.userId}',
                 alwaysShowSubtitle: true,
@@ -689,11 +698,7 @@ class _ErrorBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          GlyphIcon(
-            AppGlyphs.error,
-            size: 18,
-            color: colors.onErrorContainer,
-          ),
+          GlyphIcon(AppGlyphs.error, size: 18, color: colors.onErrorContainer),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

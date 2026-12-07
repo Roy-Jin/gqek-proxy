@@ -20,6 +20,7 @@ import '../../auth/state/accounts_controller.dart';
 import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/about_api.dart';
+import '../domain/org_info.dart';
 import '../domain/team_info.dart';
 import 'widgets/about_widgets.dart';
 
@@ -32,11 +33,13 @@ class AccountsPage extends ConsumerStatefulWidget {
 
 class _AccountsPageState extends ConsumerState<AccountsPage> {
   List<TeamInfo> _teams = const <TeamInfo>[];
+  List<OrgInfo> _orgs = const <OrgInfo>[];
   String _avatarUrl = '';
   String _avatarOssId = '';
   Map<String, String> _savedAvatarUrls = const <String, String>{};
   String _savedAvatarKey = '';
   bool _teamLoading = true;
+  bool _orgLoading = true;
   bool _refreshing = false;
   bool _loadingInFlight = false;
   DateTime? _lastLoadedAt;
@@ -80,6 +83,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             .refreshCurrentUser()
             .catchError((Object _) {}),
         _fetchTeams(),
+        _fetchOrgs(),
       ]);
       await _fetchAvatar();
       await _fetchSavedAvatars();
@@ -121,6 +125,47 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
           a.teamName != b.teamName ||
           a.teamAvatar != b.teamAvatar ||
           a.memberFlag != b.memberFlag) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  Future<void> _fetchOrgs() async {
+    final SessionState session = ref.read(sessionProvider);
+    final String userId = session.user?.userId ?? '';
+    final String schoolId = session.user?.schoolId ?? '';
+    if (userId.isEmpty) return;
+    if (mounted && _orgs.isEmpty) {
+      setState(() => _orgLoading = true);
+    }
+    try {
+      final List<OrgInfo> orgs = await ref
+          .read(aboutApiProvider)
+          .fetchMyOrgs(userId: userId, schoolId: schoolId);
+      if (!mounted) return;
+      if (_sameOrgs(_orgs, orgs)) return;
+      setState(() => _orgs = orgs);
+    } catch (error) {
+      // Keep the previous organisations on a failed refresh.
+      debugPrint('fetchMyOrgs failed: $error');
+    } finally {
+      if (mounted && _orgLoading) {
+        setState(() => _orgLoading = false);
+      }
+    }
+  }
+
+  static bool _sameOrgs(List<OrgInfo> current, List<OrgInfo> next) {
+    if (current.length != next.length) return false;
+    for (int index = 0; index < current.length; index++) {
+      final OrgInfo a = current[index];
+      final OrgInfo b = next[index];
+      if (a.deptId != b.deptId ||
+          a.deptName != b.deptName ||
+          a.avatarUrl != b.avatarUrl ||
+          a.identity != b.identity ||
+          a.identityName != b.identityName) {
         return false;
       }
     }
@@ -426,6 +471,42 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                                 ? colors.onPrimaryContainer
                                 : colors.onTertiaryContainer,
                           ),
+                        ),
+                    ],
+                  ),
+                if (!_orgLoading && _orgs.isNotEmpty)
+                  AppSection(
+                    title: '我的组织',
+                    icon: const Icon(LucideIcons.building2),
+                    trailing: Text(
+                      '共 ${_orgs.length} 个',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    items: <Widget>[
+                      for (final OrgInfo org in _orgs)
+                        AppListRow(
+                          leading: TeamAvatar(
+                            avatarUrl: org.avatarUrl,
+                            teamName: org.deptName,
+                            size: 38,
+                          ),
+                          title: org.deptName.isEmpty ? '未命名组织' : org.deptName,
+                          subtitle: 'ID：${org.deptId}',
+                          alwaysShowSubtitle: true,
+                          trailing: org.identityName.isEmpty
+                              ? null
+                              : AppPill(
+                                  label: org.identityName,
+                                  background: org.identity == 2
+                                      ? colors.primaryContainer
+                                      : colors.tertiaryContainer,
+                                  foreground: org.identity == 2
+                                      ? colors.onPrimaryContainer
+                                      : colors.onTertiaryContainer,
+                                ),
                         ),
                     ],
                   ),

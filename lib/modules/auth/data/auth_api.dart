@@ -1,7 +1,10 @@
+import '../../../core/config/app_config.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/utils/json_read.dart';
 import '../domain/user_brief.dart';
+import '../domain/user_scope.dart';
 
 class CaptchaData {
   const CaptchaData({required this.image, required this.uuid});
@@ -74,6 +77,63 @@ class AuthApi {
       );
     }
     return UserBrief.fromInfo(result.map ?? <String, dynamic>{});
+  }
+
+  /// Reads the account's membership scope. Team membership of any level
+  /// qualifies; an organisation only counts when the user is an administrator
+  /// (identity 1) or its leader (identity 2).
+  Future<UserScope> fetchScope({
+    required String userId,
+    required String schoolId,
+    String? token,
+  }) async {
+    final List<ApiResult> results = await Future.wait<ApiResult>(
+      <Future<ApiResult>>[
+        _client.get(
+          '/system/team/list',
+          params: <String, Object?>{'pageSize': 1, 'pageNum': 1},
+          token: token,
+        ),
+        _client.get(
+          '/system/deptApply/list',
+          params: <String, Object?>{
+            // Every organisation is needed to find one with admin rights.
+            'pageSize': 9999,
+            'pageNum': 1,
+            'schoolId': schoolId.isNotEmpty
+                ? schoolId
+                : AppConfig.defaultSchoolId,
+            'userId': userId,
+            'operType': '6',
+            'status': '1',
+          },
+          token: token,
+        ),
+      ],
+    );
+    results[0].ensureSuccess();
+    results[1].ensureSuccess();
+    return UserScope(
+      hasTeam: _items(results[0]).isNotEmpty,
+      hasOrg: _items(results[1]).any(_isOrgAdmin),
+    );
+  }
+
+  /// Accepts both a plain list payload and the paged `rows` envelope.
+  static List<Map<String, dynamic>> _items(ApiResult result) {
+    final Object? payload = result.payload;
+    if (payload is List) {
+      return payload
+          .whereType<Map>()
+          .map((Map item) => item.cast<String, dynamic>())
+          .toList(growable: false);
+    }
+    return result.rows;
+  }
+
+  static bool _isOrgAdmin(Map<String, dynamic> org) {
+    final int identity = jsonInt(org['identity']);
+    return identity == 1 || identity == 2;
   }
 
   Future<void> logout() => _client.post('/logout');

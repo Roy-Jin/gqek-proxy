@@ -9,7 +9,11 @@ import '../../../core/ui/toast_service.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
 import '../domain/user_brief.dart';
+import '../domain/user_scope.dart';
 import 'accounts_controller.dart';
+
+/// Shown when an account has no team and no organisation admin rights.
+const String kNoMembershipMessage = '当前账号未加入任何团队，也未在任何组织中担任管理员及以上职务，无法登录';
 
 class SessionState {
   const SessionState({
@@ -18,6 +22,7 @@ class SessionState {
     this.authChecked = false,
     this.loginMethod = '',
     this.user,
+    this.scope,
     this.pending,
   });
 
@@ -26,6 +31,9 @@ class SessionState {
   final bool authChecked;
   final String loginMethod;
   final UserBrief? user;
+
+  /// Which activity types the account may create; null until resolved.
+  final UserScope? scope;
 
   /// The session parked while the reader adds another account.
   ///
@@ -39,6 +47,8 @@ class SessionState {
   factory SessionState.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? user = (json['user'] as Map?)
         ?.cast<String, dynamic>();
+    final Map<String, dynamic>? scope = (json['scope'] as Map?)
+        ?.cast<String, dynamic>();
     final Map<String, dynamic>? pending = (json['pending'] as Map?)
         ?.cast<String, dynamic>();
     return SessionState(
@@ -47,6 +57,7 @@ class SessionState {
       authChecked: json['authChecked'] == true,
       loginMethod: (json['loginMethod'] as String?) ?? '',
       user: user == null ? null : UserBrief.fromJson(user),
+      scope: scope == null ? null : UserScope.fromJson(scope),
       pending: pending,
     );
   }
@@ -57,6 +68,7 @@ class SessionState {
     'authChecked': authChecked,
     'loginMethod': loginMethod,
     'user': user?.toJson(),
+    'scope': scope?.toJson(),
     'isOnline': true,
     if (pending != null) 'pending': pending,
   };
@@ -67,6 +79,7 @@ class SessionState {
     bool? authChecked,
     String? loginMethod,
     UserBrief? user,
+    UserScope? scope,
     bool clearUser = false,
     Map<String, dynamic>? pending,
     bool clearPending = false,
@@ -77,6 +90,7 @@ class SessionState {
       authChecked: authChecked ?? this.authChecked,
       loginMethod: loginMethod ?? this.loginMethod,
       user: clearUser ? null : (user ?? this.user),
+      scope: scope ?? this.scope,
       pending: clearPending ? null : (pending ?? this.pending),
     );
   }
@@ -115,28 +129,18 @@ class SessionController extends Notifier<SessionState> {
     _persist();
   }
 
-  void loginWithToken(String token, {required String method}) {
-    state = state.copyWith(
-      token: token.trim(),
-      loginMethod: method,
-      isAuthed: true,
-      authChecked: true,
-      clearPending: true,
-    );
-    _persist();
-    rememberCurrent();
-  }
-
-  /// Adopt a token whose [user] was already validated by the caller.
+  /// Adopt a token whose [user] and [scope] were already validated.
   void loginWithUser(
     UserBrief user, {
     required String token,
     required String method,
+    UserScope? scope,
   }) {
     state = state.copyWith(
       token: token.trim(),
       loginMethod: method,
       user: user,
+      scope: scope,
       isAuthed: true,
       authChecked: true,
       clearPending: true,
@@ -222,10 +226,19 @@ class SessionController extends Notifier<SessionState> {
   /// saved account leaves the reader on the session they were already using.
   Future<void> switchAccount(SavedAccount account) async {
     final UserBrief user = await _api.getInfo(token: account.token);
+    final UserScope scope = await _api.fetchScope(
+      userId: user.userId,
+      schoolId: user.schoolId,
+      token: account.token,
+    );
+    if (!scope.hasMembership) {
+      throw ApiException(kNoMembershipMessage);
+    }
     state = state.copyWith(
       token: account.token,
       loginMethod: account.loginMethod,
       user: user,
+      scope: scope,
       isAuthed: true,
       authChecked: true,
       clearPending: true,
@@ -254,7 +267,22 @@ class SessionController extends Notifier<SessionState> {
     }
     try {
       final UserBrief user = await _api.getInfo();
-      state = state.copyWith(user: user, isAuthed: true, authChecked: true);
+      final UserScope scope = await _api.fetchScope(
+        userId: user.userId,
+        schoolId: user.schoolId,
+      );
+      if (!scope.hasMembership) {
+        forgetCurrent();
+        clear();
+        ToastService.error(kNoMembershipMessage);
+        return;
+      }
+      state = state.copyWith(
+        user: user,
+        scope: scope,
+        isAuthed: true,
+        authChecked: true,
+      );
       _persist();
       rememberCurrent();
     } on ApiException catch (error) {

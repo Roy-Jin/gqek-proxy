@@ -11,6 +11,8 @@ import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/scroll_registry.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
+import '../../auth/domain/user_scope.dart';
+import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../domain/activity_models.dart';
 import '../domain/create_activity_models.dart';
@@ -146,11 +148,16 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       settingsProvider.select((SettingsState value) => value.autoRefresh),
     );
     final ManualRefreshMode manualMode = ref.watch(
-      settingsProvider.select(
-        (SettingsState value) => value.manualRefreshMode,
-      ),
+      settingsProvider.select((SettingsState value) => value.manualRefreshMode),
     );
     final bool pullRefresh = manualMode == ManualRefreshMode.pull;
+    // Team members create volunteer activities; organisation administrators
+    // and leaders create cultural and sports activities.
+    final UserScope? scope = ref.watch(
+      sessionProvider.select((SessionState value) => value.scope),
+    );
+    final bool canCreateVolunteer = scope?.hasTeam ?? true;
+    final bool canCreateCultural = scope?.hasOrg ?? true;
     final ActivityListController notifier = ref.read(
       activityListProvider.notifier,
     );
@@ -187,36 +194,39 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         searching: _searching,
         onSearchingChanged: _setSearching,
         actions: <Widget>[
-          PopupAnchor(
-            targetBuilder: (open) => AppBarIconButton(
-              icon: const GlyphIcon(AppGlyphs.add),
-              tooltip: '创建活动',
-              onPressed: open,
+          if (canCreateVolunteer || canCreateCultural)
+            PopupAnchor(
+              targetBuilder: (open) => AppBarIconButton(
+                icon: const GlyphIcon(AppGlyphs.add),
+                tooltip: '创建活动',
+                onPressed: open,
+              ),
+              popupBuilder: (BuildContext popupContext) {
+                final bool showSubtitles = AppSubtitleScope.visibleOf(
+                  popupContext,
+                );
+                return PopupMenu(
+                  items: <PopupMenuItem>[
+                    if (canCreateVolunteer)
+                      PopupMenuItem(
+                        glyph: AppGlyphs.sparkle,
+                        label: '志愿活动',
+                        subtitle: showSubtitles ? '创建志愿服务活动' : null,
+                        onPressed: () =>
+                            _openCreateActivity(ActivityCreateKind.volunteer),
+                      ),
+                    if (canCreateCultural)
+                      PopupMenuItem(
+                        glyph: AppGlyphs.palette,
+                        label: '文体活动',
+                        subtitle: showSubtitles ? '创建文体活动' : null,
+                        onPressed: () =>
+                            _openCreateActivity(ActivityCreateKind.cultural),
+                      ),
+                  ],
+                );
+              },
             ),
-            popupBuilder: (BuildContext popupContext) {
-              final bool showSubtitles = AppSubtitleScope.visibleOf(
-                popupContext,
-              );
-              return PopupMenu(
-                items: <PopupMenuItem>[
-                  PopupMenuItem(
-                    glyph: AppGlyphs.sparkle,
-                    label: '志愿活动',
-                    subtitle: showSubtitles ? '创建志愿服务活动' : null,
-                    onPressed: () =>
-                        _openCreateActivity(ActivityCreateKind.volunteer),
-                  ),
-                  PopupMenuItem(
-                    glyph: AppGlyphs.palette,
-                    label: '文体活动',
-                    subtitle: showSubtitles ? '创建文体活动' : null,
-                    onPressed: () =>
-                        _openCreateActivity(ActivityCreateKind.cultural),
-                  ),
-                ],
-              );
-            },
-          ),
           if (!pullRefresh)
             AppBarIconButton(
               icon: const GlyphIcon(AppGlyphs.refresh),
@@ -235,11 +245,12 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                   top: context.appBarInset,
                   child: ValueListenableBuilder<bool>(
                     valueListenable: _refreshing,
-                    builder: (BuildContext context, bool refreshing, Widget? _) {
-                      return refreshing
-                          ? const AppRefreshProgress()
-                          : const SizedBox.shrink();
-                    },
+                    builder:
+                        (BuildContext context, bool refreshing, Widget? _) {
+                          return refreshing
+                              ? const AppRefreshProgress()
+                              : const SizedBox.shrink();
+                        },
                   ),
                 ),
               ],
@@ -651,11 +662,7 @@ class _ActivityCover extends StatelessWidget {
         ),
       );
     }
-    return AppNetworkImage(
-      url: url,
-      fit: BoxFit.cover,
-      memCacheWidth: 540,
-    );
+    return AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 540);
   }
 }
 

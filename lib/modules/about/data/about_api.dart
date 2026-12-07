@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/utils/json_read.dart';
+import '../domain/org_info.dart';
 import '../domain/team_info.dart';
 
 class AboutApi {
@@ -27,6 +28,36 @@ class AboutApi {
     return result.rows
         .map(TeamInfo.fromJson)
         .where((TeamInfo team) => team.teamId.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// GET /system/deptApply/list — every organisation the user belongs to.
+  Future<List<OrgInfo>> fetchMyOrgs({
+    required String userId,
+    required String schoolId,
+  }) async {
+    final ApiResult result = await _client.get(
+      '/system/deptApply/list',
+      params: <String, Object?>{
+        'pageSize': 9999,
+        'pageNum': 1,
+        'schoolId': schoolId,
+        'userId': userId,
+        'operType': '6',
+        'status': '1',
+      },
+    );
+    result.ensureSuccess();
+    final Object? payload = result.payload;
+    final List<Map<String, dynamic>> rows = payload is List
+        ? payload
+              .whereType<Map>()
+              .map((Map item) => item.cast<String, dynamic>())
+              .toList(growable: false)
+        : result.rows;
+    return rows
+        .map(OrgInfo.fromJson)
+        .where((OrgInfo org) => org.deptId.isNotEmpty)
         .toList(growable: false);
   }
 
