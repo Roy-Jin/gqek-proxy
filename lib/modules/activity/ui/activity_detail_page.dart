@@ -500,12 +500,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       );
     }
     if (_loading) {
-      return const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.only(top: 48),
-          child: Center(child: ActivityIndicator(size: 28)),
-        ),
-      );
+      return const SliverToBoxAdapter(child: _DetailSkeleton());
     }
     return const SliverToBoxAdapter(
       child: Padding(
@@ -639,13 +634,15 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           AppListRow(
             leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '报名时间',
-            subtitle: '${detail.registerStartTime} ~ ${detail.registerEndTime}',
+            subtitle:
+                '${detail.registerStartTime} ~\n${detail.registerEndTime}',
             alwaysShowSubtitle: true,
           ),
           AppListRow(
             leading: AppIconBadge(icon: const Icon(LucideIcons.calendarDays)),
             title: '活动时间',
-            subtitle: '${detail.activityStartTime} ~ ${detail.activityEndTime}',
+            subtitle:
+                '${detail.activityStartTime} ~\n${detail.activityEndTime}',
             alwaysShowSubtitle: true,
           ),
           AppListRow(
@@ -815,6 +812,135 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
                 style: TextStyle(fontSize: 12, color: colors.error),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Placeholder built from the real card and section components, so the layout
+/// before and after loading is identical; only the text is swapped for bars.
+class _DetailSkeleton extends StatelessWidget {
+  const _DetailSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        14,
+        AppSpacing.page,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          AppCard(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SkeletonPill(width: 200, height: 19),
+                const SizedBox(height: 10),
+                const Row(
+                  spacing: 8,
+                  children: <Widget>[
+                    SkeletonPill(width: 56, height: 22),
+                    SkeletonPill(width: 72, height: 22),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const SkeletonPill(width: 150, height: 12),
+                const SizedBox(height: 8),
+                const SkeletonPill(width: 120, height: 12),
+                const SizedBox(height: 16),
+                Container(
+                  height: 1,
+                  color: colors.onSurface.withValues(alpha: 0.06),
+                ),
+                const SizedBox(height: 14),
+                const Row(
+                  children: <Widget>[
+                    Expanded(child: _SkeletonStat()),
+                    _SkeletonStatRule(),
+                    Expanded(child: _SkeletonStat()),
+                    _SkeletonStatRule(),
+                    Expanded(child: _SkeletonStat()),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const AppSection(
+            title: '成员与报名',
+            icon: Icon(LucideIcons.users),
+            items: <Widget>[_SkeletonRow(), _SkeletonRow(), _SkeletonRow()],
+          ),
+          const AppSection(
+            title: '时间与地点',
+            icon: Icon(LucideIcons.calendarDays),
+            items: <Widget>[_SkeletonRow(), _SkeletonRow(), _SkeletonRow()],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SkeletonStat extends StatelessWidget {
+  const _SkeletonStat();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Column(
+      children: <Widget>[
+        SkeletonPill(width: 44, height: 18),
+        SizedBox(height: 6),
+        SkeletonPill(width: 34, height: 10),
+      ],
+    );
+  }
+}
+
+class _SkeletonStatRule extends StatelessWidget {
+  const _SkeletonStatRule();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 1,
+      height: 26,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: ColorScheme.of(context).onSurface.withValues(alpha: 0.07),
+    );
+  }
+}
+
+/// Same metrics as [AppListRow]: 16 side padding, 34 badge, 16 title gap.
+class _SkeletonRow extends StatelessWidget {
+  const _SkeletonRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      child: Row(
+        children: <Widget>[
+          SkeletonPill(width: 34, height: 34),
+          SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                SkeletonPill(width: 108, height: 12),
+                SizedBox(height: 7),
+                SkeletonPill(width: 160, height: 10),
+              ],
+            ),
+          ),
+          SizedBox(width: 12),
+          SkeletonPill(width: 14, height: 14),
         ],
       ),
     );
