@@ -55,16 +55,22 @@ enum AppGlass {
   bool get enabled => this != AppGlass.off;
 }
 
-enum AppTextSize {
-  small(0.92, '小'),
-  standard(1.0, '标准'),
-  large(1.08, '大'),
-  huge(1.18, '特大');
+/// Bounds the text scale slider and the app share.
+const double minAppTextScale = 0.8;
+const double maxAppTextScale = 1.4;
 
-  const AppTextSize(this.scale, this.label);
+/// The font families the appearance page offers. Only names the platform can
+/// resolve are listed; anything else would silently fall back.
+enum AppFontFamily {
+  system('默认', null),
+  sansSerif('无衬线', 'sans-serif'),
+  serif('衬线', 'serif'),
+  monospace('等宽', 'monospace');
 
-  final double scale;
+  const AppFontFamily(this.label, this.family);
+
   final String label;
+  final String? family;
 }
 
 /// How the shell swaps one tab for another.
@@ -94,7 +100,9 @@ class AppAppearance {
     this.seed = AppSeed.green,
     this.colorStyle = ColorStyle.tinted,
     this.glass = AppGlass.standard,
-    this.textSize = AppTextSize.standard,
+    this.fontFamily = AppFontFamily.system,
+    this.customTextScale = false,
+    this.textScale = 1.0,
     this.tabAnimation = AppTabAnimation.slide,
     this.navBarStyle = AppNavBarStyle.floating,
     this.useSystemColor = false,
@@ -105,7 +113,11 @@ class AppAppearance {
   final AppSeed seed;
   final ColorStyle colorStyle;
   final AppGlass glass;
-  final AppTextSize textSize;
+  final AppFontFamily fontFamily;
+
+  /// Takes [textScale] over the system's own scaling when enabled.
+  final bool customTextScale;
+  final double textScale;
   final AppTabAnimation tabAnimation;
   final AppNavBarStyle navBarStyle;
 
@@ -121,7 +133,9 @@ class AppAppearance {
     AppSeed? seed,
     ColorStyle? colorStyle,
     AppGlass? glass,
-    AppTextSize? textSize,
+    AppFontFamily? fontFamily,
+    bool? customTextScale,
+    double? textScale,
     AppTabAnimation? tabAnimation,
     AppNavBarStyle? navBarStyle,
     bool? useSystemColor,
@@ -132,7 +146,9 @@ class AppAppearance {
       seed: seed ?? this.seed,
       colorStyle: colorStyle ?? this.colorStyle,
       glass: glass ?? this.glass,
-      textSize: textSize ?? this.textSize,
+      fontFamily: fontFamily ?? this.fontFamily,
+      customTextScale: customTextScale ?? this.customTextScale,
+      textScale: textScale ?? this.textScale,
       tabAnimation: tabAnimation ?? this.tabAnimation,
       navBarStyle: navBarStyle ?? this.navBarStyle,
       useSystemColor: useSystemColor ?? this.useSystemColor,
@@ -165,11 +181,19 @@ class AppAppearance {
         json['glass'] as String?,
         AppGlass.standard,
       ),
-      textSize: pick(
-        AppTextSize.values,
-        json['textSize'] as String?,
-        AppTextSize.standard,
+      fontFamily: pick(
+        AppFontFamily.values,
+        json['fontFamily'] as String?,
+        AppFontFamily.system,
       ),
+      // Configs without these fields follow the system, the stock behaviour.
+      customTextScale: json['customTextScale'] == true,
+      textScale: switch (json['textScale']) {
+        final num value => value
+            .toDouble()
+            .clamp(minAppTextScale, maxAppTextScale),
+        _ => 1.0,
+      },
       tabAnimation: pick(
         AppTabAnimation.values,
         json['tabAnimation'] as String?,
@@ -190,7 +214,9 @@ class AppAppearance {
     'seed': seed.name,
     'colorStyle': colorStyle.name,
     'glass': glass.name,
-    'textSize': textSize.name,
+    'fontFamily': fontFamily.name,
+    'customTextScale': customTextScale,
+    'textScale': textScale,
     'tabAnimation': tabAnimation.name,
     'navBarStyle': navBarStyle.name,
     'useSystemColor': useSystemColor,
@@ -273,8 +299,6 @@ class AppAppearanceController extends Notifier<AppAppearance> {
       _write(state.copyWith(colorStyle: style));
 
   void setGlass(AppGlass glass) => _write(state.copyWith(glass: glass));
-
-  void setTextSize(AppTextSize size) => _write(state.copyWith(textSize: size));
 
   void setTabAnimation(AppTabAnimation animation) =>
       _write(state.copyWith(tabAnimation: animation));

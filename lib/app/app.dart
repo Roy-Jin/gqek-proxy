@@ -41,9 +41,9 @@ class GqekApp extends ConsumerWidget {
         AppThemeMode.dark => ThemeMode.dark,
         AppThemeMode.system => ThemeMode.system,
       },
-      textScale: appearance.textSize.scale,
-      minTextScale: 0.8,
-      maxTextScale: 1.4,
+      textScale: appearance.customTextScale ? appearance.textScale : null,
+      minTextScale: minAppTextScale,
+      maxTextScale: maxAppTextScale,
       liquidGlass: switch (appearance.glass) {
         AppGlass.off => null,
         AppGlass.standard => LiquidGlassQuality.standard,
@@ -66,6 +66,7 @@ class GqekApp extends ConsumerWidget {
               fontSize: 14,
               color: ColorScheme.of(context).onSurface,
               decoration: TextDecoration.none,
+              fontFamily: appearance.fontFamily.family,
             ),
             // Every button of the app stands on liquid glass.
             child: TonalButtonTheme(

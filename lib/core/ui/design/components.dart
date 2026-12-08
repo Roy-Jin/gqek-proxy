@@ -330,6 +330,7 @@ class AppSliderTile extends StatelessWidget {
     required this.title,
     required this.value,
     required this.onChanged,
+    this.onChangeEnd,
     this.min = 0,
     this.max = 1,
     this.divisions,
@@ -341,6 +342,9 @@ class AppSliderTile extends StatelessWidget {
   final String? subtitle;
   final double value;
   final ValueChanged<double> onChanged;
+
+  /// Fires once the thumb is released, for settings that commit on release.
+  final ValueChanged<double>? onChangeEnd;
   final double min;
   final double max;
   final int? divisions;
@@ -397,6 +401,7 @@ class AppSliderTile extends StatelessWidget {
               max: max,
               divisions: divisions,
               onChanged: onChanged,
+              onChangeEnd: onChangeEnd,
             ),
           ],
         ),

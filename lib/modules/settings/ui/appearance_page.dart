@@ -155,27 +155,6 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
           AppSection(
-            title: '液态玻璃',
-            icon: const GlyphIcon(AppGlyphs.liquidGlass),
-            items: <Widget>[
-              for (final AppGlass glass in AppGlass.values)
-                AppListRow(
-                  leading: MiniScreenThumb(
-                    screen: MiniScreenSketch(
-                      colors: schemeFor(previewBrightness),
-                      glass: glassLevel(glass),
-                    ),
-                  ),
-                  title: glass.label,
-                  isSelected: appearance.glass == glass,
-                  trailing: appearance.glass == glass
-                      ? const SelectionCheck()
-                      : null,
-                  onTap: () => update(appearance.copyWith(glass: glass)),
-                ),
-            ],
-          ),
-          AppSection(
             title: '底栏',
             icon: const GlyphIcon(AppGlyphs.layers),
             items: <Widget>[
@@ -198,40 +177,14 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
           AppSection(
-            title: '文字与动效',
-            icon: const GlyphIcon(AppGlyphs.font),
+            title: '选项卡动画',
+            icon: const GlyphIcon(AppGlyphs.motion),
             items: <Widget>[
-              AppToggleRow(
-                leading: const AppIconBadge(
-                  icon: Icon(LucideIcons.subtitles),
-                ),
-                title: '显示条目副标题',
-                subtitle: '关闭后隐藏各页面条目下方的说明文字',
-                value: appearance.showSubtitles,
-                onChanged: (bool value) =>
-                    update(appearance.copyWith(showSubtitles: value)),
-              ),
-              AppSegmentedTile<AppTextSize>(
-                leading: const AppIconBadge(
-                  icon: GlyphIcon(AppGlyphs.textSize),
-                ),
-                title: '字体大小',
-                subtitle: '整体缩放，列表与表单一起变',
-                segments: const <(AppTextSize, String)>[
-                  (AppTextSize.small, '小'),
-                  (AppTextSize.standard, '标准'),
-                  (AppTextSize.large, '大'),
-                  (AppTextSize.huge, '特大'),
-                ],
-                value: appearance.textSize,
-                onChanged: (AppTextSize size) =>
-                    update(appearance.copyWith(textSize: size)),
-              ),
               AppSegmentedTile<AppTabAnimation>(
                 leading: const AppIconBadge(
                   icon: GlyphIcon(AppGlyphs.motion),
                 ),
-                title: '选项卡动画',
+                title: '切换方式',
                 subtitle: '活动、待办、关于之间的切换方式',
                 segments: const <(AppTabAnimation, String)>[
                   (AppTabAnimation.none, '关闭'),
@@ -244,8 +197,128 @@ class AppearancePage extends ConsumerWidget {
               ),
             ],
           ),
+          AppSection(
+            title: '液态玻璃',
+            icon: const GlyphIcon(AppGlyphs.liquidGlass),
+            items: <Widget>[
+              for (final AppGlass glass in AppGlass.values)
+                AppListRow(
+                  leading: MiniScreenThumb(
+                    screen: MiniScreenSketch(
+                      colors: schemeFor(previewBrightness),
+                      glass: glassLevel(glass),
+                    ),
+                  ),
+                  title: glass.label,
+                  isSelected: appearance.glass == glass,
+                  trailing: appearance.glass == glass
+                      ? const SelectionCheck()
+                      : null,
+                  onTap: () => update(appearance.copyWith(glass: glass)),
+                ),
+            ],
+          ),
+          AppSection(
+            title: '字体',
+            icon: const GlyphIcon(AppGlyphs.font),
+            items: <Widget>[
+              AppOptionsRow<AppFontFamily>(
+                leading: const AppIconBadge(
+                  icon: GlyphIcon(AppGlyphs.font),
+                ),
+                title: '字体样式',
+                value: appearance.fontFamily,
+                options: AppFontFamily.values,
+                textBuilder: (AppFontFamily font) => font.label,
+                onChanged: (AppFontFamily font) =>
+                    update(appearance.copyWith(fontFamily: font)),
+              ),
+            ],
+          ),
+          AppSection(
+            title: '文本缩放',
+            icon: const GlyphIcon(AppGlyphs.textSize),
+            items: <Widget>[
+              AppSegmentedTile<bool>(
+                leading: const AppIconBadge(
+                  icon: GlyphIcon(AppGlyphs.textSize),
+                ),
+                title: '缩放方式',
+                subtitle: '跟随系统字号，或单独调整',
+                segments: const <(bool, String)>[
+                  (false, '跟随系统'),
+                  (true, '自定义'),
+                ],
+                value: appearance.customTextScale,
+                onChanged: (bool value) =>
+                    update(appearance.copyWith(customTextScale: value)),
+              ),
+              if (appearance.customTextScale)
+                _TextScaleSlider(
+                  scale: appearance.textScale,
+                  onChanged: (double value) =>
+                      update(appearance.copyWith(textScale: value)),
+                ),
+            ],
+          ),
+          AppSection(
+            title: '列表',
+            icon: const Icon(LucideIcons.list),
+            items: <Widget>[
+              AppToggleRow(
+                leading: const AppIconBadge(
+                  icon: Icon(LucideIcons.subtitles),
+                ),
+                title: '显示条目副标题',
+                subtitle: '关闭后隐藏各页面条目下方的说明文字',
+                value: appearance.showSubtitles,
+                onChanged: (bool value) =>
+                    update(appearance.copyWith(showSubtitles: value)),
+              ),
+            ],
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// Commits the scale when the thumb is released, so dragging does not repaint
+/// the whole app on every tick.
+class _TextScaleSlider extends StatefulWidget {
+  const _TextScaleSlider({required this.scale, required this.onChanged});
+
+  final double scale;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_TextScaleSlider> createState() => _TextScaleSliderState();
+}
+
+class _TextScaleSliderState extends State<_TextScaleSlider> {
+  static const double _step = 0.05;
+
+  late double _draft = widget.scale;
+
+  @override
+  void didUpdateWidget(_TextScaleSlider oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scale != widget.scale) _draft = widget.scale;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppSliderTile(
+      title: '缩放比例',
+      subtitle: '拖动调整全局文字大小',
+      value: _draft,
+      min: minAppTextScale,
+      max: maxAppTextScale,
+      divisions: ((maxAppTextScale - minAppTextScale) / _step).round(),
+      valueLabel: '${(_draft * 100).round()}%',
+      onChanged: (double value) =>
+          setState(() => _draft = (value * 20).round() / 20),
+      onChangeEnd: widget.onChanged,
     );
   }
 }

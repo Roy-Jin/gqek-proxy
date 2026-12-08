@@ -25,6 +25,7 @@ abstract final class AppTheme {
         brightness: brightness,
         style: appearance.colorStyle,
       ),
+      fontFamily: appearance.fontFamily.family,
     );
   }
 
