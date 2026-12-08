@@ -299,7 +299,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.page + safe.left,
-                context.contentTopPadding,
+                safe.top + 12,
                 AppSpacing.page + safe.right,
                 AppSpacing.section + safe.bottom,
               ),

@@ -67,29 +67,34 @@ class _ConsentActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        border: Border(
-          top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
-        ),
-      ),
+      decoration: BoxDecoration(color: SurfaceLevel.page.colorOf(colors)),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: TonalButton(label: '退出', onPressed: onExit),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: appContentMaxWidth + AppSpacing.page * 2,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
+                vertical: 12,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: onAccept,
-                  child: const Text('同意'),
-                ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: TonalButton(label: '退出', onPressed: onExit),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: onAccept,
+                      child: const Text('同意'),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
