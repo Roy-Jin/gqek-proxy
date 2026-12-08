@@ -58,6 +58,7 @@ class AppearancePage extends ConsumerWidget {
           ThemeLivePreview(
             colors: schemeFor(previewBrightness),
             glass: glassLevel(appearance.glass),
+            floatingBar: appearance.navBarStyle == AppNavBarStyle.floating,
           ),
           AppSection(
             title: '主题模式',
@@ -171,6 +172,28 @@ class AppearancePage extends ConsumerWidget {
                       ? const SelectionCheck()
                       : null,
                   onTap: () => update(appearance.copyWith(glass: glass)),
+                ),
+            ],
+          ),
+          AppSection(
+            title: '底栏',
+            icon: const GlyphIcon(AppGlyphs.layers),
+            items: <Widget>[
+              for (final AppNavBarStyle style in AppNavBarStyle.values)
+                AppListRow(
+                  leading: MiniScreenThumb(
+                    screen: MiniScreenSketch(
+                      colors: schemeFor(previewBrightness),
+                      floatingBar: style == AppNavBarStyle.floating,
+                      glass: glassLevel(appearance.glass),
+                    ),
+                  ),
+                  title: style.label,
+                  isSelected: appearance.navBarStyle == style,
+                  trailing: appearance.navBarStyle == style
+                      ? const SelectionCheck()
+                      : null,
+                  onTap: () => update(appearance.copyWith(navBarStyle: style)),
                 ),
             ],
           ),

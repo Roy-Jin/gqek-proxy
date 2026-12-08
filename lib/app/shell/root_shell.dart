@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../core/ui/app_glyphs.dart';
 import '../../core/ui/design/design.dart';
 import '../../core/ui/scroll_registry.dart';
+import '../../core/ui/toast_service.dart';
 import '../../core/ui/widgets/app_nav_dock.dart';
 import '../../modules/about/ui/about_page.dart';
 import '../../modules/activity/ui/activity_list_page.dart';
@@ -97,9 +98,11 @@ class _RootShellState extends ConsumerState<RootShell>
     final ColorScheme colors = ColorScheme.of(context);
     final bool dark = Theme.brightnessOf(context) == Brightness.dark;
     final Color pageColor = SurfaceLevel.page.colorOf(colors);
-    final AppTabAnimation animation = ref.watch(
-      appAppearanceProvider.select((AppAppearance value) => value.tabAnimation),
-    );
+    final AppAppearance appearance = ref.watch(appAppearanceProvider);
+    final AppTabAnimation animation = appearance.tabAnimation;
+    final bool floatingBar = appearance.navBarStyle == AppNavBarStyle.floating;
+    // Toasts are overlay-based and cannot see the bottom inset scope.
+    ToastService.floatingBar = floatingBar;
     final SystemUiOverlayStyle overlay =
         (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
             .copyWith(statusBarColor: const Color(0x00000000));
@@ -111,7 +114,9 @@ class _RootShellState extends ConsumerState<RootShell>
           fit: StackFit.expand,
           children: <Widget>[
             BottomInsetScope(
-              inset: AppNavDock.insetOf(context),
+              inset: floatingBar
+                  ? AppNavDock.insetOf(context)
+                  : AppNavBar.insetOf(context),
               child: MediaQuery.removePadding(
                 removeBottom: true,
                 removeLeft: true,
@@ -149,11 +154,17 @@ class _RootShellState extends ConsumerState<RootShell>
                 removeLeft: true,
                 removeRight: true,
                 context: context,
-                child: AppNavDock(
-                  destinations: _destinations,
-                  selectedIndex: _index,
-                  onSelected: _onSelected,
-                ),
+                child: floatingBar
+                    ? AppNavDock(
+                        destinations: _destinations,
+                        selectedIndex: _index,
+                        onSelected: _onSelected,
+                      )
+                    : AppNavBar(
+                        destinations: _destinations,
+                        selectedIndex: _index,
+                        onSelected: _onSelected,
+                      ),
               ),
             ),
           ],

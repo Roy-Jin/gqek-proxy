@@ -10,6 +10,7 @@ class ThemeLivePreview extends StatelessWidget {
     required this.colors,
     this.glass = 0,
     this.selected = 0,
+    this.floatingBar = true,
   });
 
   static const double _phoneWidth = 168;
@@ -19,6 +20,9 @@ class ThemeLivePreview extends StatelessWidget {
   /// 0 for a solid dock, 1 for standard glass, 2 for the strongest glass.
   final int glass;
   final int selected;
+
+  /// Whether the mini screen draws the floating dock or the docked bar.
+  final bool floatingBar;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +57,7 @@ class ThemeLivePreview extends StatelessWidget {
                   colors: colors,
                   glass: glass,
                   selected: selected,
+                  floatingBar: floatingBar,
                 ),
               ),
             ),

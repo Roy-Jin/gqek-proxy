@@ -46,3 +46,42 @@ class AppNavDock extends StatelessWidget {
     );
   }
 }
+
+/// The full-width fill tab bar used when the floating dock is turned off.
+class AppNavBar extends StatelessWidget {
+  const AppNavBar({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final List<AppNavDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  /// Matches prism_ui's docked bar height above the bottom safe area.
+  static const double _height = 80;
+
+  /// Space the bar takes at the bottom of the screen, safe area included.
+  static double insetOf(BuildContext context) =>
+      _height + MediaQuery.paddingOf(context).bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationBar(
+      destinations: <NavigationDestination>[
+        for (int index = 0; index < destinations.length; index++)
+          NavigationDestination(
+            icon: AnimatedGlyph(
+              glyph: destinations[index].glyph,
+              filled: index == selectedIndex,
+            ),
+            label: destinations[index].label,
+          ),
+      ],
+      selectedIndex: selectedIndex,
+      onDestinationSelected: onSelected,
+    );
+  }
+}

@@ -78,6 +78,16 @@ enum AppTabAnimation {
   final String label;
 }
 
+/// How the tab bar at the foot of the shell is drawn.
+enum AppNavBarStyle {
+  floating('悬浮'),
+  docked('固定');
+
+  const AppNavBarStyle(this.label);
+
+  final String label;
+}
+
 class AppAppearance {
   const AppAppearance({
     this.themeMode = AppThemeMode.system,
@@ -86,6 +96,7 @@ class AppAppearance {
     this.glass = AppGlass.standard,
     this.textSize = AppTextSize.standard,
     this.tabAnimation = AppTabAnimation.slide,
+    this.navBarStyle = AppNavBarStyle.floating,
     this.useSystemColor = false,
     this.showSubtitles = false,
   });
@@ -96,6 +107,7 @@ class AppAppearance {
   final AppGlass glass;
   final AppTextSize textSize;
   final AppTabAnimation tabAnimation;
+  final AppNavBarStyle navBarStyle;
 
   /// Seeds the palette from the wallpaper's own accent when enabled and the
   /// platform has one; otherwise [seed] keeps its colour (苔绿 by default).
@@ -111,6 +123,7 @@ class AppAppearance {
     AppGlass? glass,
     AppTextSize? textSize,
     AppTabAnimation? tabAnimation,
+    AppNavBarStyle? navBarStyle,
     bool? useSystemColor,
     bool? showSubtitles,
   }) {
@@ -121,6 +134,7 @@ class AppAppearance {
       glass: glass ?? this.glass,
       textSize: textSize ?? this.textSize,
       tabAnimation: tabAnimation ?? this.tabAnimation,
+      navBarStyle: navBarStyle ?? this.navBarStyle,
       useSystemColor: useSystemColor ?? this.useSystemColor,
       showSubtitles: showSubtitles ?? this.showSubtitles,
     );
@@ -161,6 +175,11 @@ class AppAppearance {
         json['tabAnimation'] as String?,
         AppTabAnimation.slide,
       ),
+      navBarStyle: pick(
+        AppNavBarStyle.values,
+        json['navBarStyle'] as String?,
+        AppNavBarStyle.floating,
+      ),
       useSystemColor: json['useSystemColor'] == true,
       showSubtitles: json['showSubtitles'] == true,
     );
@@ -173,6 +192,7 @@ class AppAppearance {
     'glass': glass.name,
     'textSize': textSize.name,
     'tabAnimation': tabAnimation.name,
+    'navBarStyle': navBarStyle.name,
     'useSystemColor': useSystemColor,
     'showSubtitles': showSubtitles,
   };

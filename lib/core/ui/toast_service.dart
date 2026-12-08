@@ -5,6 +5,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import 'app_glyphs.dart';
+import 'widgets/app_nav_dock.dart';
 
 enum ToastTone { info, success, error }
 
@@ -15,6 +16,9 @@ class ToastService {
 
   static OverlayEntry? _entry;
   static Timer? _timer;
+
+  /// Kept in sync by the root shell so toasts clear whichever bar it shows.
+  static bool floatingBar = true;
 
   static void info(String message) => show(message);
 
@@ -46,7 +50,11 @@ class ToastService {
         return Positioned(
           left: 16,
           right: 16,
-          bottom: NavigationDock.insetOf(context) + 12,
+          bottom:
+              (floatingBar
+                  ? NavigationDock.insetOf(context)
+                  : AppNavBar.insetOf(context)) +
+              12,
           child: IgnorePointer(
             child: Surface(
               color: colors.inverseSurface,
