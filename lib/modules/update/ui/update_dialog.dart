@@ -247,7 +247,7 @@ class _AvailableContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme colors = ColorScheme.of(context);
     final UpdateController controller = ref.read(updateProvider.notifier);
-    final String notes = _dialogNotes(release.notes);
+    final String notes = releaseChangeNotes(release.notes);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -389,17 +389,6 @@ class _AvailableContent extends ConsumerWidget {
         );
     }
   }
-}
-
-/// Release notes cut down to the change list: the install-package table and
-/// checksum notes are noise inside the update dialog.
-String _dialogNotes(String notes) {
-  final List<String> lines = notes.trim().split('\n');
-  final int cut = lines.indexWhere(
-    (String line) => line.trim().startsWith('## 安装包'),
-  );
-  final String body = cut < 0 ? notes : lines.take(cut).join('\n');
-  return body.trim();
 }
 
 /// Collapsible release notes; kept closed so the dialog stays compact.

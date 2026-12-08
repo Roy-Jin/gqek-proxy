@@ -129,7 +129,7 @@ class _ReleaseCardState extends State<_ReleaseCard> {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final ReleaseInfo release = widget.release;
-    final String notes = release.notes.trim();
+    final String notes = releaseChangeNotes(release.notes);
     final String date = _formatDate(release.publishedAt);
 
     return AppCard(

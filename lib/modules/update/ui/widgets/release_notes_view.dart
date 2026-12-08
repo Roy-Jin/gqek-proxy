@@ -2,6 +2,17 @@ import 'package:flutter/widgets.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:prism_ui/prism_ui.dart';
 
+/// Cuts a release body down to its change list. The install-package table and
+/// checksum notes below it are noise for in-app readers.
+String releaseChangeNotes(String notes) {
+  final List<String> lines = notes.trim().split('\n');
+  final int cut = lines.indexWhere(
+    (String line) => RegExp(r'^#{2,}\s*安装包').hasMatch(line.trim()),
+  );
+  final String body = cut < 0 ? notes : lines.take(cut).join('\n');
+  return body.trim();
+}
+
 /// Renders GitHub-flavored Markdown from a release body with the app theme.
 ///
 /// Only the constructs that show up in release notes are supported; anything
