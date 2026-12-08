@@ -870,17 +870,30 @@ class _CreateActivityFormPageState
               label: teacher.label,
             ),
         ]);
-      _team = snapshot.teamId.isEmpty
+      final ActivityTeamOption? restoredTeam = snapshot.teamId.isEmpty
           ? null
           : ActivityTeamOption(
               teamId: snapshot.teamId,
               teamName: snapshot.teamName,
             );
-      _dept = snapshot.deptId.isEmpty
+      final ActivityDeptOption? restoredDept = snapshot.deptId.isEmpty
           ? null
           : ActivityDeptOption(
               deptId: snapshot.deptId,
               deptName: snapshot.deptName,
+            );
+      // Reuse the loaded list entry so a restored host keeps its logo.
+      _team = restoredTeam == null
+          ? null
+          : _teams.firstWhere(
+              (ActivityTeamOption item) => item.teamId == restoredTeam.teamId,
+              orElse: () => restoredTeam,
+            );
+      _dept = restoredDept == null
+          ? null
+          : _depts.firstWhere(
+              (ActivityDeptOption item) => item.deptId == restoredDept.deptId,
+              orElse: () => restoredDept,
             );
       _classify = snapshot.classifyId.isEmpty
           ? null
