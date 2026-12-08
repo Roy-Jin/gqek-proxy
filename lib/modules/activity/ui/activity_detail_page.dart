@@ -405,7 +405,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     final Widget scroll = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: <Widget>[
-        SliverToBoxAdapter(child: _HeroCover(cover: _cover)),
+        SliverToBoxAdapter(
+          child: _HeroCover(
+            cover: _cover,
+            cultural: (_resolvedTab ?? widget.tab) == ActivityTab.sports,
+          ),
+        ),
         if (detail != null)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
@@ -950,9 +955,10 @@ class _SkeletonRow extends StatelessWidget {
 /// Cover fading into the page: the bar stays legible on bright photos and the
 /// glass card below reads as a pane lifted off the image.
 class _HeroCover extends StatelessWidget {
-  const _HeroCover({required this.cover});
+  const _HeroCover({required this.cover, required this.cultural});
 
   final String cover;
+  final bool cultural;
 
   @override
   Widget build(BuildContext context) {
@@ -962,7 +968,7 @@ class _HeroCover extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          _ActivityCover(url: cover),
+          _ActivityCover(url: cover, cultural: cultural),
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -1259,9 +1265,10 @@ class _Chevron extends StatelessWidget {
 }
 
 class _ActivityCover extends StatelessWidget {
-  const _ActivityCover({required this.url});
+  const _ActivityCover({required this.url, required this.cultural});
 
   final String url;
+  final bool cultural;
 
   @override
   Widget build(BuildContext context) {
@@ -1271,7 +1278,7 @@ class _ActivityCover extends StatelessWidget {
             color: colors.primaryContainer,
             alignment: Alignment.center,
             child: GlyphIcon(
-              AppGlyphs.sparkle,
+              cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
               size: 26,
               color: colors.onPrimaryContainer.withValues(alpha: 0.7),
             ),

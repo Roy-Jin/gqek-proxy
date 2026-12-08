@@ -1531,6 +1531,7 @@ class _CreateActivityFormPageState
                     padding: const EdgeInsets.all(16),
                     child: _CoverField(
                       cover: _cover,
+                      cultural: _cultural,
                       uploading: _uploadingCover,
                       onPick: _pickCover,
                       onRemove: _removeCover,
@@ -1873,6 +1874,7 @@ class _NumberRow extends StatelessWidget {
 class _CoverField extends StatelessWidget {
   const _CoverField({
     required this.cover,
+    required this.cultural,
     required this.uploading,
     required this.onPick,
     required this.onRemove,
@@ -1881,6 +1883,7 @@ class _CoverField extends StatelessWidget {
   static const double _size = 96;
 
   final OSSFileInfo? cover;
+  final bool cultural;
   final bool uploading;
   final VoidCallback onPick;
   final VoidCallback onRemove;
@@ -1924,7 +1927,9 @@ class _CoverField extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
                             GlyphIcon(
-                              AppGlyphs.photos,
+                              cultural
+                                  ? AppGlyphs.palette
+                                  : AppGlyphs.photos,
                               size: 24,
                               color: colors.onSurfaceVariant,
                             ),

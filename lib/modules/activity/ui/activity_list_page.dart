@@ -533,7 +533,10 @@ class _ActivityCard extends StatelessWidget {
               child: SizedBox(
                 width: _cover,
                 height: _cover,
-                child: _ActivityCover(url: item.activityAvatarUrl),
+                child: _ActivityCover(
+                  url: item.activityAvatarUrl,
+                  cultural: tab == ActivityTab.sports,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -643,9 +646,10 @@ class _ActivityCard extends StatelessWidget {
 }
 
 class _ActivityCover extends StatelessWidget {
-  const _ActivityCover({required this.url});
+  const _ActivityCover({required this.url, required this.cultural});
 
   final String url;
+  final bool cultural;
 
   @override
   Widget build(BuildContext context) {
@@ -655,7 +659,7 @@ class _ActivityCover extends StatelessWidget {
         color: colors.primaryContainer,
         alignment: Alignment.center,
         child: GlyphIcon(
-          AppGlyphs.sparkle,
+          cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
           size: 26,
           color: colors.onPrimaryContainer.withValues(alpha: 0.7),
         ),
