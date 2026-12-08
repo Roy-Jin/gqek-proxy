@@ -33,7 +33,6 @@ class SessionState {
     this.loginMethod = '',
     this.user,
     this.scope,
-    this.pending,
   });
 
   final String token;
@@ -45,21 +44,10 @@ class SessionState {
   /// Which activity types the account may create; null until resolved.
   final UserScope? scope;
 
-  /// The session parked while the reader adds another account.
-  ///
-  /// Adding an account used to drop the current token entirely, so switching
-  /// back to a saved account left the reader signed out. The parked session is
-  /// kept here and replaced once the new account signs in.
-  final Map<String, dynamic>? pending;
-
-  bool get addingAccount => pending != null;
-
   factory SessionState.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? user = (json['user'] as Map?)
         ?.cast<String, dynamic>();
     final Map<String, dynamic>? scope = (json['scope'] as Map?)
-        ?.cast<String, dynamic>();
-    final Map<String, dynamic>? pending = (json['pending'] as Map?)
         ?.cast<String, dynamic>();
     return SessionState(
       token: (json['token'] as String?) ?? '',
@@ -68,7 +56,6 @@ class SessionState {
       loginMethod: (json['loginMethod'] as String?) ?? '',
       user: user == null ? null : UserBrief.fromJson(user),
       scope: scope == null ? null : UserScope.fromJson(scope),
-      pending: pending,
     );
   }
 
@@ -80,7 +67,6 @@ class SessionState {
     'user': user?.toJson(),
     'scope': scope?.toJson(),
     'isOnline': true,
-    if (pending != null) 'pending': pending,
   };
 
   SessionState copyWith({
@@ -91,8 +77,6 @@ class SessionState {
     UserBrief? user,
     UserScope? scope,
     bool clearUser = false,
-    Map<String, dynamic>? pending,
-    bool clearPending = false,
   }) {
     return SessionState(
       token: token ?? this.token,
@@ -101,7 +85,6 @@ class SessionState {
       loginMethod: loginMethod ?? this.loginMethod,
       user: clearUser ? null : (user ?? this.user),
       scope: scope ?? this.scope,
-      pending: clearPending ? null : (pending ?? this.pending),
     );
   }
 }
@@ -153,7 +136,6 @@ class SessionController extends Notifier<SessionState> {
       scope: scope,
       isAuthed: true,
       authChecked: true,
-      clearPending: true,
     );
     _persist();
     rememberCurrent();
@@ -251,20 +233,10 @@ class SessionController extends Notifier<SessionState> {
       scope: scope,
       isAuthed: true,
       authChecked: true,
-      clearPending: true,
     );
     _persist();
     _accounts.remember(user, account.token, account.loginMethod);
     _bumpReload();
-  }
-
-  /// Parks the current session and shows the login page for a new account.
-  void beginAddAccount() {
-    if (state.token.isEmpty || state.addingAccount) return;
-    rememberCurrent();
-    final Map<String, dynamic> parked = state.toJson();
-    state = SessionState(authChecked: true, pending: parked);
-    _persist();
   }
 
   /// Validate the persisted token on boot; mirrors App.vue's checkAuth().

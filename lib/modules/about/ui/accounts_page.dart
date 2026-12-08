@@ -20,6 +20,7 @@ import '../../../core/utils/error_message.dart';
 import '../../auth/domain/saved_account.dart';
 import '../../auth/state/accounts_controller.dart';
 import '../../auth/state/session_controller.dart';
+import '../../auth/ui/login_page.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/about_api.dart';
 import '../domain/org_info.dart';
@@ -359,8 +360,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
 
   void _addAccount() {
     setState(() => _switchError = '');
-    ref.read(sessionProvider.notifier).beginAddAccount();
-    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    // Pushed above the shell so the current account keeps its session while
+    // the new one is entered.
+    BaseNavigator.push<void>(context, const LoginPage(adding: true));
   }
 
   Future<void> _logout() async {

@@ -17,6 +17,7 @@ import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
+import '../../about/ui/project_page.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
 import '../domain/user_brief.dart';
@@ -27,7 +28,11 @@ import '../state/session_controller.dart';
 enum _LoginMode { key, account }
 
 class LoginPage extends ConsumerStatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({super.key, this.adding = false});
+
+  /// True when pushed above the shell to add another account; the current
+  /// session stays signed in until the new one succeeds.
+  final bool adding;
 
   @override
   ConsumerState<LoginPage> createState() => _LoginPageState();
@@ -130,6 +135,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .loginWithUser(user, token: token, method: 'key', scope: scope);
       _cacheAvatar(user.avatar);
       ToastService.success('登录成功，欢迎回来');
+      _closeIfAdding();
     } on NoMembershipException {
       if (!mounted) return;
       await _showNoMembership();
@@ -207,6 +213,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .loginWithUser(user, token: token, method: 'account', scope: scope);
       _cacheAvatar(user.avatar);
       ToastService.success('登录成功，欢迎回来');
+      _closeIfAdding();
     } on NoMembershipException {
       if (!mounted) return;
       _code.clear();
@@ -239,6 +246,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     unawaited(ref.read(ossServiceProvider).resolveUrls(<String>[avatar]));
   }
 
+  /// Leaves the add-account page once the new session is committed; the shell
+  /// below has already rebuilt around the new account.
+  void _closeIfAdding() {
+    if (!widget.adding) return;
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) navigator.pop();
+  }
+
   Future<void> _switchTo(SavedAccount account) async {
     if (_switchingId.isNotEmpty) return;
     setState(() {
@@ -264,75 +279,74 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final List<SavedAccount> saved = ref.watch(accountsProvider);
-    final SessionState session = ref.watch(sessionProvider);
-    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bool adding = session.addingAccount;
+    final bool adding = widget.adding;
+    final EdgeInsets safe = MediaQuery.paddingOf(context);
 
-    return Surface(
-      color: SurfaceLevel.page.colorOf(colors),
-      child: Stack(
+    return AppPageScaffold(
+      title: '',
+      actions: <Widget>[
+        AppBarIconButton(
+          icon: const GlyphIcon(AppGlyphs.info),
+          tooltip: '关于项目',
+          onPressed: () =>
+              BaseNavigator.push<void>(context, const ProjectPage()),
+        ),
+      ],
+      body: Stack(
         children: <Widget>[
           const Positioned.fill(child: IgnorePointer(child: _LoginBackdrop())),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: keyboardInset),
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.page,
-                    12,
-                    AppSpacing.page,
-                    AppSpacing.section,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        const Center(child: _LoginMark()),
-                        const SizedBox(height: 18),
-                        Text(
-                          adding ? '添加账号' : AppConfig.appName,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          adding ? '添加后可在「关于 → 账号」中一键切换' : '组织负责人专用 · 第二课堂管理',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.5,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.section),
-                        _buildFormCard(),
-                        if (saved.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: AppSpacing.section),
-                          _buildSavedAccounts(saved),
-                        ],
-                        const SizedBox(height: AppSpacing.section),
-                        Text(
-                          '登录态仅保存在本机，不会上传到任何第三方服务',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            height: 1.5,
-                            color: colors.onSurfaceVariant.withValues(
-                              alpha: 0.75,
-                            ),
-                          ),
-                        ),
-                      ],
+          Center(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.page + safe.left,
+                context.contentTopPadding,
+                AppSpacing.page + safe.right,
+                AppSpacing.section + safe.bottom,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    const Center(child: _LoginMark()),
+                    const SizedBox(height: 18),
+                    Text(
+                      adding ? '添加账号' : AppConfig.appName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: colors.onSurface,
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Text(
+                      adding ? '添加后可在「关于 → 账号」中一键切换' : '组织（团队）负责人专用 · 第二课堂管理',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.section),
+                    _buildFormCard(),
+                    if (!adding && saved.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: AppSpacing.section),
+                      _buildSavedAccounts(saved),
+                    ],
+                    const SizedBox(height: AppSpacing.section),
+                    Text(
+                      '登录态仅保存在本机，不会上传到任何第三方服务',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: colors.onSurfaceVariant.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

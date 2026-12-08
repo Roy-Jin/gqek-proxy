@@ -73,7 +73,10 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
   }
 
   void _handleLogoTap() {
-    if (ref.read(debugUnlockedProvider)) return;
+    if (ref.read(debugUnlockedProvider)) {
+      BaseNavigator.push(context, const DebugHomePage());
+      return;
+    }
     _logoTapTimer?.cancel();
     _logoTaps++;
     if (_logoTaps >= _developerTapTarget) {
