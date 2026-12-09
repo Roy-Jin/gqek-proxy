@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
@@ -573,20 +574,24 @@ class _CreateActivityFormPageState
   Future<void> _useHostLogo() async {
     if (_applyingLogo || _uploadingCover || _submitting) return;
     final String label = _cultural ? '组织' : '团队';
-    final String sourceUrl = (_cultural ? _dept?.avatar : _team?.avatar) ?? '';
-    String ossId = (_cultural ? _dept?.avatarOssId : _team?.avatarOssId) ?? '';
-    String displayUrl = sourceUrl;
-    if (ossId.isEmpty && sourceUrl.isEmpty) return;
+    final String rawAvatar = (_cultural ? _dept?.avatar : _team?.avatar) ?? '';
+    final String avatarOssId =
+        (_cultural ? _dept?.avatarOssId : _team?.avatarOssId) ?? '';
+    if (rawAvatar.isEmpty && avatarOssId.isEmpty) return;
 
+    final String sourceUrl = _absoluteLogoUrl(rawAvatar);
+    String ossId = avatarOssId;
+    String displayUrl = sourceUrl;
     setState(() => _applyingLogo = true);
     try {
       if (ossId.isEmpty) {
-        ossId = ref.read(ossServiceProvider).cachedId(sourceUrl);
+        final String cached = ref.read(ossServiceProvider).cachedId(sourceUrl);
+        if (cached.isNotEmpty && await _ossIdExists(cached)) ossId = cached;
       }
       if (ossId.isEmpty) {
         final OSSFileInfo uploaded = await _uploadLogoFromUrl(sourceUrl);
         ossId = uploaded.ossId;
-        if (uploaded.url.isNotEmpty) displayUrl = uploaded.url;
+        if (_isRemoteUrl(uploaded.url)) displayUrl = uploaded.url;
         ref.read(ossServiceProvider).rememberId(sourceUrl, ossId);
       }
       // The host may only expose an OSS id, so resolve it for the preview.
@@ -622,8 +627,26 @@ class _CreateActivityFormPageState
     }
   }
 
+  /// A remembered upload can be stale, so confirm the id still resolves before
+  /// reusing it; otherwise the created activity would reference a dead file.
+  Future<bool> _ossIdExists(String ossId) async {
+    try {
+      final ApiResult result = await _api.listOssByIds(<String>[ossId]);
+      result.ensureSuccess();
+      final Object? payload = result.payload;
+      if (payload is! List) return false;
+      for (final Object? item in payload) {
+        if (item is Map && jsonText(item['ossId']) == ossId) return true;
+      }
+    } catch (_) {
+      // Fall through so a fresh copy is uploaded instead.
+    }
+    return false;
+  }
+
   /// Downloads a logo that only has a URL and stores it as an OSS file.
   Future<OSSFileInfo> _uploadLogoFromUrl(String url) async {
+    if (!_isRemoteUrl(url)) throw Exception('LOGO 地址无效');
     final Dio dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 10),
@@ -632,15 +655,21 @@ class _CreateActivityFormPageState
     );
     final Response<List<int>> response = await dio.get<List<int>>(
       url,
-      options: Options(responseType: ResponseType.bytes),
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: <String, Object?>{'Accept': 'image/*'},
+      ),
     );
     final List<int>? data = response.data;
     if (data == null || data.isEmpty) throw Exception('LOGO 下载失败');
     if (data.length > _maxFileBytes) throw Exception('LOGO 超过 10MB');
 
+    // Re-encode so the stored file always matches its extension and decodes on
+    // every client, even when the source is a compressed or mislabeled variant.
+    final Uint8List png = await _normalizeLogoBytes(Uint8List.fromList(data));
     final ApiResult result = await _api.uploadAttachment(
-      fileName: _logoFileName(url),
-      bytes: Uint8List.fromList(data),
+      fileName: 'logo.png',
+      bytes: png,
     );
     result.ensureSuccess();
     final Map<String, dynamic>? payload = jsonMap(result.payload);
@@ -650,11 +679,38 @@ class _CreateActivityFormPageState
     return parsed;
   }
 
-  String _logoFileName(String url) {
-    final String path = Uri.tryParse(url)?.path ?? '';
-    final int dot = path.lastIndexOf('.');
-    final String ext = dot >= 0 ? path.substring(dot) : '.png';
-    return 'logo$ext';
+  /// Decodes the downloaded image and re-encodes it as PNG.
+  static Future<Uint8List> _normalizeLogoBytes(Uint8List bytes) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(bytes);
+      image = (await codec.getNextFrame()).image;
+      final ByteData? data = await image.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (data == null) throw Exception('LOGO 转换失败');
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } catch (_) {
+      throw Exception('LOGO 图片格式不受支持');
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
+  }
+
+  /// Server logos may be absolute, protocol-relative or anchored at the API
+  /// host; normalize them so both the download and the preview work.
+  static String _absoluteLogoUrl(String raw) {
+    if (raw.isEmpty) return '';
+    if (_isRemoteUrl(raw)) return raw;
+    if (raw.startsWith('//')) return 'https:$raw';
+    final Uri base = Uri.parse(AppConfig.apiBaseUrl);
+    final String basePath = base.path.replaceAll(RegExp(r'/+$'), '');
+    if (basePath.isNotEmpty && raw.startsWith('$basePath/')) {
+      return '${base.origin}$raw';
+    }
+    return raw.startsWith('/') ? '${base.origin}$raw' : '${base.origin}/$raw';
   }
 
   static bool _isRemoteUrl(String value) =>

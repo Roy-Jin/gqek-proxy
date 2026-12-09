@@ -43,7 +43,7 @@ class ActivityTeamOption {
       teamId: jsonText(json['teamId']),
       teamName: jsonText(json['teamName']),
       avatar: avatar,
-      avatarOssId: _isRemoteAvatar(avatar) ? '' : avatar,
+      avatarOssId: _isOssId(avatar) ? avatar : '',
     );
   }
 }
@@ -84,7 +84,7 @@ class ActivityDeptOption {
       memberFlag: _readInt(json['memberFlag']),
       identity: _readInt(json['identity']),
       avatar: avatarUrl.isNotEmpty ? avatarUrl : avatarOssId,
-      avatarOssId: _isRemoteAvatar(avatarOssId) ? '' : avatarOssId,
+      avatarOssId: _isOssId(avatarOssId) ? avatarOssId : '',
     );
   }
 
@@ -153,5 +153,7 @@ class ActivityUserCandidate {
   }
 }
 
-bool _isRemoteAvatar(String value) =>
-    value.startsWith('http://') || value.startsWith('https://');
+/// Servers describe a logo either as a plain OSS id or as a URL (absolute or
+/// host-relative). Only the former can be submitted as a poster id directly.
+bool _isOssId(String value) =>
+    value.isNotEmpty && !value.contains('/') && !value.contains(':');
