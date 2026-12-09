@@ -32,8 +32,8 @@ Future<void> _confirmCancelDownload(
   await controller.cancelDownload();
 }
 
-/// Startup/manual entry. The automatic path runs only when "启动时自动检查更新"
-/// is on: it downloads any update silently and never opens a dialog on
+/// Startup/manual entry. The automatic path runs only when auto checks are
+/// enabled: it downloads any update silently and never opens a dialog on
 /// detection — the ready prompt appears once the APK has finished downloading.
 /// A manual check never starts the download; the dialog offers "立即下载".
 Future<void> maybeCheckForUpdates(

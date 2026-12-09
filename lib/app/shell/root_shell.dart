@@ -62,7 +62,7 @@ class _RootShellState extends ConsumerState<RootShell>
     _lifecycle = AppLifecycleListener(
       onResume: () {
         if (!mounted) return;
-        unawaited(ref.read(updateProvider.notifier).autoCheckIfDue());
+        unawaited(ref.read(updateProvider.notifier).onAppResume());
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {

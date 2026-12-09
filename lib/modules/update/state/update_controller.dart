@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
@@ -72,10 +73,13 @@ class UpdateController extends Notifier<UpdateState> {
   int _attemptGeneration = 0;
 
   /// How often the background-return check is allowed to hit the network.
-  static const Duration _autoCheckInterval = Duration(hours: 6);
+  static const Duration _autoCheckInterval = Duration(minutes: 30);
 
   /// Version whose ready prompt was already delivered in this session.
   String _readyPromptedVersion = '';
+
+  /// Set while a package restored at startup waits for the startup lookup.
+  bool _restoredReadyAwaitingCheck = false;
 
   /// Last time any check ran; guards the throttled auto check.
   DateTime? _lastCheckAt;
@@ -132,7 +136,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// leaves the download to the dialog's "立即下载" action.
   Future<void> check({bool autoDownload = false}) async {
     if (state.phase == UpdatePhase.checking) return;
-    _lastCheckAt = DateTime.now();
+    if (state.downloadPhase == DownloadPhase.installing) return;
     state = state.copyWith(
       phase: UpdatePhase.checking,
       error: '',
@@ -153,6 +157,9 @@ class UpdateController extends Notifier<UpdateState> {
       final ReleaseInfo release = await _api.fetchLatest(
         includePrerelease: state.settings.prereleaseEnabled,
       );
+      // Only a completed lookup consumes the throttle; a failed attempt retries
+      // on the next resume instead of staying silent for the whole window.
+      _lastCheckAt = DateTime.now();
       final ReleaseAsset? asset = release.assetForAbi(abis);
       final bool newer = compareVersions(release.version, version) > 0;
 
@@ -192,20 +199,129 @@ class UpdateController extends Notifier<UpdateState> {
         phase: UpdatePhase.error,
         error: errorMessage(error),
       );
+    } finally {
+      // A package restored at startup is announced once the lookup resolved.
+      // An error must still prompt, otherwise the ready APK would be lost.
+      if (_restoredReadyAwaitingCheck) {
+        _restoredReadyAwaitingCheck = false;
+        if (state.downloadPhase == DownloadPhase.ready &&
+            !state.readyPrompt &&
+            state.downloadedVersion != _readyPromptedVersion) {
+          state = state.copyWith(readyPrompt: true);
+        }
+      }
     }
   }
 
-  /// Re-checks when the app returns from the background. Throttled, and it
-  /// never disturbs an ongoing or finished download.
+  /// Re-checks when the app returns from the background. Throttled; it never
+  /// disturbs an ongoing download, and a finished package is only replaced when
+  /// a newer release exists so the user lands on the latest version directly.
   Future<void> autoCheckIfDue() async {
     if (!state.settings.autoCheckEnabled) return;
     if (state.phase == UpdatePhase.checking || state.isBusy) return;
-    if (state.downloadPhase == DownloadPhase.ready) return;
     final DateTime? last = _lastCheckAt;
     if (last != null && DateTime.now().difference(last) < _autoCheckInterval) {
       return;
     }
     await check(autoDownload: true);
+  }
+
+  /// Entry point when the app comes back from the background. The native
+  /// downloader keeps working while the UI is suspended, so sync with it first
+  /// and announce a finished package before running the throttled check. A
+  /// failed automatic download is retried right away instead of waiting for
+  /// the throttle window.
+  Future<void> onAppResume() async {
+    await _syncBackgroundDownload();
+    if (state.downloadPhase == DownloadPhase.failed &&
+        state.settings.autoCheckEnabled) {
+      await check(autoDownload: true);
+      return;
+    }
+    await autoCheckIfDue();
+  }
+
+  /// Aligns the UI with a task that kept running in the background.
+  Future<void> _syncBackgroundDownload() async {
+    if (_disposed) return;
+    // The controller is already driving this transfer; leave it alone.
+    if (_prepareToken != null ||
+        _pollBusy ||
+        _switchingLine ||
+        state.downloadPhase == DownloadPhase.installing) {
+      return;
+    }
+    final DownloadSnapshot snapshot =
+        await NativeService.updateDownloadProgress();
+    if (_disposed || snapshot.fileName.isEmpty) return;
+
+    if (snapshot.isSuccess) {
+      _attemptGeneration++;
+      _resetAttempt();
+      // The installer may have replaced the app while the UI was suspended.
+      final String installed = await NativeService.appVersion();
+      if (_disposed) return;
+      if (installed.isNotEmpty && installed != state.currentVersion) {
+        state = state.copyWith(currentVersion: installed);
+      }
+      if (installed.isNotEmpty &&
+          snapshot.version.isNotEmpty &&
+          compareVersions(snapshot.version, installed) <= 0) {
+        // The package was already installed; drop the leftover file.
+        await NativeService.clearUpdateDownloads();
+        if (state.downloadPhase == DownloadPhase.ready) {
+          state = state.copyWith(
+            downloadPhase: DownloadPhase.idle,
+            clearProgress: true,
+            downloadedBytes: 0,
+            fileName: '',
+            downloadedVersion: '',
+            readyPrompt: false,
+          );
+        }
+        return;
+      }
+      state = state.copyWith(
+        downloadPhase: DownloadPhase.ready,
+        fileName: snapshot.fileName,
+        downloadedVersion: snapshot.version,
+        downloadProgress: 1,
+        downloadedBytes: snapshot.total,
+        totalBytes: snapshot.total,
+        // Every return to the foreground re-offers a package that has not been
+        // installed yet; dismissing only silences the current session.
+        readyPrompt: true,
+      );
+      return;
+    }
+
+    if (!snapshot.isActive) return;
+    if (state.downloadPhase == DownloadPhase.downloading &&
+        state.fileName == snapshot.fileName) {
+      // The existing poll loop still owns this task; just refresh progress.
+      state = state.copyWith(
+        downloadProgress: snapshot.progress,
+        downloadedBytes: snapshot.downloaded,
+        totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
+      );
+      if (_pollTimer == null) {
+        _beginAttemptWindow();
+        _startPolling(_attemptGeneration, snapshot.fileName, snapshot.version);
+      }
+      return;
+    }
+    _attemptGeneration++;
+    _beginAttemptWindow();
+    state = state.copyWith(
+      downloadPhase: DownloadPhase.downloading,
+      fileName: snapshot.fileName,
+      downloadedVersion: snapshot.version,
+      downloadProgress: snapshot.progress,
+      downloadedBytes: snapshot.downloaded,
+      totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
+      downloadError: '',
+    );
+    _startPolling(_attemptGeneration, snapshot.fileName, snapshot.version);
   }
 
   /// Download start shared by the automatic path and a manual retry.
@@ -244,6 +360,8 @@ class UpdateController extends Notifier<UpdateState> {
       return;
     }
     if (failure == 'file_not_found') {
+      // Drop the stale native record so the missing APK is not offered again.
+      await NativeService.clearUpdateDownloads();
       state = state.copyWith(
         downloadPhase: DownloadPhase.failed,
         clearProgress: true,
@@ -365,17 +483,33 @@ class UpdateController extends Notifier<UpdateState> {
         await NativeService.clearUpdateDownloads();
         return;
       }
+      final bool defer = _deferRestoredPrompt();
       state = state.copyWith(
         downloadPhase: DownloadPhase.ready,
         fileName: snapshot.fileName,
         downloadedVersion: snapshot.version,
         downloadProgress: 1,
         downloadedBytes: snapshot.total,
-        // A finished APK from an earlier session is always announced.
-        readyPrompt: true,
         totalBytes: snapshot.total,
+        readyPrompt:
+            state.readyPrompt ||
+            (!defer && snapshot.version != _readyPromptedVersion),
       );
     }
+  }
+
+  /// True when a restored package should wait for the startup lookup, which is
+  /// either running or about to start. A finished or failed lookup announces
+  /// immediately instead.
+  bool _deferRestoredPrompt() {
+    if (!state.settings.autoCheckEnabled) return false;
+    final UpdatePhase phase = state.phase;
+    if (phase != UpdatePhase.idle && phase != UpdatePhase.checking) {
+      return false;
+    }
+    if (state.downloadPhase != DownloadPhase.idle) return false;
+    _restoredReadyAwaitingCheck = true;
+    return true;
   }
 
   /// Aligns the UI with what the native downloader already holds. Only the
@@ -634,26 +768,40 @@ class UpdateController extends Notifier<UpdateState> {
     }
 
     final DateTime now = DateTime.now();
+    final bool foreground =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    // Time spent in the background must not count against a line: the system
+    // throttles the app while the native download keeps running.
+    if (!foreground) _beginAttemptWindow();
     final DateTime startedAt = _attemptStartedAt ?? now;
+    final int downloaded = snapshot.downloaded;
+
+    if (snapshot.status == DownloadSnapshot.paused) {
+      // The system pauses transfers waiting for a network and resumes them on
+      // its own, so a pause is neither a stall nor a dead line.
+      _trackProgress(downloaded, now);
+      state = state.copyWith(
+        downloadPhase: DownloadPhase.downloading,
+        downloadedBytes: downloaded,
+        totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
+      );
+      return;
+    }
 
     // The native row may briefly be missing right after enqueueing; a hidden
     // download also drops its row when it finishes, so wait before judging.
     if (snapshot.status < 0) {
-      if (now.difference(startedAt) >= _snapshotGrace) {
+      if (foreground && now.difference(startedAt) >= _snapshotGrace) {
         unawaited(_nextCandidate(generation));
       }
       return;
     }
 
-    final int downloaded = snapshot.downloaded;
-    if (downloaded > _lastProgressBytes) {
-      _lastProgressBytes = downloaded;
-      if (downloaded > 0) _lastProgressAt = now;
-    }
+    _trackProgress(downloaded, now);
     final DateTime anchor = _lastProgressAt ?? startedAt;
     final Duration idle = now.difference(anchor);
     final Duration limit = downloaded > 0 ? _stallTimeout : _startupTimeout;
-    if (idle >= limit) {
+    if (foreground && idle >= limit) {
       // The line accepted the request but never delivered the package.
       unawaited(_nextCandidate(generation));
       return;
@@ -665,6 +813,13 @@ class UpdateController extends Notifier<UpdateState> {
       downloadedBytes: downloaded,
       totalBytes: snapshot.total > 0 ? snapshot.total : state.totalBytes,
     );
+  }
+
+  void _trackProgress(int downloaded, DateTime now) {
+    if (downloaded > _lastProgressBytes) {
+      _lastProgressBytes = downloaded;
+      if (downloaded > 0) _lastProgressAt = now;
+    }
   }
 
   void _stopPolling() {
@@ -686,7 +841,8 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   /// Builds the line order: proxies probed in parallel (short budget), then the
-  /// direct GitHub URL, then lines that timed out. Dead proxies are dropped.
+  /// direct GitHub URL as a fallback, then lines that timed out. Dead proxies
+  /// are dropped.
   Future<List<_DownloadCandidate>> _buildCandidates(
     ReleaseAsset asset,
     CancelToken token,

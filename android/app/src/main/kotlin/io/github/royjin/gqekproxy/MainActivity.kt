@@ -64,8 +64,12 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "clearDownloads" -> {
+                        // Count before cancelling: removing the task may delete
+                        // the file it owns, so the count must come from disk.
+                        val removed = countApks()
                         cancelDownload()
-                        result.success(deleteApks())
+                        deleteApks()
+                        result.success(removed)
                     }
                     "installDownloaded" -> {
                         val fileName = call.argument<String>("fileName").orEmpty()
@@ -110,6 +114,12 @@ class MainActivity : FlutterActivity() {
         if (!dir.exists()) dir.mkdirs()
         return dir
     }
+
+    /// Number of APK files waiting in the update directory.
+    private fun countApks(): Int =
+        updateDir().listFiles { file ->
+            file.isFile && file.name.endsWith(".apk", ignoreCase = true)
+        }?.size ?: 0
 
     /// The update directory should only ever hold the current download.
     private fun deleteApks(): Int {

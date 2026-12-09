@@ -229,8 +229,8 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 leading: const AppIconBadge(
                   icon: Icon(LucideIcons.rocket),
                 ),
-                title: '启动时自动检查更新',
-                subtitle: '启动应用时静默检查并后台下载',
+                title: '自动检查更新',
+                subtitle: '启动应用或回到前台时静默检查并后台下载',
                 value: updateState.settings.autoCheckEnabled,
                 onChanged: ref
                     .read(updateProvider.notifier)
