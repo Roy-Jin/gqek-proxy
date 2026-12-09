@@ -465,6 +465,9 @@ class _CreateActivityFormPageState
       title: '报名时间',
       initialStart: initial.start,
       initialEnd: initial.end,
+      // Editing keeps the original past times; a new activity must stay ahead.
+      minStart: _editing ? null : now,
+      minStartHint: '报名开始时间不能早于当前时间',
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -475,7 +478,8 @@ class _CreateActivityFormPageState
 
   Future<void> _pickActivityRange() async {
     _dismissKeyboard();
-    final DateTime base = _registerRange?.end ?? DateTime.now();
+    final DateTime? registerEnd = _registerRange?.end;
+    final DateTime base = registerEnd ?? DateTime.now();
     final DateTimeRangeValue initial =
         _activityRange ??
         DateTimeRangeValue(
@@ -487,6 +491,7 @@ class _CreateActivityFormPageState
       title: '活动时间',
       initialStart: initial.start,
       initialEnd: initial.end,
+      minStart: registerEnd,
     );
     if (picked == null || !mounted) return;
     setState(() {

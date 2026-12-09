@@ -176,6 +176,8 @@ Future<DateTimeRangeValue?> showDateTimeRangeDialog(
   required String title,
   required DateTime initialStart,
   required DateTime initialEnd,
+  DateTime? minStart,
+  String? minStartHint,
 }) {
   return showFloatingDialog<DateTimeRangeValue>(
     context: context,
@@ -183,6 +185,8 @@ Future<DateTimeRangeValue?> showDateTimeRangeDialog(
       title: title,
       initialStart: initialStart,
       initialEnd: initialEnd,
+      minStart: minStart,
+      minStartHint: minStartHint,
     ),
   );
 }
@@ -410,34 +414,68 @@ class _DateTimeRangeDialog extends StatefulWidget {
     required this.title,
     required this.initialStart,
     required this.initialEnd,
+    this.minStart,
+    this.minStartHint,
   });
 
   final String title;
   final DateTime initialStart;
   final DateTime initialEnd;
 
+  /// Earliest selectable start, used to keep the activity after registration.
+  final DateTime? minStart;
+
+  /// Hint shown when a picked start is snapped to [minStart].
+  final String? minStartHint;
+
   @override
   State<_DateTimeRangeDialog> createState() => _DateTimeRangeDialogState();
 }
 
 class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
-  late DateTime _start = widget.initialStart;
-  late DateTime _end = widget.initialEnd;
+  late DateTime _start;
+  late DateTime _end;
   String _error = '';
 
+  String get _startHint => widget.minStartHint ?? '活动开始时间需晚于报名结束时间';
+
+  @override
+  void initState() {
+    super.initState();
+    _start = _resolveStart(widget.initialStart);
+    _end = widget.initialEnd.isAfter(_start)
+        ? widget.initialEnd
+        : _start.add(const Duration(hours: 1));
+  }
+
+  /// The server requires the activity to start after registration ends, so a
+  /// value on or before the bound is snapped to the first allowed minute.
+  DateTime _resolveStart(DateTime value) {
+    final DateTime? min = widget.minStart;
+    if (min == null || value.isAfter(min)) return value;
+    return min.add(const Duration(minutes: 1));
+  }
+
   Future<void> _pickDate(bool start) async {
-    final DateTime current = start ? _start : _end;
+    final DateTime current = start ? _resolveStart(_start) : _end;
+    final DateTime? bound = start ? widget.minStart : null;
+    final DateTime firstDate = bound == null
+        ? DateTime(2020)
+        : DateTime(bound.year, bound.month, bound.day);
+    final DateTime initialDate = current.isBefore(firstDate)
+        ? firstDate
+        : current;
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: current,
-      firstDate: DateTime(2020),
+      initialDate: initialDate,
+      firstDate: firstDate,
       lastDate: DateTime(2100),
       builder: (BuildContext context, Widget? child) =>
           material.Theme(data: _pickerTheme(context), child: child!),
     );
     if (picked == null || !mounted) return;
     setState(() {
-      final DateTime next = DateTime(
+      DateTime next = DateTime(
         picked.year,
         picked.month,
         picked.day,
@@ -445,17 +483,21 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
         current.minute,
       );
       if (start) {
+        final DateTime resolved = _resolveStart(next);
+        final bool bounded = resolved != next;
+        next = resolved;
         _start = next;
         if (!_end.isAfter(_start)) _end = _start.add(const Duration(hours: 1));
+        _error = bounded ? _startHint : '';
       } else {
         _end = next;
+        _error = '';
       }
-      _error = '';
     });
   }
 
   Future<void> _pickTime(bool start) async {
-    final DateTime current = start ? _start : _end;
+    final DateTime current = start ? _resolveStart(_start) : _end;
     final TimeOfDay? picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current),
@@ -469,7 +511,7 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
     );
     if (picked == null || !mounted) return;
     setState(() {
-      final DateTime next = DateTime(
+      DateTime next = DateTime(
         current.year,
         current.month,
         current.day,
@@ -477,12 +519,16 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
         picked.minute,
       );
       if (start) {
+        final DateTime resolved = _resolveStart(next);
+        final bool bounded = resolved != next;
+        next = resolved;
         _start = next;
         if (!_end.isAfter(_start)) _end = _start.add(const Duration(hours: 1));
+        _error = bounded ? _startHint : '';
       } else {
         _end = next;
+        _error = '';
       }
-      _error = '';
     });
   }
 
