@@ -184,6 +184,7 @@ class AppTile extends StatelessWidget {
     this.trailing,
     this.onTap,
     this.danger = false,
+    this.alwaysShowSubtitle = false,
     this.padding = const EdgeInsets.only(left: 16, right: 16),
   });
 
@@ -193,6 +194,7 @@ class AppTile extends StatelessWidget {
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool danger;
+  final bool alwaysShowSubtitle;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -204,6 +206,7 @@ class AppTile extends StatelessWidget {
       trailing: trailing,
       onTap: onTap,
       danger: danger,
+      alwaysShowSubtitle: alwaysShowSubtitle,
       padding: padding,
     );
   }

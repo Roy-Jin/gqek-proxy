@@ -7,6 +7,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/services/cache_service.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
@@ -48,21 +49,30 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
   ];
 
   String _fallbackVersion = '';
+  int _cacheBytes = -1;
 
   static const int _developerTapTarget = 10;
   static const Duration _developerTapTimeout = Duration(seconds: 2);
+  static const Duration _cacheRefreshInterval = Duration(seconds: 5);
   int _logoTaps = 0;
   Timer? _logoTapTimer;
+  Timer? _cacheTimer;
 
   @override
   void initState() {
     super.initState();
     _loadVersion();
+    unawaited(_loadCacheSize());
+    _cacheTimer = Timer.periodic(
+      _cacheRefreshInterval,
+      (_) => _loadCacheSize(),
+    );
   }
 
   @override
   void dispose() {
     _logoTapTimer?.cancel();
+    _cacheTimer?.cancel();
     super.dispose();
   }
 
@@ -70,6 +80,30 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     final String version = await NativeService.appVersion();
     if (!mounted) return;
     setState(() => _fallbackVersion = version);
+  }
+
+  /// The cache grows while the page is open (images, file copies), so the size
+  /// is polled and only repaints when it actually changed.
+  Future<void> _loadCacheSize() async {
+    final int bytes = await CacheService.size();
+    if (!mounted || bytes == _cacheBytes) return;
+    setState(() => _cacheBytes = bytes);
+  }
+
+  Future<void> _clearCache() async {
+    final bool confirmed = await showAppConfirm(
+      context,
+      title: '清理缓存',
+      message: '将删除已缓存的图片和临时文件，不会影响账号、设置和表单数据。',
+      confirmText: '清理',
+    );
+    if (!confirmed || !mounted) return;
+    final int freed = await CacheService.clear();
+    if (!mounted) return;
+    setState(() => _cacheBytes = 0);
+    ToastService.success(
+      freed > 0 ? '已清理 ${CacheService.formatSize(freed)} 缓存' : '没有可清理的缓存',
+    );
   }
 
   void _handleLogoTap() {
@@ -256,6 +290,13 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 value: updateState.settings.proxyEnabled,
                 onChanged: ref.read(updateProvider.notifier).setProxyEnabled,
               ),
+            ],
+          ),
+
+          AppSection(
+            title: '存储',
+            icon: const GlyphIcon(AppGlyphs.memory),
+            items: <Widget>[
               AppTile(
                 leading: const AppIconBadge(
                   icon: GlyphIcon(AppGlyphs.clearAll),
@@ -263,6 +304,19 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 title: '清理安装包',
                 subtitle: '删除已下载的更新安装包',
                 onTap: _clearUpdateDownloads,
+              ),
+              AppTile(
+                leading: const AppIconBadge(
+                  icon: GlyphIcon(AppGlyphs.broom),
+                ),
+                title: '清理缓存',
+                subtitle: _cacheBytes < 0
+                    ? '清除图片等临时文件，不影响账号与设置'
+                    : _cacheBytes == 0
+                    ? '没有可清理的缓存'
+                    : '当前缓存 ${CacheService.formatSize(_cacheBytes)}，点击清理',
+                alwaysShowSubtitle: true,
+                onTap: _clearCache,
               ),
             ],
           ),
