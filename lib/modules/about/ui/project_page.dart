@@ -13,6 +13,7 @@ import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
+import '../../../core/utils/error_message.dart';
 import '../../debug/ui/debug_home_page.dart';
 import '../../settings/state/settings_controller.dart';
 import '../../update/domain/update_models.dart';
@@ -50,6 +51,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
   String _fallbackVersion = '';
   int _cacheBytes = -1;
+  bool _sharing = false;
 
   static const int _developerTapTarget = 10;
   static const Duration _developerTapTimeout = Duration(seconds: 2);
@@ -104,6 +106,53 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     ToastService.success(
       freed > 0 ? '已清理 ${CacheService.formatSize(freed)} 缓存' : '没有可清理的缓存',
     );
+  }
+
+  /// Copies the newest download link; the update controller applies the
+  /// prerelease and proxy-acceleration settings. A floating progress dialog
+  /// mirrors the update check while the link is resolved.
+  Future<void> _shareApp() async {
+    if (_sharing) return;
+    _sharing = true;
+    final ColorScheme colors = ColorScheme.of(context);
+    bool loadingOpen = true;
+    unawaited(
+      showFloatingDialog<void>(
+        context: context,
+        dismissible: false,
+        child: AlertDialog(
+          title: '分享本软件',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                ActivityIndicator(size: 18, color: colors.primary),
+                const SizedBox(width: 10),
+                Text(
+                  '正在获取下载链接...',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ).whenComplete(() => loadingOpen = false),
+    );
+    try {
+      final String url = await ref.read(updateProvider.notifier).shareLink();
+      await NativeService.copyText(url);
+      if (loadingOpen && mounted) Navigator.of(context).pop();
+      ToastService.success('下载链接已复制');
+    } catch (error) {
+      if (loadingOpen && mounted) Navigator.of(context).pop();
+      ToastService.error(errorMessage(error));
+    } finally {
+      _sharing = false;
+    }
   }
 
   void _handleLogoTap() {
@@ -174,6 +223,13 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
 
     return AppSubpageScaffold(
       title: '关于项目',
+      actions: <Widget>[
+        AppBarIconButton(
+          icon: const Icon(LucideIcons.share2),
+          tooltip: '分享本软件',
+          onPressed: _shareApp,
+        ),
+      ],
       body: AppPageBody(
         // The hero card starts under the floating bar, and the last card clears
         // the system gesture inset, so nothing runs into the safe area.

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
+import '../../../core/network/api_exception.dart';
 import '../../../core/network/proxy_probe.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/storage/app_storage.dart';
@@ -210,6 +211,33 @@ class UpdateController extends Notifier<UpdateState> {
           state = state.copyWith(readyPrompt: true);
         }
       }
+    }
+  }
+
+  /// Download link for sharing the newest release. Honors the prerelease
+  /// setting, prefers the APK for this device's ABI (then the universal build,
+  /// then any APK), and routes the link through the fastest working proxy when
+  /// acceleration is enabled (direct GitHub URL as the fallback).
+  Future<String> shareLink() async {
+    final ReleaseInfo release = await _api.fetchLatest(
+      includePrerelease: state.settings.prereleaseEnabled,
+    );
+    final ReleaseAsset? asset = release.assetForAbi(await _deviceAbis());
+    if (asset == null) {
+      if (release.pageUrl.isEmpty) throw ApiException('未找到可分享的下载链接');
+      return release.pageUrl;
+    }
+    if (!state.settings.proxyEnabled) return asset.url;
+    final CancelToken token = CancelToken();
+    try {
+      final List<_DownloadCandidate> candidates = await _buildCandidates(
+        asset,
+        token,
+      );
+      // Usable proxies come first, then the direct URL.
+      return candidates.isEmpty ? asset.url : candidates.first.url;
+    } finally {
+      token.cancel();
     }
   }
 
