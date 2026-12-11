@@ -167,15 +167,30 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
 
   bool get _canAuditSignup => _canManageMembers;
 
-  bool get _started {
-    final String text = _detail?.activityStartTime ?? '';
-    if (text.isEmpty) return false;
-    final DateTime? time = DateTime.tryParse(text.replaceFirst(' ', 'T'));
-    if (time == null) return false;
-    return !DateTime.now().isBefore(time);
+  /// Sign management stays visible for the whole activity lifecycle so the tool
+  /// set is discoverable, but only unlocks once registration has closed.
+  bool get _showSign {
+    final int status = _detail?.status ?? 0;
+    return status <= 7;
   }
 
-  bool get _showSign => _started && (_detail?.status ?? 0) <= 7;
+  bool get _signEnabled => (_detail?.status ?? 0) >= 4;
+
+  /// The finish section is shown from the beginning and stays disabled until
+  /// the activity reaches the finish-report states.
+  bool get _showFinish {
+    final int status = _detail?.status ?? 0;
+    return status <= 8;
+  }
+
+  bool get _finishEnabled {
+    final int status = _detail?.status ?? 0;
+    return status == 6 || status == 8;
+  }
+
+  static const String _signLockedHint = '报名结束后即可使用签到管理';
+  static const String _qrLockedHint = '请先开启签到或签退功能';
+  static const String _finishLockedHint = '活动结束后可提交完结报告';
 
   bool get _qrDisabled {
     final ActivityDetail? detail = _detail;
@@ -567,71 +582,87 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             ),
         ],
       ),
-      if (_showSign) ...<Widget>[
-        AppSection(
-          title: '签到管理',
-          icon: const GlyphIcon(AppGlyphs.checkCircle),
-          items: <Widget>[
-            AppSegmentedTile<_SignMode>(
-              leading: const AppIconBadge(icon: Icon(LucideIcons.userCheck)),
-              title: '签到签退',
-              subtitle: '开启后参与者可扫码签到',
-              value: _signMode,
-              segments: <(_SignMode, String)>[
-                for (final _SignMode mode in _SignMode.values)
-                  (mode, mode.label),
-              ],
-              onChanged: _changeSign,
-            ),
-            _qrEntry(
-              closed: (VoidCallback open) => AppListRow(
-                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.qrCode)),
-                title: '签到签退二维码',
-                subtitle: '点击预览二维码，供参与者扫码',
-                trailing: const _Chevron(outward: true),
-                onTap: () {
-                  if (_qrDisabled) {
-                    ToastService.error('请先开启签到或签退功能');
-                    return;
-                  }
-                  open();
+      if (_showSign)
+        Opacity(
+          opacity: _signEnabled ? 1 : 0.45,
+          child: AppSection(
+            title: '签到管理',
+            icon: const GlyphIcon(AppGlyphs.checkCircle),
+            items: <Widget>[
+              AppSegmentedTile<_SignMode>(
+                leading: const AppIconBadge(icon: Icon(LucideIcons.userCheck)),
+                title: '签到签退',
+                subtitle: '开启后参与者可扫码签到',
+                value: _signMode,
+                segments: <(_SignMode, String)>[
+                  for (final _SignMode mode in _SignMode.values)
+                    (mode, mode.label),
+                ],
+                onChanged: _signEnabled
+                    ? _changeSign
+                    : (_) => ToastService.info(_signLockedHint),
+              ),
+              _qrEntry(
+                closed: (VoidCallback open) {
+                  final Widget row = AppListRow(
+                    leading: AppIconBadge(
+                      icon: const GlyphIcon(AppGlyphs.qrCode),
+                    ),
+                    title: '签到签退二维码',
+                    subtitle: '点击预览二维码，供参与者扫码',
+                    trailing: const _Chevron(outward: true),
+                    onTap: !_signEnabled
+                        ? () => ToastService.info(_signLockedHint)
+                        : _qrDisabled
+                        ? () => ToastService.info(_qrLockedHint)
+                        : open,
+                  );
+                  // Locked by the sign flags only; the section dim covers the
+                  // case where sign management itself is not available yet.
+                  if (!_signEnabled || !_qrDisabled) return row;
+                  return Opacity(opacity: 0.45, child: row);
                 },
+                open: (BuildContext context) => QrPreviewPage(
+                  title: detail.activityName,
+                  action: _signQrAction,
+                  loader: _loadSignQr,
+                ),
               ),
-              open: (BuildContext context) => QrPreviewPage(
-                title: detail.activityName,
-                action: _signQrAction,
-                loader: _loadSignQr,
+              AppListRow(
+                leading: AppIconBadge(icon: const Icon(LucideIcons.userPlus)),
+                title: '成员补签',
+                subtitle: '为未签到、未签退的成员补签',
+                trailing: const _Chevron(),
+                onTap: _signEnabled
+                    ? _openMembers
+                    : () => ToastService.info(_signLockedHint),
               ),
-            ),
-            AppListRow(
-              leading: AppIconBadge(icon: const Icon(LucideIcons.userPlus)),
-              title: '成员补签',
-              subtitle: '为未签到、未签退的成员补签',
-              trailing: const _Chevron(),
-              onTap: _openMembers,
-            ),
-          ],
+            ],
+          ),
         ),
-      ],
-      if (detail.status == 6 || detail.status == 8) ...<Widget>[
-        AppSection(
-          title: '活动结项',
-          icon: const Icon(LucideIcons.clipboardCheck),
-          items: <Widget>[
-            AppListRow(
-              leading: AppIconBadge(
-                icon: const Icon(LucideIcons.clipboardCheck),
+      if (_showFinish)
+        Opacity(
+          opacity: _finishEnabled ? 1 : 0.45,
+          child: AppSection(
+            title: '活动结项',
+            icon: const Icon(LucideIcons.clipboardCheck),
+            items: <Widget>[
+              AppListRow(
+                leading: AppIconBadge(
+                  icon: const Icon(LucideIcons.clipboardCheck),
+                ),
+                title: '活动完结报告',
+                subtitle: detail.status == 8
+                    ? '完结报告已驳回，可修改后重新提交'
+                    : '提交活动总结、经费与附件',
+                trailing: const _Chevron(),
+                onTap: _finishEnabled
+                    ? _openFinishReport
+                    : () => ToastService.info(_finishLockedHint),
               ),
-              title: '活动完结报告',
-              subtitle: detail.status == 8
-                  ? '完结报告已驳回，可修改后重新提交'
-                  : '提交活动总结、经费与附件',
-              trailing: const _Chevron(),
-              onTap: _openFinishReport,
-            ),
-          ],
+            ],
+          ),
         ),
-      ],
       AppSection(
         title: '时间与地点',
         icon: const Icon(LucideIcons.calendarDays),
