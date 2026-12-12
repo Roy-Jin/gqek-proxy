@@ -24,7 +24,13 @@ class ActivityApi {
     required ActivityTab tab,
     required int pageNum,
     required String userId,
+    String activityName = '',
   }) {
+    // The official console filters by activityName on the same endpoints, so
+    // the search does not have to page through every row locally.
+    final Map<String, Object?> filter = <String, Object?>{
+      if (activityName.isNotEmpty) 'activityName': activityName,
+    };
     if (tab == ActivityTab.volunteer) {
       return _client.get(
         '/activity/volunteer/myActivitiyInfoByStudent',
@@ -33,6 +39,7 @@ class ActivityApi {
           'pageNum': pageNum,
           'type': 1,
           'userId': userId,
+          ...filter,
         },
       );
     }
@@ -42,6 +49,7 @@ class ActivityApi {
         'pageSize': ActivityListConfig.pageSize,
         'pageNum': pageNum,
         'type': 1,
+        ...filter,
       },
     );
   }

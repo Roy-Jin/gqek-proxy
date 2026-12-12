@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -37,6 +39,8 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
   String _keyword = '';
   final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
 
+  Timer? _searchTimer;
+
   @override
   void initState() {
     super.initState();
@@ -58,6 +62,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       ScrollRegistry.detach('activity', controller);
     }
     _searchController.dispose();
+    _searchTimer?.cancel();
     _refreshing.dispose();
     super.dispose();
   }
@@ -105,11 +110,22 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         _searchController.clear();
       }
     });
+    if (!value) {
+      _searchTimer?.cancel();
+      unawaited(ref.read(activityListProvider.notifier).applyKeyword(''));
+    }
   }
 
   void _setKeyword(String value) {
     if (_keyword == value) return;
     setState(() => _keyword = value);
+    _searchTimer?.cancel();
+    // The endpoint filters by name, so only the settled keyword is requested
+    // instead of one round trip per keystroke.
+    _searchTimer = Timer(
+      const Duration(milliseconds: 450),
+      () => ref.read(activityListProvider.notifier).applyKeyword(value),
+    );
   }
 
   void _selectTab(int index) {
@@ -328,6 +344,7 @@ class _ActivityTabList extends ConsumerWidget {
       onPullRefresh: onPullRefresh,
       onRefresh: onRefresh,
       onRetryLoadMore: onRetryLoadMore,
+      onLoadMore: () => ref.read(activityListProvider.notifier).loadMore(),
     );
   }
 }
@@ -344,6 +361,7 @@ class _ActivityRows extends StatefulWidget {
     required this.onPullRefresh,
     required this.onRefresh,
     required this.onRetryLoadMore,
+    required this.onLoadMore,
   });
 
   final ActivityTabData data;
@@ -354,6 +372,7 @@ class _ActivityRows extends StatefulWidget {
   final Future<void> Function() onPullRefresh;
   final VoidCallback onRefresh;
   final VoidCallback onRetryLoadMore;
+  final VoidCallback onLoadMore;
 
   @override
   State<_ActivityRows> createState() => _ActivityRowsState();
@@ -377,11 +396,14 @@ class _ActivityRowsState extends State<_ActivityRows> {
     _sync();
   }
 
-  /// The activity endpoint has no keyword filter, so search narrows the rows
-  /// already loaded in this tab instead of restarting its pagination.
+  /// The volunteer endpoint has no keyword filter, so its search narrows the
+  /// loaded rows instead of restarting pagination. The cultural list is
+  /// filtered by the server and is shown as returned.
   void _sync() {
     final List<ActivityItem> source = widget.data.rows;
-    final String needle = widget.keyword.trim().toLowerCase();
+    final String needle = widget.tab == ActivityTab.volunteer
+        ? widget.keyword.trim().toLowerCase()
+        : '';
     if (identical(source, _source) && needle == _needle) return;
     _source = source;
     _needle = needle;
@@ -434,10 +456,22 @@ class _ActivityRowsState extends State<_ActivityRows> {
           padding: const EdgeInsets.only(top: 48),
           child: AppStateView(
             title: widget.keyword.trim().isEmpty ? '暂无活动' : '没有匹配的活动',
+            description: widget.keyword.trim().isEmpty ? null : '换个关键词试试',
             icon: const Icon(LucideIcons.calendarX, size: 30),
           ),
         ),
       ),
+      // Filtering a page can still leave gaps, so keep paging reachable while
+      // the server reports more rows.
+      if (!data.noMore)
+        SliverToBoxAdapter(
+          child: _Footer(
+            data: data,
+            showLoadMore: true,
+            onRetry: widget.onRetryLoadMore,
+            onLoadMore: widget.onLoadMore,
+          ),
+        ),
     ];
   }
 
@@ -473,7 +507,14 @@ class _ActivityRowsState extends State<_ActivityRows> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _ActivityEntry entry) {
           if (entry.footer) {
-            return _Footer(data: widget.data, onRetry: widget.onRetryLoadMore);
+            return _Footer(
+              data: widget.data,
+              // A short filtered list may not be scrollable, so searching keeps
+              // an explicit load-more entry to page through further results.
+              showLoadMore: widget.keyword.trim().isNotEmpty,
+              onRetry: widget.onRetryLoadMore,
+              onLoadMore: widget.onLoadMore,
+            );
           }
           return Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.gap),
@@ -670,10 +711,20 @@ class _ActivityCover extends StatelessWidget {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer({required this.data, required this.onRetry});
+  const _Footer({
+    required this.data,
+    required this.onRetry,
+    required this.onLoadMore,
+    this.showLoadMore = false,
+  });
 
   final ActivityTabData data;
   final VoidCallback onRetry;
+  final VoidCallback onLoadMore;
+
+  /// Whether an explicit load-more entry is offered when nothing else is
+  /// pending. Used while filtering, where the list may not be scrollable.
+  final bool showLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -708,6 +759,14 @@ class _Footer extends StatelessWidget {
             '没有更多了',
             style: TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant),
           ),
+        ),
+      );
+    }
+    if (showLoadMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Center(
+          child: TonalButton(label: '加载更多', onPressed: onLoadMore),
         ),
       );
     }

@@ -54,18 +54,27 @@ class ActivityListState {
   const ActivityListState({
     this.tab = ActivityTab.volunteer,
     this.tabs = const <ActivityTab, ActivityTabData>{},
+    this.keyword = '',
   });
 
   final ActivityTab tab;
   final Map<ActivityTab, ActivityTabData> tabs;
+
+  /// Server-side name filter shared by both tabs; empty means no filtering.
+  final String keyword;
 
   ActivityTabData get data => tabs[tab] ?? const ActivityTabData();
 
   ActivityListState copyWith({
     ActivityTab? tab,
     Map<ActivityTab, ActivityTabData>? tabs,
+    String? keyword,
   }) {
-    return ActivityListState(tab: tab ?? this.tab, tabs: tabs ?? this.tabs);
+    return ActivityListState(
+      tab: tab ?? this.tab,
+      tabs: tabs ?? this.tabs,
+      keyword: keyword ?? this.keyword,
+    );
   }
 }
 
@@ -182,6 +191,9 @@ class ActivityListController extends Notifier<ActivityListState> {
     if (state.tab == tab) return;
     state = state.copyWith(tab: tab);
     await ensureLoaded(tab);
+    if (tab == ActivityTab.volunteer && state.keyword.isNotEmpty) {
+      unawaited(_fillMatches());
+    }
   }
 
   Future<void> ensureLoaded(ActivityTab tab) async {
@@ -213,6 +225,7 @@ class ActivityListController extends Notifier<ActivityListState> {
   }
 
   Future<void> loadMore() async {
+    if (_rekeying) return;
     final ActivityTabData data = state.data;
     if (data.loading || data.loadingMore || data.noMore) return;
     await _load(state.tab, reset: false);
@@ -220,10 +233,91 @@ class ActivityListController extends Notifier<ActivityListState> {
 
   /// Retry one failed incremental load while keeping the existing rows.
   Future<void> retryLoadMore() async {
+    if (_rekeying) return;
     final ActivityTabData data = state.data;
     if (data.loading || data.loadingMore) return;
     _setTab(state.tab, data.copyWith(error: ''));
     await loadMore();
+  }
+
+  /// True while a new keyword reshuffles the cursors; starting another page
+  /// load in that window would land on the wrong query.
+  bool _rekeying = false;
+
+  /// Only the cultural list filters by name on the server; the volunteer
+  /// endpoint has no such parameter and is filtered on the loaded rows.
+  bool _remoteFilter(ActivityTab tab) => tab != ActivityTab.volunteer;
+
+  /// Applies the name filter. The cultural list restarts from its first page
+  /// so its pagination matches the query; the volunteer list keeps its rows
+  /// and is narrowed locally by the page.
+  Future<void> applyKeyword(String keyword) async {
+    final String value = keyword.trim();
+    if (value == state.keyword || _rekeying) return;
+    _rekeying = true;
+    try {
+      // Let running batches finish, otherwise the reset below is swallowed by
+      // the in-flight guards and the old rows stay on the cursor.
+      await Future.wait(_pending.values.toList(growable: false));
+      if (value == state.keyword) return;
+      state = state.copyWith(keyword: value);
+      final ActivityTab filtered = ActivityTab.sports;
+      final _TabCursor cursor = _cursors.putIfAbsent(filtered, _TabCursor.new);
+      cursor.serverPage = 1;
+      cursor.seenIds = <String>{};
+      cursor.orgMaintainerIds = <String>{};
+      cursor.rowsSignature = '';
+      cursor.loaded = false;
+    } finally {
+      _rekeying = false;
+    }
+    if (_remoteFilter(state.tab)) {
+      await _load(state.tab, reset: true, atomic: true);
+    } else {
+      unawaited(_fillMatches());
+    }
+  }
+
+  /// Invalidates older background fills when the keyword changes.
+  int _fillSeq = 0;
+
+  /// The volunteer endpoint cannot filter by name, so a search only sees rows
+  /// that are already loaded. This quietly keeps pulling pages until enough
+  /// matches are on screen, the list ends, or the page budget is spent; the
+  /// footer button still covers anything beyond that.
+  Future<void> _fillMatches() async {
+    const int target = 5;
+    const int maxPages = 5;
+    final int seq = ++_fillSeq;
+    final String keyword = state.keyword;
+    if (keyword.isEmpty) return;
+    for (int i = 0; i < maxPages; i++) {
+      if (seq != _fillSeq || state.keyword != keyword) return;
+      if (state.tab != ActivityTab.volunteer || _rekeying) return;
+      final ActivityTabData data = _dataOf(ActivityTab.volunteer);
+      if (data.noMore || data.error.isNotEmpty) return;
+      if (_countMatches(data.rows, keyword) >= target) return;
+      if (data.loading || data.loadingMore) {
+        // Another load is already extending the tab; join it before deciding.
+        await _pending[ActivityTab.volunteer];
+        continue;
+      }
+      await _load(ActivityTab.volunteer, reset: false);
+    }
+  }
+
+  /// Mirrors the row filter used by the volunteer list.
+  int _countMatches(List<ActivityItem> rows, String keyword) {
+    final String needle = keyword.toLowerCase();
+    int count = 0;
+    for (final ActivityItem item in rows) {
+      if (item.activityName.toLowerCase().contains(needle) ||
+          item.maintainerName.toLowerCase().contains(needle) ||
+          item.activityClassifyName.toLowerCase().contains(needle)) {
+        count++;
+      }
+    }
+    return count;
   }
 
   ActivityTabData _dataOf(ActivityTab tab) =>
@@ -235,7 +329,32 @@ class ActivityListController extends Notifier<ActivityListState> {
     );
   }
 
+  /// Loads in flight per tab, so callers can join the running request.
+  final Map<ActivityTab, Future<void>> _pending = <ActivityTab, Future<void>>{};
+
   Future<void> _load(
+    ActivityTab tab, {
+    required bool reset,
+    bool atomic = false,
+    bool force = true,
+    bool silent = false,
+  }) {
+    final Future<void>? running = _pending[tab];
+    if (running != null) return running;
+    final Future<void> run = _runLoad(
+      tab,
+      reset: reset,
+      atomic: atomic,
+      force: force,
+      silent: silent,
+    );
+    _pending[tab] = run;
+    return run.whenComplete(() {
+      if (identical(_pending[tab], run)) _pending.remove(tab);
+    });
+  }
+
+  Future<void> _runLoad(
     ActivityTab tab, {
     required bool reset,
     bool atomic = false,
@@ -326,7 +445,10 @@ class ActivityListController extends Notifier<ActivityListState> {
       }
       cursor.lastLoadedAt = DateTime.now();
       // Load-more only extends the visible list; the cached first batch stays.
-      if (reset && !unchanged) {
+      // A filtered batch is never cached, or a search would overwrite the
+      // unfiltered list used on the next cold start.
+      final bool filtered = _remoteFilter(tab) && state.keyword.isNotEmpty;
+      if (reset && !unchanged && !filtered) {
         _persistCache(tab, rows, batch.noMore);
       }
     } catch (error) {
@@ -381,6 +503,7 @@ class ActivityListController extends Notifier<ActivityListState> {
         tab: tab,
         pageNum: cursor.serverPage,
         userId: _userId,
+        activityName: _remoteFilter(tab) ? state.keyword : '',
       );
       if (seq != cursor.seq) return false;
       result.ensureSuccess();
