@@ -24,7 +24,7 @@ final FutureProvider<List<ReleaseInfo>> changelogProvider =
     );
 
 /// Public GitHub profiles, keyed by login.
-final FutureProviderFamily<GitHubProfile, String> githubProfileProvider =
+final githubProfileProvider =
     FutureProvider.family<GitHubProfile, String>(
       (Ref ref, String login) =>
           ref.watch(updateApiProvider).fetchUserProfile(login),

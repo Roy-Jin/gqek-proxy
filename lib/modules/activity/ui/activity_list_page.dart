@@ -551,7 +551,7 @@ class _ActivityCard extends StatelessWidget {
     final String? duration = _durationLabel();
     final String meta = <String>[
       if (item.activityStartTime.isNotEmpty) _dateOnly(item.activityStartTime),
-      if (duration != null) duration,
+      ?duration,
       if (item.memberNum > 0) '${item.memberNum} 人',
     ].join('  ·  ');
 

@@ -417,16 +417,16 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
     if (member.signNum > 0 && member.signOutNum > 0) {
       return StatusChip(
         label: '已签退',
-        background: colors.success,
-        foreground: colors.onSuccess,
+        background: colors.successFill,
+        foreground: colors.onSuccessFill,
         icon: const GlyphIcon(AppGlyphs.checkCircle),
       );
     }
     if (member.signNum > 0) {
       return StatusChip(
         label: '未签退',
-        background: colors.warning,
-        foreground: colors.onWarning,
+        background: colors.warningFill,
+        foreground: colors.onWarningFill,
         icon: const Icon(LucideIcons.timer),
       );
     }
@@ -1453,8 +1453,8 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                                     const SizedBox(width: 8),
                                     StatusChip(
                                       label: '待审核',
-                                      background: colors.warning,
-                                      foreground: colors.onWarning,
+                                      background: colors.warningFill,
+                                      foreground: colors.onWarningFill,
                                       icon: const Icon(LucideIcons.clipboardList),
                                     ),
                                   ],

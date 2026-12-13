@@ -208,7 +208,7 @@ class _QrPreviewPageState extends State<QrPreviewPage> {
         placeholder: (BuildContext context, String _) => const Center(
           child: ActivityIndicator(size: 26, color: Color(0x61000000)),
         ),
-        errorWidget: (BuildContext context, String _, Object __) =>
+        errorWidget: (BuildContext context, String _, Object _) =>
             _QrRetry(message: '二维码图片加载失败', onRetry: _load),
       ),
     );

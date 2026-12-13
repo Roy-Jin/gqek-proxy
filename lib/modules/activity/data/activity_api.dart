@@ -227,8 +227,8 @@ class ActivityApi {
       params: <String, Object?>{
         'schoolId': schoolId,
         'proType': proType,
-        if (status != null) 'status': status,
-        if (opeType != null) 'opeType': opeType,
+        'status': ?status,
+        'opeType': ?opeType,
       },
     );
   }

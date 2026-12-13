@@ -55,7 +55,7 @@ class AppNetworkImage extends StatelessWidget {
             memCacheWidth: memCacheWidth,
             fadeInDuration: const Duration(milliseconds: 180),
             placeholder: (BuildContext context, String _) => placeholder,
-            errorWidget: (BuildContext context, String _, Object __) =>
+            errorWidget: (BuildContext context, String _, Object _) =>
                 placeholder,
           );
 
