@@ -9,7 +9,7 @@ import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../domain/update_models.dart';
 import '../state/update_controller.dart';
-import 'widgets/release_notes_view.dart';
+import 'changelog_page.dart';
 
 /// True while an update dialog is on screen, so the completion prompt does not
 /// stack a second copy on top.
@@ -247,7 +247,6 @@ class _AvailableContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme colors = ColorScheme.of(context);
     final UpdateController controller = ref.read(updateProvider.notifier);
-    final String notes = releaseChangeNotes(release.notes);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -283,8 +282,27 @@ class _AvailableContent extends ConsumerWidget {
             ],
           ),
         ),
-        if (notes.isNotEmpty)
-          _ReleaseNotesSection(notes: notes),
+        const SizedBox(height: 10),
+        PressSurface(
+          fill: const Color(0x00000000),
+          shape: AppShape.all(AppRadii.sm),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          onPressed: () => BaseNavigator.push(context, const ChangelogPage()),
+          child: Row(
+            children: <Widget>[
+              Text(
+                '更新日志',
+                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
+              ),
+              const Spacer(),
+              GlyphIcon(
+                AppGlyphs.chevronForward,
+                size: 14,
+                color: colors.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
         if (state.downloadPhase != DownloadPhase.idle) ...<Widget>[
           const SizedBox(height: 14),
           _DownloadStatus(state: state),
@@ -319,10 +337,7 @@ class _AvailableContent extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
-                onPressed: close,
-                child: const Text('后台下载'),
-              ),
+              child: FilledButton(onPressed: close, child: const Text('后台下载')),
             ),
           ],
         );
@@ -355,15 +370,14 @@ class _AvailableContent extends ConsumerWidget {
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
-                onPressed: close,
-                child: const Text('关闭'),
-              ),
+              child: OutlinedButton(onPressed: close, child: const Text('关闭')),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: FilledButton(
-                onPressed: downloaded ? controller.install : controller.download,
+                onPressed: downloaded
+                    ? controller.install
+                    : controller.download,
                 child: Text(downloaded ? '重新安装' : '重试'),
               ),
             ),
@@ -388,90 +402,6 @@ class _AvailableContent extends ConsumerWidget {
           ],
         );
     }
-  }
-}
-
-/// Collapsible release notes; kept closed so the dialog stays compact.
-class _ReleaseNotesSection extends StatefulWidget {
-  const _ReleaseNotesSection({required this.notes});
-
-  final String notes;
-
-  @override
-  State<_ReleaseNotesSection> createState() => _ReleaseNotesSectionState();
-}
-
-class _ReleaseNotesSectionState extends State<_ReleaseNotesSection> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          PressSurface(
-            fill: const Color(0x00000000),
-            shape: AppShape.all(AppRadii.sm),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            onPressed: () => setState(() => _expanded = !_expanded),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  '更新说明',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  _expanded ? '收起' : '展开',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: 2),
-                AnimatedRotation(
-                  turns: _expanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: GlyphIcon(
-                    AppGlyphs.chevronDown,
-                    size: 14,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          AnimatedCrossFade(
-            firstChild: const SizedBox(width: double.infinity),
-            secondChild: Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Container(
-                constraints: const BoxConstraints(maxHeight: 180),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: SingleChildScrollView(
-                  child: ReleaseNotesView(data: widget.notes),
-                ),
-              ),
-            ),
-            crossFadeState: _expanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 180),
-            sizeCurve: Curves.easeOutCubic,
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -539,10 +469,7 @@ class _ProgressContent extends ConsumerWidget {
       case DownloadPhase.failed:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
-            onPressed: close,
-            child: const Text('关闭'),
-          ),
+          child: OutlinedButton(onPressed: close, child: const Text('关闭')),
         );
       case DownloadPhase.preparing:
         return SizedBox(
@@ -563,20 +490,14 @@ class _ProgressContent extends ConsumerWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
-                onPressed: close,
-                child: const Text('后台下载'),
-              ),
+              child: FilledButton(onPressed: close, child: const Text('后台下载')),
             ),
           ],
         );
       case DownloadPhase.idle:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
-            onPressed: close,
-            child: const Text('后台下载'),
-          ),
+          child: OutlinedButton(onPressed: close, child: const Text('后台下载')),
         );
     }
   }
