@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 /// Semantic tone of an [AppButton]; also picks the tint of its glass pane.
-enum AppButtonTone { primary, neutral, warning, success, danger }
+enum AppButtonTone { primary, neutral, danger }
 
 /// Action button that always stands on liquid glass and answers a press with
 /// the same elastic swell as [TonalButton].
@@ -51,27 +51,22 @@ class AppButton extends StatelessWidget {
     final Color fill = switch (tone) {
       AppButtonTone.primary => colors.primary,
       AppButtonTone.neutral => colors.surfaceContainerHigh,
-      AppButtonTone.warning => colors.warningFill,
-      AppButtonTone.success => colors.successFill,
       AppButtonTone.danger => colors.errorContainer,
     };
     final Color foreground = switch (tone) {
       AppButtonTone.primary => colors.onPrimary,
       AppButtonTone.neutral => colors.onSurface,
-      AppButtonTone.warning => colors.onWarningFill,
-      AppButtonTone.success => colors.onSuccessFill,
       AppButtonTone.danger => colors.onErrorContainer,
     };
     final Size minimum = Size(0, height);
     if (!LiquidGlassScope.of(context)) {
       // Match the tonal fill the global button theme draws without glass.
-      final bool tinted =
-          tone != AppButtonTone.primary && tone != AppButtonTone.neutral;
+      final bool danger = tone == AppButtonTone.danger;
       return ButtonStyle.from(
-        backgroundColor: tinted
+        backgroundColor: danger
             ? fill
             : context.raisedSurfaceLevel.colorOf(colors),
-        foregroundColor: tinted ? foreground : colors.onSurface,
+        foregroundColor: danger ? foreground : colors.onSurface,
         disabledBackgroundColor: colors.surfaceContainerHighest,
         disabledForegroundColor: colors.onSurfaceVariant,
         minimumSize: minimum,

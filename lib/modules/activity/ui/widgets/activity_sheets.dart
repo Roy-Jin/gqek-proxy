@@ -627,7 +627,6 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                     Expanded(
                       child: AppButton(
                         label: '补签到',
-                        tone: AppButtonTone.success,
                         loading: _counterSigningType == '0',
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
@@ -638,7 +637,6 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                     Expanded(
                       child: AppButton(
                         label: '补签退',
-                        tone: AppButtonTone.success,
                         loading: _counterSigningType == '1',
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null

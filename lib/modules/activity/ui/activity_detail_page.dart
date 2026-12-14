@@ -205,7 +205,11 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       2 => const <_SignMode>[_SignMode.off, _SignMode.sign],
       3 => const <_SignMode>[_SignMode.off, _SignMode.signOut],
       0 => const <_SignMode>[],
-      _ => const <_SignMode>[_SignMode.off, _SignMode.both],
+      _ => const <_SignMode>[
+        _SignMode.off,
+        _SignMode.sign,
+        _SignMode.signOut,
+      ],
     };
     if (modes.isEmpty) return modes;
     final _SignMode current = _signMode;
@@ -309,11 +313,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     );
   }
 
-  String get _signQrAction => switch (_signMode) {
-    _SignMode.signOut => '签退',
-    _SignMode.both => '签到签退',
-    _ => '签到',
-  };
+  String get _signQrAction => _signMode == _SignMode.signOut ? '签退' : '签到';
 
   Future<void> _openMembers() async {
     await showCountersignSheet(context, activityId: widget.activityId);
@@ -1303,8 +1303,7 @@ class _StatRule extends StatelessWidget {
 enum _SignMode {
   off('关闭', '0', '0', GlyphIcon(AppGlyphs.block)),
   sign('签到', '1', '0', Icon(LucideIcons.logIn)),
-  signOut('签退', '0', '1', Icon(LucideIcons.logOut)),
-  both('签到+签退', '1', '1', GlyphIcon(AppGlyphs.checkCircle));
+  signOut('签退', '0', '1', Icon(LucideIcons.logOut));
 
   const _SignMode(this.label, this.signFlag, this.signOutFlag, this.icon);
 
@@ -1314,11 +1313,8 @@ enum _SignMode {
   final Widget icon;
 
   static _SignMode of(ActivityDetail? detail) {
-    final bool sign = detail?.signFlag == '1';
-    final bool signOut = detail?.signOutFlag == '1';
-    if (sign && signOut) return _SignMode.both;
-    if (sign) return _SignMode.sign;
-    if (signOut) return _SignMode.signOut;
+    if (detail?.signFlag == '1') return _SignMode.sign;
+    if (detail?.signOutFlag == '1') return _SignMode.signOut;
     return _SignMode.off;
   }
 }
