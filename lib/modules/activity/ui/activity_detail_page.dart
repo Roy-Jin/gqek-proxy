@@ -165,13 +165,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     return status > 2 && status < 7;
   }
 
-  bool get _canAuditSignup => _canManageMembers;
-
   /// Sign management stays visible for the whole activity lifecycle so the tool
   /// set is discoverable, but only unlocks once registration has closed.
   bool get _showSign {
-    final int status = _detail?.status ?? 0;
-    return status <= 7;
+    final ActivityDetail? detail = _detail;
+    if (detail == null) return false;
+    return detail.checkinFlag != 0 && detail.status <= 7;
   }
 
   bool get _signEnabled => (_detail?.status ?? 0) >= 4;
@@ -199,6 +198,19 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   }
 
   _SignMode get _signMode => _SignMode.of(_detail);
+
+  /// Options follow the attendance standard chosen when creating the activity.
+  List<_SignMode> get _signModes {
+    final List<_SignMode> modes = switch (_detail?.checkinFlag ?? 1) {
+      2 => const <_SignMode>[_SignMode.off, _SignMode.sign],
+      3 => const <_SignMode>[_SignMode.off, _SignMode.signOut],
+      0 => const <_SignMode>[],
+      _ => const <_SignMode>[_SignMode.off, _SignMode.both],
+    };
+    if (modes.isEmpty) return modes;
+    final _SignMode current = _signMode;
+    return modes.contains(current) ? modes : <_SignMode>[...modes, current];
+  }
 
   String get _cover {
     final ActivityDetail? detail = _detail;
@@ -297,7 +309,11 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     );
   }
 
-  String get _signQrAction => _signMode == _SignMode.signOut ? '签退' : '签到';
+  String get _signQrAction => switch (_signMode) {
+    _SignMode.signOut => '签退',
+    _SignMode.both => '签到签退',
+    _ => '签到',
+  };
 
   Future<void> _openMembers() async {
     await showCountersignSheet(context, activityId: widget.activityId);
@@ -570,16 +586,13 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
               }),
             ),
           ),
-          if (_canAuditSignup)
-            AppListRow(
-              leading: AppIconBadge(
-                icon: const Icon(LucideIcons.clipboardCheck),
-              ),
-              title: '报名审核',
-              subtitle: '审核报名待办',
-              trailing: const _Chevron(),
-              onTap: _openSignupAudit,
-            ),
+          AppListRow(
+            leading: AppIconBadge(icon: const Icon(LucideIcons.clipboardCheck)),
+            title: '报名审核',
+            subtitle: '审核报名待办',
+            trailing: const _Chevron(),
+            onTap: _openSignupAudit,
+          ),
         ],
       ),
       if (_showSign)
@@ -595,8 +608,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                 subtitle: '开启后参与者可扫码签到',
                 value: _signMode,
                 segments: <(_SignMode, String)>[
-                  for (final _SignMode mode in _SignMode.values)
-                    (mode, mode.label),
+                  for (final _SignMode mode in _signModes) (mode, mode.label),
                 ],
                 onChanged: _signEnabled
                     ? _changeSign
@@ -691,6 +703,41 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
           ),
         ],
       ),
+      if (tab == ActivityTab.sports || detail.checkinFlag != 0)
+        AppSection(
+          title: '活动信息',
+          icon: const Icon(LucideIcons.info),
+          items: <Widget>[
+            if (tab == ActivityTab.sports) ...<Widget>[
+              AppListRow(
+                leading: AppIconBadge(icon: const Icon(LucideIcons.landmark)),
+                title: '活动级别',
+                subtitle: detail.degreeLabel,
+                alwaysShowSubtitle: true,
+              ),
+              AppListRow(
+                leading: AppIconBadge(icon: const Icon(LucideIcons.userPlus)),
+                title: '报名方式',
+                subtitle: detail.signUpTypeLabel,
+                alwaysShowSubtitle: true,
+              ),
+              AppListRow(
+                leading: AppIconBadge(
+                  icon: const Icon(LucideIcons.clipboardList),
+                ),
+                title: '提交作业',
+                subtitle: detail.taskFlagLabel,
+                alwaysShowSubtitle: true,
+              ),
+            ],
+            AppListRow(
+              leading: AppIconBadge(icon: const Icon(LucideIcons.userCheck)),
+              title: '考勤标准',
+              subtitle: detail.checkinFlagLabel,
+              alwaysShowSubtitle: true,
+            ),
+          ],
+        ),
       if (detail.teachers.any((ActivityTeacher t) => t.name.isNotEmpty))
         AppSection(
           title: '指导教师',
@@ -1256,7 +1303,8 @@ class _StatRule extends StatelessWidget {
 enum _SignMode {
   off('关闭', '0', '0', GlyphIcon(AppGlyphs.block)),
   sign('签到', '1', '0', Icon(LucideIcons.logIn)),
-  signOut('签退', '0', '1', Icon(LucideIcons.logOut));
+  signOut('签退', '0', '1', Icon(LucideIcons.logOut)),
+  both('签到+签退', '1', '1', GlyphIcon(AppGlyphs.checkCircle));
 
   const _SignMode(this.label, this.signFlag, this.signOutFlag, this.icon);
 
@@ -1266,8 +1314,11 @@ enum _SignMode {
   final Widget icon;
 
   static _SignMode of(ActivityDetail? detail) {
-    if (detail?.signFlag == '1') return _SignMode.sign;
-    if (detail?.signOutFlag == '1') return _SignMode.signOut;
+    final bool sign = detail?.signFlag == '1';
+    final bool signOut = detail?.signOutFlag == '1';
+    if (sign && signOut) return _SignMode.both;
+    if (sign) return _SignMode.sign;
+    if (signOut) return _SignMode.signOut;
     return _SignMode.off;
   }
 }

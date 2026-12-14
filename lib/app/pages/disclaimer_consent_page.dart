@@ -83,14 +83,15 @@ class _ConsentActions extends StatelessWidget {
               child: Row(
                 children: <Widget>[
                   Expanded(
-                    child: TonalButton(label: '退出', onPressed: onExit),
+                    child: AppButton(
+                      label: '退出',
+                      tone: AppButtonTone.neutral,
+                      onPressed: onExit,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: onAccept,
-                      child: const Text('同意'),
-                    ),
+                    child: AppButton(label: '同意', onPressed: onAccept),
                   ),
                 ],
               ),

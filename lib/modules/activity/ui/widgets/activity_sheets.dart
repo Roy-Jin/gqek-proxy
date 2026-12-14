@@ -71,29 +71,6 @@ Future<T?> _openSheet<T>(BuildContext context, Widget child) {
   );
 }
 
-/// A destructive filled button: tinted glass when glass is on, a flat fill otherwise.
-ButtonStyle _dangerFilledStyle(BuildContext context, ColorScheme colors) {
-  if (!LiquidGlassScope.of(context)) {
-    return ButtonStyle.from(
-      backgroundColor: colors.errorContainer,
-      foregroundColor: colors.onErrorContainer,
-      disabledBackgroundColor: colors.surfaceContainerHighest,
-      disabledForegroundColor: colors.onSurfaceVariant,
-    );
-  }
-  return ButtonStyle.from(
-    backgroundColor: Colors.transparent,
-    foregroundColor: colors.onErrorContainer,
-    disabledBackgroundColor: Colors.transparent,
-    disabledForegroundColor: colors.onSurfaceVariant,
-    backgroundBuilder: LiquidGlass.buttonBackground(
-      (Set<WidgetState> states) => states.contains(WidgetState.disabled)
-          ? LiquidGlassStyle.regular(colors)
-          : LiquidGlassStyle.tinted(colors, colors.errorContainer),
-    ),
-  );
-}
-
 class _SheetHeader extends StatelessWidget {
   const _SheetHeader({required this.title, this.actions = const <Widget>[]});
 
@@ -285,6 +262,89 @@ class _SheetCard extends StatelessWidget {
   }
 }
 
+/// Selectable person row shared by the countersign and signup audit sheets.
+class _SelectableMemberRow extends StatelessWidget {
+  const _SelectableMemberRow({
+    required this.name,
+    required this.selected,
+    required this.onTap,
+    required this.status,
+    this.details = const <String>[],
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+  final Widget status;
+  final List<String> details;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final Color titleColor = selected
+        ? colors.onPrimaryContainer
+        : colors.onSurface;
+    final Color subtitleColor = selected
+        ? colors.onPrimaryContainer.withValues(alpha: 0.75)
+        : colors.onSurfaceVariant;
+    return _SheetCard(
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      color: selected ? colors.primaryContainer : colors.surfaceContainerHigh,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _AvatarBadge(name: name, selected: selected),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        name.isEmpty ? '—' : name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    if (selected) ...<Widget>[
+                      const SizedBox(width: 6),
+                      GlyphIcon(
+                        AppGlyphs.checkCircle,
+                        size: 18,
+                        color: colors.onPrimaryContainer,
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    status,
+                  ],
+                ),
+                for (final String line in details) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    line,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: subtitleColor),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /* ==================== 成员补签 ==================== */
 
 class _CountersignSheet extends ConsumerStatefulWidget {
@@ -432,8 +492,8 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
     }
     return StatusChip(
       label: '未签到',
-      background: colors.surfaceContainerHighest,
-      foreground: colors.onSurfaceVariant,
+      background: colors.warningFill,
+      foreground: colors.onWarningFill,
       icon: const GlyphIcon(AppGlyphs.clock),
     );
   }
@@ -509,76 +569,16 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                       const SizedBox(height: 8),
                   itemBuilder: (BuildContext context, int index) {
                     final MemberInfo member = display[index];
-                    final bool checked = _selected.contains(member.studentId);
-                    final Color titleColor = checked
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface;
-                    final Color subtitleColor = checked
-                        ? colors.onPrimaryContainer.withValues(alpha: 0.75)
-                        : colors.onSurfaceVariant;
-                    return _SheetCard(
-                      radius: 16,
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      color: checked
-                          ? colors.primaryContainer
-                          : colors.surfaceContainerHigh,
+                    return _SelectableMemberRow(
+                      name: member.studentName,
+                      selected: _selected.contains(member.studentId),
                       onTap: () => _toggle(member.studentId),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          _AvatarBadge(
-                            name: member.studentName,
-                            selected: checked,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text(
-                                        member.studentName.isEmpty
-                                            ? '—'
-                                            : member.studentName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: titleColor,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _signStatusChip(colors, member),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _memberMeta(member),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: subtitleColor,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '签到 ${member.signNum} 次 · '
-                                  '签退 ${member.signOutNum} 次',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: subtitleColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                      status: _signStatusChip(colors, member),
+                      details: <String>[
+                        _memberMeta(member),
+                        '签到 ${member.signNum} 次 · '
+                            '签退 ${member.signOutNum} 次',
+                      ],
                     );
                   },
                 ),
@@ -625,25 +625,24 @@ class _CountersignSheetState extends ConsumerState<_CountersignSheet> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: FilledButton(
+                      child: AppButton(
+                        label: '补签到',
+                        tone: AppButtonTone.success,
+                        loading: _counterSigningType == '0',
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
                             : () => _doCountersign('0'),
-                        child: _counterSigningType == '0'
-                            ? const ActivityIndicator(size: 16)
-                            : const Text('补签到'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: FilledButton(
-                        style: _dangerFilledStyle(context, colors),
+                      child: AppButton(
+                        label: '补签退',
+                        tone: AppButtonTone.success,
+                        loading: _counterSigningType == '1',
                         onPressed: _selected.isEmpty || _counterSigning
                             ? null
                             : () => _doCountersign('1'),
-                        child: _counterSigningType == '1'
-                            ? const ActivityIndicator(size: 16)
-                            : const Text('补签退'),
                       ),
                     ),
                   ],
@@ -1084,10 +1083,14 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton(
-                style: ButtonStyle.from(minimumSize: const Size(76, 46)),
-                onPressed: _searching ? null : _searchUsers,
-                child: const Text('搜索'),
+              SizedBox(
+                width: 76,
+                child: AppButton(
+                  label: '搜索',
+                  height: 46,
+                  loading: _searching,
+                  onPressed: _searchUsers,
+                ),
               ),
             ],
           ),
@@ -1233,11 +1236,10 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AppButton(
+                  label: '添加',
+                  loading: _adding,
                   onPressed: _selected.isEmpty || _adding ? null : _doAdd,
-                  child: _adding
-                      ? const ActivityIndicator(size: 16)
-                      : const Text('添加'),
                 ),
               ),
             ],
@@ -1282,19 +1284,20 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
     _fetch();
   }
 
-  List<SignupAuditRow> get _filteredRows => _rows
-      .where(
-        (SignupAuditRow row) =>
-            row.messageTitle == '活动单人报名' &&
-            row.messageContent.trim() == widget.activityName.trim(),
-      )
-      .toList(growable: false);
+  List<SignupAuditRow> get _filteredRows {
+    final String activityName = widget.activityName.trim();
+    return _rows
+        .where((SignupAuditRow row) {
+          if (row.messageTitle != '活动单人报名') return false;
+          // Match by the activity id in the link, fall back to the name.
+          final String linkedId = row.linkedActivityId;
+          if (linkedId.isNotEmpty) return linkedId == widget.activityId;
+          return row.messageContent.trim() == activityName;
+        })
+        .toList(growable: false);
+  }
 
   Future<void> _fetch() async {
-    if (widget.activityName.isEmpty) {
-      setState(() => _loading = false);
-      return;
-    }
     setState(() {
       _loading = true;
       _error = '';
@@ -1394,19 +1397,9 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                       const SizedBox(height: 8),
                   itemBuilder: (BuildContext context, int index) {
                     final SignupAuditRow row = rows[index];
-                    final bool checked = _selected.contains(row.businessId);
-                    final Color titleColor = checked
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface;
-                    final Color subtitleColor = checked
-                        ? colors.onPrimaryContainer.withValues(alpha: 0.75)
-                        : colors.onSurfaceVariant;
-                    return _SheetCard(
-                      radius: 16,
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      color: checked
-                          ? colors.primaryContainer
-                          : colors.surfaceContainerHigh,
+                    return _SelectableMemberRow(
+                      name: row.fromUserName,
+                      selected: _selected.contains(row.businessId),
                       onTap: () => setState(() {
                         final Set<String> next = Set<String>.of(_selected);
                         if (!next.remove(row.businessId)) {
@@ -1414,75 +1407,13 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                         }
                         _selected = next;
                       }),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          _AvatarBadge(
-                            name: row.fromUserName,
-                            selected: checked,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: Text(
-                                        row.fromUserName.isEmpty
-                                            ? '—'
-                                            : row.fromUserName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: titleColor,
-                                        ),
-                                      ),
-                                    ),
-                                    if (checked) ...<Widget>[
-                                      const SizedBox(width: 6),
-                                      GlyphIcon(
-                                        AppGlyphs.checkCircle,
-                                        size: 18,
-                                        color: colors.onPrimaryContainer,
-                                      ),
-                                    ],
-                                    const SizedBox(width: 8),
-                                    StatusChip(
-                                      label: '待审核',
-                                      background: colors.warningFill,
-                                      foreground: colors.onWarningFill,
-                                      icon: const Icon(LucideIcons.clipboardList),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  row.createTime,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: subtitleColor,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  row.messageTitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: titleColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      status: StatusChip(
+                        label: '待审核',
+                        background: colors.warningFill,
+                        foreground: colors.onWarningFill,
+                        icon: const Icon(LucideIcons.clipboardList),
                       ),
+                      details: <String>[row.createTime],
                     );
                   },
                 ),
@@ -1529,26 +1460,24 @@ class _SignupAuditSheetState extends ConsumerState<_SignupAuditSheet> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: FilledButton(
-                        style: _dangerFilledStyle(context, colors),
+                      child: AppButton(
+                        label: '驳回',
+                        tone: AppButtonTone.danger,
+                        loading: _approvingStatus == 2,
                         onPressed: _selected.isEmpty || _approving
                             ? null
                             : () => _askAudit(2),
-                        child: _approvingStatus == 2
-                            ? const ActivityIndicator(size: 16)
-                            : const Text('驳回'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       flex: 2,
-                      child: FilledButton(
+                      child: AppButton(
+                        label: '通过',
+                        loading: _approvingStatus == 1,
                         onPressed: _selected.isEmpty || _approving
                             ? null
                             : () => _askAudit(1),
-                        child: _approvingStatus == 1
-                            ? const ActivityIndicator(size: 16)
-                            : const Text('通过'),
                       ),
                     ),
                   ],

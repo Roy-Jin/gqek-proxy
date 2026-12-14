@@ -200,6 +200,10 @@ class ActivityDetail {
     this.limitPeople,
     this.signFlag = '',
     this.signOutFlag = '',
+    this.activityDegree = 0,
+    this.signUpType = 1,
+    this.checkinFlag = 1,
+    this.taskFlag = 0,
   });
 
   final String activityId;
@@ -235,7 +239,46 @@ class ActivityDetail {
   final String signFlag;
   final String signOutFlag;
 
+  /// 1 school, 2 college, 3 major, 4 class.
+  final int activityDegree;
+
+  /// 0 unlimited, 1 individual, 2 team.
+  final int signUpType;
+
+  /// 0 none, 1 sign in and out, 2 sign in, 3 sign out.
+  final int checkinFlag;
+
+  /// 0 no, 1 yes, 2 unlimited.
+  final int taskFlag;
+
   String get duration => serviceTime.isNotEmpty ? serviceTime : attendTime;
+
+  String get degreeLabel => switch (activityDegree) {
+    1 => '校级',
+    2 => '院系级',
+    3 => '专业',
+    4 => '班级',
+    _ => '—',
+  };
+
+  String get signUpTypeLabel => switch (signUpType) {
+    1 => '个人',
+    2 => '团队',
+    _ => '不限',
+  };
+
+  String get checkinFlagLabel => switch (checkinFlag) {
+    1 => '签到+签退',
+    2 => '签到',
+    3 => '签退',
+    _ => '无需考勤',
+  };
+
+  String get taskFlagLabel => switch (taskFlag) {
+    1 => '是',
+    2 => '不限',
+    _ => '否',
+  };
 
   factory ActivityDetail.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? limit = jsonMap(json['activitiyLimitInfoVo']);
@@ -280,6 +323,12 @@ class ActivityDetail {
       limitPeople: limitPeople,
       signFlag: jsonText(json['signFlag']),
       signOutFlag: jsonText(json['signOutFlag']),
+      activityDegree: jsonInt(json['activityDegree']),
+      signUpType: jsonInt(limit?['signUpType'] ?? json['signUpType']),
+      checkinFlag: json['checkinFlag'] == null
+          ? 1
+          : jsonInt(json['checkinFlag']),
+      taskFlag: jsonInt(json['taskFlag']),
     );
   }
 
@@ -313,6 +362,10 @@ class ActivityDetail {
       limitPeople: limitPeople,
       signFlag: signFlag ?? this.signFlag,
       signOutFlag: signOutFlag ?? this.signOutFlag,
+      activityDegree: activityDegree,
+      signUpType: signUpType,
+      checkinFlag: checkinFlag,
+      taskFlag: taskFlag,
     );
   }
 }
@@ -447,6 +500,7 @@ class SignupAuditRow {
     this.createTime = '',
     this.messageTitle = '',
     this.messageContent = '',
+    this.link = '',
   });
 
   final String businessId;
@@ -454,6 +508,19 @@ class SignupAuditRow {
   final String createTime;
   final String messageTitle;
   final String messageContent;
+  final String link;
+
+  /// Activity id carried by [link]; empty when the link has no id.
+  String get linkedActivityId {
+    final Uri? uri = Uri.tryParse(link);
+    final Map<String, String> query =
+        uri?.queryParameters ?? const <String, String>{};
+    for (final String key in const <String>['activityId', 'businessId', 'id']) {
+      final String value = (query[key] ?? '').trim();
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
 
   factory SignupAuditRow.fromJson(Map<String, dynamic> json) {
     return SignupAuditRow(
@@ -462,6 +529,7 @@ class SignupAuditRow {
       createTime: jsonText(json['createTime']),
       messageTitle: jsonText(json['messageTitle']),
       messageContent: jsonText(json['messageContent']),
+      link: jsonText(json['link']),
     );
   }
 }

@@ -416,21 +416,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         children: <Widget>[
           SizedBox(
             height: 50,
-            child: OutlinedButton.icon(
-              onPressed: _loading ? null : _pasteToken,
+            child: AppButton(
+              label: '粘贴',
+              tone: AppButtonTone.neutral,
+              height: 50,
               icon: const GlyphIcon(AppGlyphs.paste, size: 18),
-              label: const Text('粘贴'),
+              onPressed: _loading ? null : _pasteToken,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: SizedBox(
               height: 50,
-              child: FilledButton(
+              child: AppButton(
+                label: '进入',
+                height: 50,
+                loading: _loading,
                 onPressed: _loading ? null : _submitToken,
-                child: _loading
-                    ? const ActivityIndicator(size: 20)
-                    : const Text('进入'),
               ),
             ),
           ),
@@ -439,9 +441,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
     return SizedBox(
       height: 50,
-      child: FilledButton(
+      child: AppButton(
+        label: '登录',
+        height: 50,
+        loading: _loading,
         onPressed: _loading ? null : _submit,
-        child: _loading ? const ActivityIndicator(size: 20) : const Text('登录'),
       ),
     );
   }
@@ -453,12 +457,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       children: <Widget>[
         SizedBox(
           height: 46,
-          child: OutlinedButton.icon(
-            onPressed: switching ? null : () => _openSavedAccounts(saved),
+          child: AppButton(
+            label: switching ? '正在切换账号…' : '已保存账号（${saved.length}）',
+            tone: AppButtonTone.neutral,
+            height: 46,
             icon: switching
                 ? const ActivityIndicator(size: 16)
                 : const Icon(LucideIcons.users, size: 18),
-            label: Text(switching ? '正在切换账号…' : '已保存账号（${saved.length}）'),
+            onPressed: switching ? null : () => _openSavedAccounts(saved),
           ),
         ),
         if (_switchError.isNotEmpty) ...<Widget>[

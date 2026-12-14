@@ -349,11 +349,11 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                FilledButton(
-                  onPressed: _searching ? null : _search,
-                  child: _searching
-                      ? const ActivityIndicator(size: 16)
-                      : const Text('搜索'),
+                AppButton(
+                  label: '搜索',
+                  height: 46,
+                  loading: _searching,
+                  onPressed: _search,
                 ),
               ],
             ),

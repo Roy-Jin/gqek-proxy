@@ -461,13 +461,12 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
                 ),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AppButton(
+                  label: '提交报告',
+                  loading: _submitting,
                   onPressed: _uploading || _submitting || _attachments.isEmpty
                       ? null
                       : _submit,
-                  child: _submitting
-                      ? const ActivityIndicator(size: 16)
-                      : const Text('提交报告'),
                 ),
               ),
             ],

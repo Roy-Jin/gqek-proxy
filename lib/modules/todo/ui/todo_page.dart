@@ -787,26 +787,19 @@ class _AuditBar extends StatelessWidget {
                 foreground: colors.onPrimaryContainer,
               ),
             ),
-          TonalButtonTheme(
-            glass: glass,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                ElasticPress(
-                  child: OutlinedButton(
-                    onPressed: canAudit ? onReject : null,
-                    style: ButtonStyle.from(foregroundColor: colors.error),
-                    child: const Text('驳回'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                ElasticPress(
-                  child: FilledButton(
-                    onPressed: canAudit ? onApprove : null,
-                    child: const Text('通过'),
-                  ),
-                ),
-              ],
+          AppButton(
+            label: '驳回',
+            tone: AppButtonTone.danger,
+            height: 40,
+            onPressed: canAudit ? onReject : null,
+          ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 96),
+            child: AppButton(
+              label: '通过',
+              height: 40,
+              onPressed: canAudit ? onApprove : null,
             ),
           ),
         ],

@@ -1357,9 +1357,11 @@ class _CreateActivityFormPageState
                         style: TextStyle(fontSize: 12, color: colors.error),
                       ),
                     ),
-                    TextButton(
+                    AppButton(
+                      label: '重试',
+                      tone: AppButtonTone.neutral,
+                      height: 36,
                       onPressed: _loadProcess,
-                      child: const Text('重试'),
                     ),
                   ],
                 ),
@@ -2338,11 +2340,10 @@ class _SubmitBar extends StatelessWidget {
                 ),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: AppButton(
+                  label: label,
+                  loading: submitting,
                   onPressed: busy ? null : onSubmit,
-                  child: submitting
-                      ? const ActivityIndicator(size: 16)
-                      : Text(label),
                 ),
               ),
             ],
