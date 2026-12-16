@@ -130,18 +130,39 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// Whether list and state icons draw a tinted plate behind them.
+class IconBackgroundScope extends InheritedWidget {
+  const IconBackgroundScope({
+    super.key,
+    required this.visible,
+    required super.child,
+  });
+
+  final bool visible;
+
+  static bool visibleOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<IconBackgroundScope>()
+            ?.visible ??
+        true;
+  }
+
+  @override
+  bool updateShouldNotify(IconBackgroundScope oldWidget) =>
+      oldWidget.visible != visible;
+}
+
 /// Rounded icon chip that leads a list row.
 ///
-/// Takes the theme's primary palette by default, so every badge follows the
-/// seed colour. Callers pass [color] and [background] only when the state
-/// itself must read (selection, error).
-class AppIconBadge extends StatelessWidget {
+/// Every icon uses the theme's single primary colour unless the caller passes
+/// [color] and [background] for a state that must read (selection, error).
+class AppIconBadge extends StatelessWidget implements ListLeadingSpace {
   const AppIconBadge({
     super.key,
     required this.icon,
     this.color,
     this.background,
-    this.size = 34,
+    this.size = listBadgeSize,
   });
 
   final Widget icon;
@@ -150,22 +171,50 @@ class AppIconBadge extends StatelessWidget {
   final double size;
 
   @override
+  ListLeadingFit leadingFitIn(BuildContext context) =>
+      const ListLeadingFit.badge();
+
+  @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: background ?? colors.primaryContainer,
-        borderRadius: BorderRadius.circular(size * 0.34),
-      ),
-      alignment: Alignment.center,
-      child: IconTheme(
-        data: IconThemeData(
-          size: size * 0.52,
-          color: color ?? colors.onPrimaryContainer,
+    final Widget icon = this.icon;
+    final bool listBadge = size == listBadgeSize;
+    final double glyphSize = listBadge ? listBadgeGlyphSize : size * 0.52;
+    if (!IconBackgroundScope.visibleOf(context)) {
+      return SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: IconTheme(
+            data: IconThemeData(
+              size: glyphSize,
+              color: color ?? colors.onSurfaceVariant,
+            ),
+            child: icon,
+          ),
         ),
-        child: icon,
+      );
+    }
+    final Color plate = background ?? colors.primary;
+    final Color ink = color ?? colors.onPrimary;
+    final OutlinedBorder shape = listBadge
+        ? AppShape.sm
+        : RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(size * 0.34),
+          );
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: plate, shape: shape),
+      child: SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: IconTheme(
+            data: IconThemeData(
+              size: glyphSize,
+              color: ink,
+              fill: listBadge ? 1 : null,
+            ),
+            child: icon,
+          ),
+        ),
       ),
     );
   }
@@ -507,22 +556,31 @@ class AppStateView extends StatelessWidget {
           if (loading)
             ActivityIndicator(size: 30, color: colors.primary)
           else if (icon != null)
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              alignment: Alignment.center,
-              child: IconTheme(
+            if (IconBackgroundScope.visibleOf(context))
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: colors.primary,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                alignment: Alignment.center,
+                child: IconTheme(
+                  data: IconThemeData(
+                    size: 30,
+                    color: colors.onPrimary,
+                  ),
+                  child: icon!,
+                ),
+              )
+            else
+              IconTheme(
                 data: IconThemeData(
                   size: 30,
-                  color: colors.onPrimaryContainer,
+                  color: colors.onSurfaceVariant,
                 ),
                 child: icon!,
               ),
-            ),
           const SizedBox(height: 16),
           Text(
             title,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:prism_ui/prism_ui.dart';
 
+import '../core/ui/design/components.dart';
 import '../core/ui/design/subtitles.dart';
 import 'l10n/app_localizations.dart';
 import 'pages/root_gate.dart';
@@ -59,22 +60,25 @@ class GqekApp extends ConsumerWidget {
         final Size size = MediaQuery.sizeOf(context);
         // WidgetsApp defaults to its yellow double-underline error style,
         // so every page and overlay needs a real text style above it.
-        return AppSubtitleScope(
-          visible: appearance.showSubtitles,
-          child: DefaultTextStyle(
-            style: TextStyle(
-              fontSize: 14,
-              color: ColorScheme.of(context).onSurface,
-              decoration: TextDecoration.none,
-              fontFamily: appearance.fontFamily.family,
-            ),
-            // Every button of the app stands on liquid glass.
-            child: TonalButtonTheme(
-              glass: appearance.glass.enabled,
-              child: ViewScope(
-                size: size,
-                isMobile: size.width < 600,
-                child: child!,
+        return IconBackgroundScope(
+          visible: appearance.showIconBackground,
+          child: AppSubtitleScope(
+            visible: appearance.showSubtitles,
+            child: DefaultTextStyle(
+              style: TextStyle(
+                fontSize: 14,
+                color: ColorScheme.of(context).onSurface,
+                decoration: TextDecoration.none,
+                fontFamily: appearance.fontFamily.family,
+              ),
+              // Every button of the app stands on liquid glass.
+              child: TonalButtonTheme(
+                glass: appearance.glass.enabled,
+                child: ViewScope(
+                  size: size,
+                  isMobile: size.width < 600,
+                  child: child!,
+                ),
               ),
             ),
           ),

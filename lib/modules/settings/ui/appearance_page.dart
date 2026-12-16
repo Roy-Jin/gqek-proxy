@@ -108,6 +108,10 @@ class AppearancePage extends ConsumerWidget {
           AppSection(
             title: '主题色',
             icon: const GlyphIcon(AppGlyphs.palette),
+            trailing: Text(
+              systemColorActive ? '系统取色' : appearance.seed.label,
+              style: context.listCaptionStyle,
+            ),
             items: <Widget>[
               AppSectionRow(
                 child: Padding(
@@ -219,6 +223,33 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
           AppSection(
+            title: '列表',
+            icon: const Icon(LucideIcons.list),
+            items: <Widget>[
+              AppToggleRow(
+                leading: const AppIconBadge(
+                  icon: GlyphIcon(AppGlyphs.paintbrush),
+                ),
+                title: '图标背景色',
+                subtitle: '关闭后隐藏列表图标的背景配色',
+                value: appearance.showIconBackground,
+                onChanged: (bool value) => update(
+                  appearance.copyWith(showIconBackground: value),
+                ),
+              ),
+              AppToggleRow(
+                leading: const AppIconBadge(
+                  icon: Icon(LucideIcons.subtitles),
+                ),
+                title: '显示条目副标题',
+                subtitle: '关闭后隐藏各页面条目下方的说明文字',
+                value: appearance.showSubtitles,
+                onChanged: (bool value) =>
+                    update(appearance.copyWith(showSubtitles: value)),
+              ),
+            ],
+          ),
+          AppSection(
             title: '字体',
             icon: const GlyphIcon(AppGlyphs.font),
             items: <Widget>[
@@ -259,22 +290,6 @@ class AppearancePage extends ConsumerWidget {
                   onChanged: (double value) =>
                       update(appearance.copyWith(textScale: value)),
                 ),
-            ],
-          ),
-          AppSection(
-            title: '列表',
-            icon: const Icon(LucideIcons.list),
-            items: <Widget>[
-              AppToggleRow(
-                leading: const AppIconBadge(
-                  icon: Icon(LucideIcons.subtitles),
-                ),
-                title: '显示条目副标题',
-                subtitle: '关闭后隐藏各页面条目下方的说明文字',
-                value: appearance.showSubtitles,
-                onChanged: (bool value) =>
-                    update(appearance.copyWith(showSubtitles: value)),
-              ),
             ],
           ),
         ],

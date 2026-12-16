@@ -107,6 +107,7 @@ class AppAppearance {
     this.navBarStyle = AppNavBarStyle.floating,
     this.useSystemColor = false,
     this.showSubtitles = false,
+    this.showIconBackground = true,
   });
 
   final AppThemeMode themeMode;
@@ -128,6 +129,9 @@ class AppAppearance {
   /// Shows the hint line under list rows across the whole app.
   final bool showSubtitles;
 
+  /// Paints the theme colour behind list row icons when enabled.
+  final bool showIconBackground;
+
   AppAppearance copyWith({
     AppThemeMode? themeMode,
     AppSeed? seed,
@@ -140,6 +144,7 @@ class AppAppearance {
     AppNavBarStyle? navBarStyle,
     bool? useSystemColor,
     bool? showSubtitles,
+    bool? showIconBackground,
   }) {
     return AppAppearance(
       themeMode: themeMode ?? this.themeMode,
@@ -153,6 +158,7 @@ class AppAppearance {
       navBarStyle: navBarStyle ?? this.navBarStyle,
       useSystemColor: useSystemColor ?? this.useSystemColor,
       showSubtitles: showSubtitles ?? this.showSubtitles,
+      showIconBackground: showIconBackground ?? this.showIconBackground,
     );
   }
 
@@ -206,6 +212,7 @@ class AppAppearance {
       ),
       useSystemColor: json['useSystemColor'] == true,
       showSubtitles: json['showSubtitles'] == true,
+      showIconBackground: json['showIconBackground'] != false,
     );
   }
 
@@ -221,6 +228,7 @@ class AppAppearance {
     'navBarStyle': navBarStyle.name,
     'useSystemColor': useSystemColor,
     'showSubtitles': showSubtitles,
+    'showIconBackground': showIconBackground,
   };
 }
 
