@@ -69,10 +69,16 @@ class _DebugAccountPageState extends ConsumerState<DebugAccountPage> {
       _tempKey = info.key;
       _tempKeyExpiry = expiry;
     });
-    if (await _copy(info.key)) {
-      ToastService.success('临时密钥已复制，有效期至 $expiry');
-    } else {
-      ToastService.error('复制失败，请手动复制下方密钥');
+    try {
+      final bool shared = await NativeService.shareText(
+        info.key,
+        title: '分享临时密钥',
+      );
+      if (!shared) {
+        ToastService.success('临时密钥已复制，有效期至 $expiry');
+      }
+    } catch (_) {
+      ToastService.error('分享失败，请手动复制下方密钥');
     }
   }
 

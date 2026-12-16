@@ -108,9 +108,10 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     );
   }
 
-  /// Copies the newest download link; the update controller applies the
-  /// prerelease and proxy-acceleration settings. A floating progress dialog
-  /// mirrors the update check while the link is resolved.
+  /// Shares the newest download link through the system share sheet; the
+  /// update controller applies the prerelease and proxy-acceleration settings.
+  /// A floating progress dialog mirrors the update check while the link is
+  /// resolved.
   Future<void> _shareApp() async {
     if (_sharing) return;
     _sharing = true;
@@ -130,7 +131,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                 ActivityIndicator(size: 18, color: colors.primary),
                 const SizedBox(width: 10),
                 Text(
-                  '正在获取下载链接...',
+                  '正在获取分享链接...',
                   style: TextStyle(
                     fontSize: 13.5,
                     color: colors.onSurfaceVariant,
@@ -144,9 +145,12 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     );
     try {
       final String url = await ref.read(updateProvider.notifier).shareLink();
-      await NativeService.copyText(url);
+      final bool shared = await NativeService.shareText(
+        url,
+        title: '分享本软件',
+      );
       if (loadingOpen && mounted) Navigator.of(context).pop();
-      ToastService.success('下载链接已复制');
+      if (!shared) ToastService.success('下载链接已复制');
     } catch (error) {
       if (loadingOpen && mounted) Navigator.of(context).pop();
       ToastService.error(errorMessage(error));

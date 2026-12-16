@@ -403,10 +403,15 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       _tempKeyExpiry = _formatExpiry(info.expiresAt);
     });
     try {
-      await NativeService.copyText(info.key);
-      ToastService.success('临时密钥已复制，有效期至 $_tempKeyExpiry');
+      final bool shared = await NativeService.shareText(
+        info.key,
+        title: '分享临时密钥',
+      );
+      if (!shared) {
+        ToastService.success('临时密钥已复制，有效期至 $_tempKeyExpiry');
+      }
     } catch (_) {
-      ToastService.error('复制失败，请手动复制下方密钥');
+      ToastService.error('分享失败，请手动复制下方密钥');
     }
   }
 

@@ -92,6 +92,27 @@ class NativeService {
     return Clipboard.setData(ClipboardData(text: text));
   }
 
+  /// Opens the system share sheet with plain text. Returns false when the
+  /// platform cannot share and the text was copied to the clipboard instead.
+  static Future<bool> shareText(String text, {String? title}) async {
+    try {
+      await _appChannel.invokeMethod<void>('shareText', <String, Object?>{
+        'text': text,
+        'title': ?title,
+      });
+      return true;
+    } on MissingPluginException {
+      await copyText(text);
+      return false;
+    } on PlatformException catch (error) {
+      if (error.code == 'not_implemented') {
+        await copyText(text);
+        return false;
+      }
+      throw Exception(error.message ?? error.code);
+    }
+  }
+
   static Future<String> appVersion() async {
     final PackageInfo info = await PackageInfo.fromPlatform();
     return info.version;

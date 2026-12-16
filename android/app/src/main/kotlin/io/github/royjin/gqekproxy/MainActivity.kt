@@ -28,6 +28,25 @@ class MainActivity : FlutterActivity() {
                         moveTaskToBack(true)
                         result.success(null)
                     }
+                    "shareText" -> {
+                        val text = call.argument<String>("text").orEmpty()
+                        if (text.isBlank()) {
+                            result.error("bad_args", "text is required", null)
+                        } else {
+                            try {
+                                val title = call.argument<String>("title") ?: "分享本软件"
+                                shareText(text, title)
+                                result.success(null)
+                            } catch (error: Exception) {
+                                Log.e("Share", "shareText failed", error)
+                                result.error(
+                                    "share_failed",
+                                    error.message ?: "share failed",
+                                    null,
+                                )
+                            }
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -104,6 +123,14 @@ class MainActivity : FlutterActivity() {
                 android.widget.Toast.LENGTH_LONG,
             ).show()
         }
+    }
+
+    private fun shareText(text: String, title: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(Intent.createChooser(send, title))
     }
 
     private fun prefs() =
