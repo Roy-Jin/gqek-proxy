@@ -29,6 +29,18 @@ class AppConfig {
   static String get repoUrl =>
       'https://github.com/$updateRepoOwner/$updateRepoName';
 
+  /// Mirror repository on Gitee, used as the fallback release channel.
+  static const String giteeOwner = 'roy-jin';
+  static const String giteeRepo = 'gqek-proxy';
+
+  static String get giteeRepoUrl => 'https://gitee.com/$giteeOwner/$giteeRepo';
+
+  static String get giteeReleasesApiUrl =>
+      'https://gitee.com/api/v5/repos/$giteeOwner/$giteeRepo/releases';
+
+  static String giteeReleaseTagApiUrl(String tag) =>
+      '$giteeReleasesApiUrl/tags/${Uri.encodeComponent(tag)}';
+
   /// Public GitHub profile URL of the project owner.
   static String get ownerProfileUrl => 'https://github.com/$updateRepoOwner';
 

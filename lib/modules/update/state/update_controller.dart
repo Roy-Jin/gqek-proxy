@@ -66,6 +66,8 @@ class UpdateController extends Notifier<UpdateState> {
   List<_DownloadCandidate> _candidates = const <_DownloadCandidate>[];
   int _candidateIndex = 0;
   _DownloadCandidate? _activeCandidate;
+  ReleaseInfo? _activeRelease;
+  bool _giteeFallbackTried = false;
   DateTime? _attemptStartedAt;
   DateTime? _lastProgressAt;
   int _lastProgressBytes = -1;
@@ -227,11 +229,15 @@ class UpdateController extends Notifier<UpdateState> {
       if (release.pageUrl.isEmpty) throw ApiException('未找到可分享的下载链接');
       return release.pageUrl;
     }
-    if (!state.settings.proxyEnabled) return asset.url;
+    if (release.source == ReleaseSource.gitee ||
+        !state.settings.proxyEnabled) {
+      return asset.url;
+    }
     final CancelToken token = CancelToken();
     try {
       final List<_DownloadCandidate> candidates = await _buildCandidates(
         asset,
+        release,
         token,
       );
       // Usable proxies come first, then the direct URL.
@@ -366,7 +372,7 @@ class UpdateController extends Notifier<UpdateState> {
       );
       return;
     }
-    await _startDownload(asset, release.version);
+    await _startDownload(release, asset);
   }
 
   /// Opens the system installer for the downloaded APK.
@@ -614,14 +620,15 @@ class UpdateController extends Notifier<UpdateState> {
       );
       return;
     }
-    await _startDownload(asset, release.version);
+    await _startDownload(release, asset);
   }
 
-  Future<void> _startDownload(ReleaseAsset asset, String version) async {
+  Future<void> _startDownload(ReleaseInfo release, ReleaseAsset asset) async {
     if (_prepareToken != null) return;
     final CancelToken token = CancelToken();
     _prepareToken = token;
     _resetAttempt();
+    _activeRelease = release;
     final int generation = ++_attemptGeneration;
     state = state.copyWith(
       downloadPhase: DownloadPhase.preparing,
@@ -629,7 +636,7 @@ class UpdateController extends Notifier<UpdateState> {
       downloadedBytes: 0,
       totalBytes: asset.size,
       fileName: asset.name,
-      downloadedVersion: version,
+      downloadedVersion: release.version,
       downloadError: '',
       readyPrompt: false,
     );
@@ -637,6 +644,7 @@ class UpdateController extends Notifier<UpdateState> {
     try {
       final List<_DownloadCandidate> candidates = await _buildCandidates(
         asset,
+        release,
         token,
       );
       if (token.isCancelled || _isStale(generation)) return;
@@ -710,6 +718,13 @@ class UpdateController extends Notifier<UpdateState> {
       if (_isStale(generation)) return;
 
       if (_candidateIndex + 1 >= _candidates.length) {
+        if (await _appendGiteeFallback(generation)) {
+          if (_isStale(generation)) return;
+          _candidateIndex++;
+          await _beginCandidate(generation);
+          return;
+        }
+        if (_isStale(generation)) return;
         final String message;
         if (_candidates.isEmpty) {
           message = '下载失败，请检查网络后重试';
@@ -868,78 +883,128 @@ class UpdateController extends Notifier<UpdateState> {
     _storage.writeJson(AppStorage.updateSettingsKey, settings.toJson());
   }
 
-  /// Builds the line order: proxies probed in parallel (short budget), then the
-  /// direct GitHub URL as a fallback, then lines that timed out. Dead proxies
-  /// are dropped.
+  /// Builds the line order. With acceleration enabled the order is Gitee mirror,
+  /// GitHub proxies (fastest usable first, then timeouts), and the direct GitHub
+  /// URL last. Without acceleration only the direct URL is used. Gitee assets
+  /// always download directly.
   Future<List<_DownloadCandidate>> _buildCandidates(
     ReleaseAsset asset,
+    ReleaseInfo release,
     CancelToken token,
   ) async {
-    final UpdateSettings settings = state.settings;
-    final List<_DownloadCandidate> proxies = <_DownloadCandidate>[];
-    if (settings.proxyEnabled) {
-      for (final String proxy in settings.orderedProxies) {
-        if (_isInsecure(proxy, asset.url)) continue;
-        proxies.add(
-          _DownloadCandidate(
-            url: buildProxyUrl(proxy, asset.url),
-            proxy: proxy,
-          ),
-        );
-      }
-    }
     final _DownloadCandidate direct = _DownloadCandidate(
       url: asset.url,
       proxy: '',
     );
-    if (proxies.isEmpty) return <_DownloadCandidate>[direct];
-
-    final Map<String, ProxyProbeResult> results = <String, ProxyProbeResult>{};
-    final CancelToken probeToken = CancelToken();
-    try {
-      await Future.wait<void>(
-        proxies.map((_DownloadCandidate candidate) async {
-          try {
-            results[candidate.proxy] = await probeProxy(
-              candidate.proxy,
-              asset.url,
-              timeout: _probeTimeout,
-              cancelToken: probeToken,
-            );
-          } on DioException catch (error) {
-            if (CancelToken.isCancel(error)) return;
-            results[candidate.proxy] = ProxyProbeResult(
-              proxy: candidate.proxy,
-              url: candidate.url,
-              status: ProxyProbeStatus.unavailable,
-              durationMs: 0,
-              reason: error.message,
-            );
-          }
-        }),
-      ).timeout(_probeBudget);
-    } on TimeoutException {
-      // Keep whatever finished within the budget; the rest rank as unknown.
-    } finally {
-      probeToken.cancel();
+    if (release.source == ReleaseSource.gitee) {
+      return <_DownloadCandidate>[direct];
     }
-    if (token.isCancelled) return const <_DownloadCandidate>[];
+    final UpdateSettings settings = state.settings;
+    if (!settings.proxyEnabled) return <_DownloadCandidate>[direct];
 
-    final List<_DownloadCandidate> usable =
-        proxies.where((_DownloadCandidate c) {
-          return results[c.proxy]?.status == ProxyProbeStatus.available;
-        }).toList()..sort((_DownloadCandidate a, _DownloadCandidate b) {
-          final int speedA = results[a.proxy]?.bytesPerSecond ?? 0;
-          final int speedB = results[b.proxy]?.bytesPerSecond ?? 0;
-          return speedB.compareTo(speedA);
-        });
-    final List<_DownloadCandidate> slow = proxies
-        .where((_DownloadCandidate c) {
-          final ProxyProbeStatus? status = results[c.proxy]?.status;
-          return status == null || status == ProxyProbeStatus.timeout;
-        })
-        .toList(growable: false);
-    return <_DownloadCandidate>[...usable, direct, ...slow];
+    final Future<ReleaseAsset?> giteeFuture = _resolveGiteeAsset(release, asset);
+    final List<_DownloadCandidate> proxies = <_DownloadCandidate>[];
+    for (final String proxy in settings.orderedProxies) {
+      if (_isInsecure(proxy, asset.url)) continue;
+      proxies.add(
+        _DownloadCandidate(
+          url: buildProxyUrl(proxy, asset.url),
+          proxy: proxy,
+        ),
+      );
+    }
+
+    List<_DownloadCandidate> proxyCandidates = const <_DownloadCandidate>[];
+    if (proxies.isNotEmpty) {
+      final Map<String, ProxyProbeResult> results =
+          <String, ProxyProbeResult>{};
+      final CancelToken probeToken = CancelToken();
+      try {
+        await Future.wait<void>(
+          proxies.map((_DownloadCandidate candidate) async {
+            try {
+              results[candidate.proxy] = await probeProxy(
+                candidate.proxy,
+                asset.url,
+                timeout: _probeTimeout,
+                cancelToken: probeToken,
+              );
+            } on DioException catch (error) {
+              if (CancelToken.isCancel(error)) return;
+              results[candidate.proxy] = ProxyProbeResult(
+                proxy: candidate.proxy,
+                url: candidate.url,
+                status: ProxyProbeStatus.unavailable,
+                durationMs: 0,
+                reason: error.message,
+              );
+            }
+          }),
+        ).timeout(_probeBudget);
+      } on TimeoutException {
+        // Keep whatever finished within the budget; the rest rank as unknown.
+      } finally {
+        probeToken.cancel();
+      }
+      if (token.isCancelled) return const <_DownloadCandidate>[];
+
+      final List<_DownloadCandidate> usable =
+          proxies.where((_DownloadCandidate c) {
+            return results[c.proxy]?.status == ProxyProbeStatus.available;
+          }).toList()..sort((_DownloadCandidate a, _DownloadCandidate b) {
+            final int speedA = results[a.proxy]?.bytesPerSecond ?? 0;
+            final int speedB = results[b.proxy]?.bytesPerSecond ?? 0;
+            return speedB.compareTo(speedA);
+          });
+      final List<_DownloadCandidate> slow = proxies
+          .where((_DownloadCandidate c) {
+            final ProxyProbeStatus? status = results[c.proxy]?.status;
+            return status == null || status == ProxyProbeStatus.timeout;
+          })
+          .toList(growable: false);
+      proxyCandidates = <_DownloadCandidate>[...usable, ...slow];
+    }
+
+    final ReleaseAsset? giteeAsset = await giteeFuture;
+    if (token.isCancelled) return const <_DownloadCandidate>[];
+    final List<_DownloadCandidate> candidates = <_DownloadCandidate>[];
+    if (giteeAsset != null && giteeAsset.url.isNotEmpty) {
+      _giteeFallbackTried = true;
+      candidates.add(_DownloadCandidate(url: giteeAsset.url, proxy: ''));
+    }
+    return <_DownloadCandidate>[...candidates, ...proxyCandidates, direct];
+  }
+
+  Future<ReleaseAsset?> _resolveGiteeAsset(
+    ReleaseInfo release,
+    ReleaseAsset asset,
+  ) async {
+    try {
+      return await _api.fetchGiteeAsset(tag: release.tag, name: asset.name);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Appends the Gitee mirror asset as the last resort once every GitHub line
+  /// has failed.
+  Future<bool> _appendGiteeFallback(int generation) async {
+    if (_giteeFallbackTried) return false;
+    _giteeFallbackTried = true;
+    final ReleaseInfo? release = _activeRelease;
+    final ReleaseAsset? asset = state.asset;
+    if (release == null || asset == null) return false;
+    if (release.source == ReleaseSource.gitee) return false;
+
+    final ReleaseAsset? fallback = await _resolveGiteeAsset(release, asset);
+    if (fallback == null || fallback.url.isEmpty || _isStale(generation)) {
+      return false;
+    }
+    _candidates = <_DownloadCandidate>[
+      ..._candidates,
+      _DownloadCandidate(url: fallback.url, proxy: ''),
+    ];
+    return true;
   }
 
   /// Promotes the proxy that actually finished a download.
@@ -969,6 +1034,8 @@ class UpdateController extends Notifier<UpdateState> {
     _candidates = const <_DownloadCandidate>[];
     _candidateIndex = 0;
     _activeCandidate = null;
+    _activeRelease = null;
+    _giteeFallbackTried = false;
     _attemptStartedAt = null;
     _lastProgressAt = null;
     _lastProgressBytes = -1;

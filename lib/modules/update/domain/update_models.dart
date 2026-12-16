@@ -23,7 +23,10 @@ class ReleaseAsset {
   }
 }
 
-/// A GitHub release normalized into what the updater needs.
+/// Channel a release was fetched from.
+enum ReleaseSource { github, gitee }
+
+/// A GitHub or Gitee release normalized into what the updater needs.
 class ReleaseInfo {
   const ReleaseInfo({
     required this.tag,
@@ -34,6 +37,7 @@ class ReleaseInfo {
     this.publishedAt = '',
     this.prerelease = false,
     this.assets = const <ReleaseAsset>[],
+    this.source = ReleaseSource.github,
   });
 
   /// Raw tag, e.g. `v1.2.0-beta.1`.
@@ -47,6 +51,7 @@ class ReleaseInfo {
   final String publishedAt;
   final bool prerelease;
   final List<ReleaseAsset> assets;
+  final ReleaseSource source;
 
   String get displayVersion => version.isEmpty ? tag : version;
 
@@ -68,6 +73,36 @@ class ReleaseInfo {
       publishedAt: _string(json['published_at']),
       prerelease: json['prerelease'] == true,
       assets: assets,
+    );
+  }
+
+  factory ReleaseInfo.fromGiteeJson(Map<String, dynamic> json) {
+    final String tag = _string(json['tag_name']);
+    final String version = tag.replaceFirst(RegExp('^[vV]'), '');
+    final Object? rawAssets = json['assets'];
+    final List<ReleaseAsset> assets = <ReleaseAsset>[
+      if (rawAssets is List)
+        for (final Object? item in rawAssets)
+          if (item is Map) ReleaseAsset.fromJson(item.cast<String, dynamic>()),
+    ];
+    final String rawName = _string(json['name']);
+    final String publishedAt = _string(json['published_at']).isNotEmpty
+        ? _string(json['published_at'])
+        : _string(json['created_at']);
+    return ReleaseInfo(
+      tag: tag,
+      version: version,
+      name: rawName.isEmpty ? tag : rawName,
+      notes: _string(json['body']),
+      pageUrl:
+          '${AppConfig.giteeRepoUrl}/releases/tag/${Uri.encodeComponent(tag)}',
+      publishedAt: publishedAt,
+      // Gitee mirrors do not always carry the prerelease flag; trust the tag.
+      prerelease:
+          json['prerelease'] == true ||
+          (parseVersion(version)?.isPreRelease ?? false),
+      assets: assets,
+      source: ReleaseSource.gitee,
     );
   }
 
