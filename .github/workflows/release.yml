@@ -126,12 +126,17 @@ jobs:
           body_path: dist/RELEASE_NOTES.md
           prerelease: ${{ steps.meta.outputs.prerelease }}
 
-      - name: Sync release to Gitee
-        uses: trustedinster/sync-release-gitee@v1.3
-        with:
-          gitee_owner: roy-jin
-          gitee_repo: gqek-proxy
-          gitee_token: ${{ secrets.GITEE_TOKEN }}
-          github_owner: ${{ github.repository_owner }}
-          github_repo: ${{ github.event.repository.name }}
-          gitee_upload_retry_times: 3
+  sync-gitee:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Only the release for the current tag is uploaded to Gitee.
+      - name: Sync current release to Gitee
+        env:
+          TAG: ${{ github.ref_name }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/sync-gitee.py
