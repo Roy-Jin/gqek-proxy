@@ -137,6 +137,9 @@ class _AppPageHeaderState extends State<AppPageHeader>
     // A page over another one takes the compact bar: centred title, a leading
     // button that pops it. A root page keeps the page-title bar.
     final bool pushed = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+    // Inactive tab pages stay mounted off screen, so their bar items must not
+    // lift into the overlay; otherwise hidden tab titles pile up over pushes.
+    final bool activeTab = PageActivityScope.isActiveOf(context);
     final TextStyle titleStyle =
         (pushed ? AppTextStyle.headline : AppTextStyle.pageTitle).of(context);
     final Color ink = colors.onSurface;
@@ -160,11 +163,10 @@ class _AppPageHeaderState extends State<AppPageHeader>
           ),
         );
       }
-      titleChild = BarItemPresence.title(
-        child: search == null
-            ? text
-            : _fading(text, () => _motion.titleOpacity),
-      );
+      final Widget title = search == null
+          ? text
+          : _fading(text, () => _motion.titleOpacity);
+      titleChild = activeTab ? BarItemPresence.title(child: title) : title;
     }
 
     final List<Widget> actionItems = <Widget>[];
@@ -217,7 +219,9 @@ class _AppPageHeaderState extends State<AppPageHeader>
           : Padding(
               padding: EdgeInsets.only(left: _barEdgeMargin / 2 + safe.left),
               child: Center(
-                child: BarItemPresence(child: ElasticPress(child: leading)),
+                child: activeTab
+                    ? BarItemPresence(child: ElasticPress(child: leading))
+                    : ElasticPress(child: leading),
               ),
             ),
       // The lifted item is rebuilt over the routes, so the title carries

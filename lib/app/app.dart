@@ -61,7 +61,7 @@ class GqekApp extends ConsumerWidget {
         // WidgetsApp defaults to its yellow double-underline error style,
         // so every page and overlay needs a real text style above it.
         return IconBackgroundScope(
-          visible: appearance.showIconBackground,
+          visible: appearance.showIconFill,
           child: AppSubtitleScope(
             visible: appearance.showSubtitles,
             child: DefaultTextStyle(

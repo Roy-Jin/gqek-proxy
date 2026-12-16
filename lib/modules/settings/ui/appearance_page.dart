@@ -223,18 +223,18 @@ class AppearancePage extends ConsumerWidget {
             ],
           ),
           AppSection(
-            title: '列表',
+            title: '列表&图标',
             icon: const Icon(LucideIcons.list),
             items: <Widget>[
               AppToggleRow(
                 leading: const AppIconBadge(
                   icon: GlyphIcon(AppGlyphs.paintbrush),
                 ),
-                title: '图标背景色',
-                subtitle: '关闭后隐藏列表图标的背景配色',
-                value: appearance.showIconBackground,
+                title: '图标填充背景',
+                subtitle: '图标组件的主题填充背景',
+                value: appearance.showIconFill,
                 onChanged: (bool value) => update(
-                  appearance.copyWith(showIconBackground: value),
+                  appearance.copyWith(showIconFill: value),
                 ),
               ),
               AppToggleRow(
@@ -242,8 +242,9 @@ class AppearancePage extends ConsumerWidget {
                   icon: Icon(LucideIcons.subtitles),
                 ),
                 title: '显示条目副标题',
-                subtitle: '关闭后隐藏各页面条目下方的说明文字',
+                subtitle: '显示各条目下的描述说明文字',
                 value: appearance.showSubtitles,
+                alwaysShowSubtitle: true,
                 onChanged: (bool value) =>
                     update(appearance.copyWith(showSubtitles: value)),
               ),
@@ -284,12 +285,12 @@ class AppearancePage extends ConsumerWidget {
                 onChanged: (bool value) =>
                     update(appearance.copyWith(customTextScale: value)),
               ),
-              if (appearance.customTextScale)
-                _TextScaleSlider(
-                  scale: appearance.textScale,
-                  onChanged: (double value) =>
-                      update(appearance.copyWith(textScale: value)),
-                ),
+              _TextScaleSlider(
+                scale: appearance.textScale,
+                enabled: appearance.customTextScale,
+                onChanged: (double value) =>
+                    update(appearance.copyWith(textScale: value)),
+              ),
             ],
           ),
         ],
@@ -301,10 +302,15 @@ class AppearancePage extends ConsumerWidget {
 /// Commits the scale when the thumb is released, so dragging does not repaint
 /// the whole app on every tick.
 class _TextScaleSlider extends StatefulWidget {
-  const _TextScaleSlider({required this.scale, required this.onChanged});
+  const _TextScaleSlider({
+    required this.scale,
+    required this.onChanged,
+    this.enabled = true,
+  });
 
   final double scale;
   final ValueChanged<double> onChanged;
+  final bool enabled;
 
   @override
   State<_TextScaleSlider> createState() => _TextScaleSliderState();
@@ -327,6 +333,7 @@ class _TextScaleSliderState extends State<_TextScaleSlider> {
       title: '缩放比例',
       subtitle: '拖动调整全局文字大小',
       value: _draft,
+      enabled: widget.enabled,
       min: minAppTextScale,
       max: maxAppTextScale,
       divisions: ((maxAppTextScale - minAppTextScale) / _step).round(),

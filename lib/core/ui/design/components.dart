@@ -270,6 +270,7 @@ class AppSwitchTile extends StatelessWidget {
     required this.onChanged,
     this.subtitle,
     this.leading,
+    this.alwaysShowSubtitle = false,
   });
 
   final String title;
@@ -277,12 +278,14 @@ class AppSwitchTile extends StatelessWidget {
   final Widget? leading;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool alwaysShowSubtitle;
 
   @override
   Widget build(BuildContext context) {
     return AppTile(
       title: title,
       subtitle: subtitle,
+      alwaysShowSubtitle: alwaysShowSubtitle,
       leading: leading,
       trailing: Switch(value: value, onChanged: onChanged),
       onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -300,6 +303,7 @@ class AppSegmentedTile<T> extends StatelessWidget {
     required this.onChanged,
     this.subtitle,
     this.leading,
+    this.alwaysShowSubtitle = false,
   });
 
   final String title;
@@ -310,12 +314,14 @@ class AppSegmentedTile<T> extends StatelessWidget {
   final T value;
   final List<(T, String)> segments;
   final ValueChanged<T> onChanged;
+  final bool alwaysShowSubtitle;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final bool showSubtitle =
-        subtitle != null && AppSubtitleScope.visibleOf(context);
+        subtitle != null &&
+        (alwaysShowSubtitle || AppSubtitleScope.visibleOf(context));
     return AppSectionRow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -388,6 +394,8 @@ class AppSliderTile extends StatelessWidget {
     this.divisions,
     this.valueLabel,
     this.subtitle,
+    this.alwaysShowSubtitle = false,
+    this.enabled = true,
   });
 
   final String title;
@@ -401,12 +409,15 @@ class AppSliderTile extends StatelessWidget {
   final double max;
   final int? divisions;
   final String? valueLabel;
+  final bool alwaysShowSubtitle;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     final bool showSubtitle =
-        subtitle != null && AppSubtitleScope.visibleOf(context);
+        subtitle != null &&
+        (alwaysShowSubtitle || AppSubtitleScope.visibleOf(context));
     return AppSectionRow(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -430,7 +441,9 @@ class AppSliderTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: colors.primary,
+                      color: enabled
+                          ? colors.primary
+                          : colors.onSurfaceVariant.withValues(alpha: 0.5),
                     ),
                   ),
               ],
@@ -452,8 +465,8 @@ class AppSliderTile extends StatelessWidget {
               min: min,
               max: max,
               divisions: divisions,
-              onChanged: onChanged,
-              onChangeEnd: onChangeEnd,
+              onChanged: enabled ? onChanged : null,
+              onChangeEnd: enabled ? onChangeEnd : null,
             ),
           ],
         ),

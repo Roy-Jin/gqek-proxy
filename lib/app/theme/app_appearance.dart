@@ -107,7 +107,7 @@ class AppAppearance {
     this.navBarStyle = AppNavBarStyle.floating,
     this.useSystemColor = false,
     this.showSubtitles = false,
-    this.showIconBackground = true,
+    this.showIconFill = true,
   });
 
   final AppThemeMode themeMode;
@@ -130,7 +130,7 @@ class AppAppearance {
   final bool showSubtitles;
 
   /// Paints the theme colour behind list row icons when enabled.
-  final bool showIconBackground;
+  final bool showIconFill;
 
   AppAppearance copyWith({
     AppThemeMode? themeMode,
@@ -144,7 +144,7 @@ class AppAppearance {
     AppNavBarStyle? navBarStyle,
     bool? useSystemColor,
     bool? showSubtitles,
-    bool? showIconBackground,
+    bool? showIconFill,
   }) {
     return AppAppearance(
       themeMode: themeMode ?? this.themeMode,
@@ -158,7 +158,7 @@ class AppAppearance {
       navBarStyle: navBarStyle ?? this.navBarStyle,
       useSystemColor: useSystemColor ?? this.useSystemColor,
       showSubtitles: showSubtitles ?? this.showSubtitles,
-      showIconBackground: showIconBackground ?? this.showIconBackground,
+      showIconFill: showIconFill ?? this.showIconFill,
     );
   }
 
@@ -212,7 +212,7 @@ class AppAppearance {
       ),
       useSystemColor: json['useSystemColor'] == true,
       showSubtitles: json['showSubtitles'] == true,
-      showIconBackground: json['showIconBackground'] != false,
+      showIconFill: json['showIconFill'] != false,
     );
   }
 
@@ -228,7 +228,7 @@ class AppAppearance {
     'navBarStyle': navBarStyle.name,
     'useSystemColor': useSystemColor,
     'showSubtitles': showSubtitles,
-    'showIconBackground': showIconBackground,
+    'showIconFill': showIconFill,
   };
 }
 

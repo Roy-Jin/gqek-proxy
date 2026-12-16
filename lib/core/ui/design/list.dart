@@ -171,6 +171,7 @@ class AppToggleRow extends StatelessWidget {
     required this.onChanged,
     this.subtitle,
     this.leading,
+    this.alwaysShowSubtitle = false,
   });
 
   final String title;
@@ -178,12 +179,14 @@ class AppToggleRow extends StatelessWidget {
   final Widget? leading;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool alwaysShowSubtitle;
 
   @override
   Widget build(BuildContext context) {
     return AppListRow(
       title: title,
       subtitle: subtitle,
+      alwaysShowSubtitle: alwaysShowSubtitle,
       leading: leading,
       trailing: Switch(value: value, onChanged: onChanged),
       onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -203,6 +206,7 @@ class AppOptionsRow<T> extends StatelessWidget {
     required this.onChanged,
     this.leading,
     this.subtitle,
+    this.alwaysShowSubtitle = false,
     this.padding = const EdgeInsets.only(left: 16, right: 8),
   });
 
@@ -213,6 +217,7 @@ class AppOptionsRow<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final Widget? leading;
   final String? subtitle;
+  final bool alwaysShowSubtitle;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -221,6 +226,7 @@ class AppOptionsRow<T> extends StatelessWidget {
     return AppListRow(
       title: title,
       subtitle: subtitle,
+      alwaysShowSubtitle: alwaysShowSubtitle,
       leading: leading,
       padding: padding,
       // As an iOS pop-up row does, a tap anywhere on the row opens the menu
