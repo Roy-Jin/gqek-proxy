@@ -133,7 +133,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Only the release for the current tag is uploaded to Gitee.
+      # Release metadata is always mirrored; only stable releases upload assets.
       - name: Sync current release to Gitee
         env:
           TAG: ${{ github.ref_name }}

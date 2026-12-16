@@ -117,6 +117,7 @@ class UpdateApi {
       body,
       ReleaseInfo.fromGiteeJson,
       excludePrerelease: !includePrerelease,
+      requireApk: true,
     );
     if (best.assets.isEmpty) throw ApiException('Release 中未找到安装包');
     return best;
@@ -169,6 +170,7 @@ class UpdateApi {
     List<dynamic> body,
     ReleaseInfo Function(Map<String, dynamic>) parse, {
     required bool excludePrerelease,
+    bool requireApk = false,
   }) {
     ReleaseInfo? best;
     for (final Object? item in body) {
@@ -178,6 +180,12 @@ class UpdateApi {
       final ReleaseInfo release = parse(json);
       if (release.version.isEmpty) continue;
       if (excludePrerelease && release.prerelease) continue;
+      if (requireApk &&
+          !release.assets.any(
+            (ReleaseAsset asset) => asset.name.toLowerCase().endsWith('.apk'),
+          )) {
+        continue;
+      }
       if (best == null ||
           compareVersions(release.version, best.version) > 0) {
         best = release;

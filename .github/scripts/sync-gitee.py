@@ -87,6 +87,7 @@ def get_or_create_release(github):
             'tag_name': TAG,
             'name': github.get('name') or TAG,
             'body': github.get('body') or '',
+            'prerelease': bool(github.get('prerelease')),
             'target_commitish': 'main',
         },
     )
@@ -174,6 +175,10 @@ def main():
         fail('GITEE_TOKEN is required')
     github = github_release()
     gitee = get_or_create_release(github)
+    # Prerelease releases are mirrored without attachments.
+    if github.get('prerelease'):
+        print(f'Prerelease {TAG} mirrored without assets', flush=True)
+        return
     release_id = gitee.get('id')
     if not release_id:
         fail(f'Gitee release {TAG} has no id')

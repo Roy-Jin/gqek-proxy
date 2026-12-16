@@ -979,6 +979,8 @@ class UpdateController extends Notifier<UpdateState> {
     ReleaseInfo release,
     ReleaseAsset asset,
   ) async {
+    // Prerelease releases are mirrored to Gitee without attachments.
+    if (release.prerelease) return null;
     try {
       return await _api.fetchGiteeAsset(tag: release.tag, name: asset.name);
     } catch (_) {
