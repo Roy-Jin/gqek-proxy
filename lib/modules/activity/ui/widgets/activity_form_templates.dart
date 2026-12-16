@@ -173,7 +173,6 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
               ],
               decoration: const InputDecoration(
                 hintText: '请输入模板名称',
-                isDense: true,
               ),
             ),
           ),

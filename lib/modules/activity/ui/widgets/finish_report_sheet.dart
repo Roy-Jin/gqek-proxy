@@ -374,7 +374,6 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
                       decoration: const InputDecoration(
                         hintText: '10',
                         suffixText: '元',
-                        isDense: true,
                       ),
                     ),
                   ),
@@ -390,7 +389,6 @@ class _FinishReportSheetState extends ConsumerState<_FinishReportSheet> {
                       ],
                       decoration: const InputDecoration(
                         hintText: '请填写活动完结报告内容',
-                        isDense: true,
                       ),
                     ),
                   ),

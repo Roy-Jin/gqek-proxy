@@ -193,7 +193,6 @@ class _NumberStepperState extends State<NumberStepper> {
               ),
               decoration: InputDecoration(
                 hintText: widget.hintText,
-                isDense: true,
                 filled: false,
                 border: const NoInputBorder(),
                 enabledBorder: const NoInputBorder(),

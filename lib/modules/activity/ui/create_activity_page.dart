@@ -1381,7 +1381,6 @@ class _CreateActivityFormPageState
                     ],
                     decoration: const InputDecoration(
                       hintText: '请输入活动名称',
-                      isDense: true,
                     ),
                   ),
                 ),
@@ -1519,7 +1518,6 @@ class _CreateActivityFormPageState
                     enabled: !_submitting,
                     decoration: const InputDecoration(
                       hintText: '请输入活动地点',
-                      isDense: true,
                     ),
                   ),
                 ),
@@ -1532,7 +1530,6 @@ class _CreateActivityFormPageState
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(
                       hintText: '请输入联系方式',
-                      isDense: true,
                     ),
                   ),
                 ),
@@ -1549,7 +1546,6 @@ class _CreateActivityFormPageState
                     ],
                     decoration: const InputDecoration(
                       hintText: '请输入活动简介',
-                      isDense: true,
                     ),
                   ),
                 ),

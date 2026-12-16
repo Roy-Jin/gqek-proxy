@@ -343,7 +343,6 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
                       onSubmitted: (_) => _search(),
                       decoration: InputDecoration(
                         hintText: widget.teacherOnly ? '输入姓名或学号' : '输入姓名',
-                        isDense: true,
                       ),
                     ),
                   ),

@@ -239,7 +239,6 @@ class _DebugNetworkPageState extends ConsumerState<DebugNetworkPage> {
                         style: const TextStyle(fontSize: 13),
                         decoration: const InputDecoration(
                           hintText: '/system/team/list',
-                          isDense: true,
                         ),
                       ),
                     ),

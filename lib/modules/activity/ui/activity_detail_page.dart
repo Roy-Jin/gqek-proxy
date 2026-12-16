@@ -883,7 +883,6 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
               },
               decoration: const InputDecoration(
                 hintText: '请输入取消理由',
-                isDense: true,
               ),
             ),
           ),
