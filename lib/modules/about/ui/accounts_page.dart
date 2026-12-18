@@ -18,7 +18,9 @@ import '../../../core/ui/widgets/team_avatar.dart';
 import '../../../core/ui/widgets/user_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../auth/domain/saved_account.dart';
+import '../../auth/domain/school_option.dart';
 import '../../auth/state/accounts_controller.dart';
+import '../../auth/state/school_controller.dart';
 import '../../auth/state/session_controller.dart';
 import '../../auth/ui/login_page.dart';
 import '../../settings/state/settings_controller.dart';
@@ -196,7 +198,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   Future<void> _fetchOrgs() async {
     final SessionState session = ref.read(sessionProvider);
     final String userId = session.user?.userId ?? '';
-    final String schoolId = session.user?.schoolId ?? '';
+    final String schoolId = SchoolSelection.resolveSchoolId(
+      session.user?.schoolId ?? '',
+      ref.read(selectedSchoolProvider).schoolId,
+    );
     if (userId.isEmpty) return;
     if (mounted && _orgs.isEmpty) {
       setState(() => _orgLoading = true);
@@ -460,6 +465,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       session.user?.userName ?? '',
       '未提供',
     ]);
+    final String userId = _firstNonEmpty(<String>[
+      session.user?.userId ?? '',
+      '未提供',
+    ]);
     final String schoolLabel = _firstNonEmpty(<String>[
       session.user?.schoolName ?? '',
       '未提供',
@@ -500,6 +509,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                     AccountIdentityCard(
                       userName: nickName,
                       accountLabel: userName,
+                      userIdLabel: userId,
                       schoolLabel: schoolLabel,
                       avatarUrl: _avatarUrl,
                       avatarName: nickName,

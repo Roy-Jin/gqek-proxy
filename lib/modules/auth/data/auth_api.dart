@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/utils/json_read.dart';
+import '../domain/school_option.dart';
 import '../domain/user_brief.dart';
 import '../domain/user_scope.dart';
 
@@ -36,6 +37,34 @@ class AuthApi {
       image: 'data:image/gif;base64,${data['img'] ?? ''}',
       uuid: '${data['uuid'] ?? ''}',
     );
+  }
+
+  Future<List<SchoolOption>> listSchoolsForLogin() async {
+    final ApiResult result = await _client.get(
+      '/system/school/listForLogin',
+      params: <String, Object?>{'status': '0'},
+      isToken: false,
+    );
+    if (result.code != 200) {
+      throw ApiException(
+        result.message.isNotEmpty
+            ? result.message
+            : '学校列表获取失败（${result.code ?? '未知'}）',
+      );
+    }
+    final List<SchoolOption> schools = jsonMapList(result.payload)
+        .map(SchoolOption.fromJson)
+        .where(
+          (SchoolOption school) =>
+              school.schoolId.isNotEmpty && school.schoolName.isNotEmpty,
+        )
+        .toList();
+    schools.sort((SchoolOption a, SchoolOption b) {
+      final int bySort = a.sort.compareTo(b.sort);
+      if (bySort != 0) return bySort;
+      return a.schoolId.compareTo(b.schoolId);
+    });
+    return List<SchoolOption>.unmodifiable(schools);
   }
 
   /// Key order matches the Vue3 request body so the signature input stays identical.

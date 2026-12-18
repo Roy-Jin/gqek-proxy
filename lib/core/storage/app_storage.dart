@@ -12,6 +12,7 @@ class AppStorage {
   static const String accountsKey = 'app-accounts';
   static const String settingsKey = 'app-settings';
   static const String updateSettingsKey = 'app-update-settings';
+  static const String selectedSchoolKey = 'app-selected-school';
   static const String themeKey = 'gqek:theme-preference';
 
   /// The whole appearance record (mode, seed, glass, text size).

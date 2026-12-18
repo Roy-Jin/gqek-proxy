@@ -22,7 +22,9 @@ import '../../../core/ui/widgets/app_network_image.dart';
 import '../../../core/ui/widgets/team_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
+import '../../auth/domain/school_option.dart';
 import '../../auth/domain/user_brief.dart';
+import '../../auth/state/school_controller.dart';
 import '../../auth/state/session_controller.dart';
 import '../data/activity_api.dart';
 import '../data/activity_form_store.dart';
@@ -141,10 +143,10 @@ class _CreateActivityFormPageState
     _api = ref.read(activityApiProvider);
     _formStore = ref.read(activityFormStoreProvider);
     _user = ref.read(sessionProvider).user;
-    final String? schoolId = _user?.schoolId;
-    _schoolId = schoolId != null && schoolId.isNotEmpty
-        ? schoolId
-        : AppConfig.defaultSchoolId;
+    _schoolId = SchoolSelection.resolveSchoolId(
+      _user?.schoolId ?? '',
+      ref.read(selectedSchoolProvider).schoolId,
+    );
     _prefillPhone();
     if (_editing) {
       _processId = widget.initialProcessId;

@@ -5,7 +5,6 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../app/providers/app_providers.dart';
-import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_result.dart';
 import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
@@ -14,6 +13,8 @@ import '../../../../core/ui/widgets/app_states.dart';
 import '../../../../core/ui/toast_service.dart';
 import '../../../../core/ui/widgets/app_dialogs.dart';
 import '../../../../core/utils/error_message.dart';
+import '../../../auth/domain/school_option.dart';
+import '../../../auth/state/school_controller.dart';
 import '../../../auth/state/session_controller.dart';
 import '../../data/activity_api.dart';
 import '../../domain/activity_models.dart';
@@ -782,9 +783,10 @@ class _MemberManageSheetState extends ConsumerState<_MemberManageSheet> {
       return;
     }
     final SessionState session = ref.read(sessionProvider);
-    final String schoolId = session.user?.schoolId.isNotEmpty == true
-        ? session.user!.schoolId
-        : AppConfig.defaultSchoolId.toString();
+    final String schoolId = SchoolSelection.resolveSchoolId(
+      session.user?.schoolId ?? '',
+      ref.read(selectedSchoolProvider).schoolId,
+    );
     setState(() {
       _searching = true;
       _searched = true;

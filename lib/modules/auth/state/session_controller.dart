@@ -11,8 +11,10 @@ import '../../../core/state/app_reload_provider.dart';
 import '../../../core/storage/app_storage.dart';
 import '../../../core/ui/design/sheets.dart';
 import '../../../core/ui/toast_service.dart';
+import '../../../core/utils/json_read.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
+import '../domain/school_option.dart';
 import '../domain/user_brief.dart';
 import '../domain/user_scope.dart';
 import 'accounts_controller.dart';
@@ -220,7 +222,7 @@ class SessionController extends Notifier<SessionState> {
     final UserBrief user = await _api.getInfo(token: account.token);
     final UserScope scope = await _api.fetchScope(
       userId: user.userId,
-      schoolId: user.schoolId,
+      schoolId: _resolveSchoolId(user.schoolId),
       token: account.token,
     );
     if (!scope.hasMembership) {
@@ -251,7 +253,7 @@ class SessionController extends Notifier<SessionState> {
       final UserBrief user = await _api.getInfo();
       final UserScope scope = await _api.fetchScope(
         userId: user.userId,
-        schoolId: user.schoolId,
+        schoolId: _resolveSchoolId(user.schoolId),
       );
       if (!scope.hasMembership) {
         // The token cannot be used by this app, so drop the server session too.
@@ -309,6 +311,14 @@ class SessionController extends Notifier<SessionState> {
   /// Lets every account-scoped list know it should refetch.
   void _bumpReload() {
     ref.read(appReloadProvider.notifier).state++;
+  }
+
+  String _resolveSchoolId(String userSchoolId) {
+    final Map<String, dynamic>? json = _storage.readJson(
+      AppStorage.selectedSchoolKey,
+    );
+    final String selectedSchoolId = jsonText(json?['schoolId']);
+    return SchoolSelection.resolveSchoolId(userSchoolId, selectedSchoolId);
   }
 
   void _persist() {

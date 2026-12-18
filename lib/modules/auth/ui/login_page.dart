@@ -20,9 +20,11 @@ import '../../../core/ui/widgets/user_avatar.dart';
 import '../../about/ui/project_page.dart';
 import '../data/auth_api.dart';
 import '../domain/saved_account.dart';
+import '../domain/school_option.dart';
 import '../domain/user_brief.dart';
 import '../domain/user_scope.dart';
 import '../state/accounts_controller.dart';
+import '../state/school_controller.dart';
 import '../state/session_controller.dart';
 
 enum _LoginMode { key, account }
@@ -53,11 +55,22 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _passwordVisible = false;
   String _switchingId = '';
   String _switchError = '';
+  List<SchoolOption> _schools = const <SchoolOption>[];
+  bool _schoolsLoading = false;
+  String _schoolsError = '';
+  String _selectedSchoolId = '';
+  String _selectedSchoolName = '';
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fetchCaptcha());
+    final SchoolSelection saved = ref.read(selectedSchoolProvider);
+    _selectedSchoolId = saved.schoolId;
+    _selectedSchoolName = saved.schoolName;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fetchCaptcha();
+      _fetchSchools();
+    });
   }
 
   @override
@@ -123,7 +136,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final UserBrief user = await api.getInfo(token: token);
       final UserScope scope = await api.fetchScope(
         userId: user.userId,
-        schoolId: user.schoolId,
+        schoolId: SchoolSelection.resolveSchoolId(
+          user.schoolId,
+          _selectedSchoolId,
+        ),
         token: token,
       );
       if (!scope.hasMembership) {
@@ -171,12 +187,90 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  Future<void> _fetchSchools() async {
+    if (_schoolsLoading) return;
+    setState(() {
+      _schoolsLoading = true;
+      _schoolsError = '';
+    });
+    try {
+      final List<SchoolOption> schools = await ref
+          .read(authApiProvider)
+          .listSchoolsForLogin();
+      if (!mounted) return;
+      final SchoolOption? resolved = _resolveSchool(schools);
+      setState(() {
+        _schools = schools;
+        if (resolved != null) {
+          _selectedSchoolId = resolved.schoolId;
+          _selectedSchoolName = resolved.schoolName;
+        }
+      });
+      if (resolved != null) {
+        ref.read(selectedSchoolProvider.notifier).select(resolved);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _schoolsError = _message(error));
+    } finally {
+      if (mounted) setState(() => _schoolsLoading = false);
+    }
+  }
+
+  SchoolOption? _resolveSchool(List<SchoolOption> schools) {
+    if (schools.isEmpty) return null;
+    for (final SchoolOption school in schools) {
+      if (school.schoolId == _selectedSchoolId) return school;
+    }
+    for (final SchoolOption school in schools) {
+      if (school.schoolId == AppConfig.defaultSchoolId) return school;
+    }
+    return schools.first;
+  }
+
+  Future<void> _openSchoolPicker() async {
+    if (_schoolsLoading || _loading) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_schools.isEmpty) {
+      await _fetchSchools();
+      if (!mounted || _schools.isEmpty) return;
+    }
+    final SchoolOption? picked = await showSheet<SchoolOption>(
+      context: context,
+      builder: (BuildContext sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+        child: _SchoolPickerSheet(
+          schools: _schools,
+          selectedId: _selectedSchoolId,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedSchoolId = picked.schoolId;
+      _selectedSchoolName = picked.schoolName;
+      _schoolsError = '';
+      _errorMsg = '';
+    });
+    ref.read(selectedSchoolProvider.notifier).select(picked);
+  }
+
   Future<void> _submit() async {
     final String username = _username.text.trim();
     final String password = _password.text.trim();
     final String code = _code.text.trim();
     if (username.isEmpty || password.isEmpty || code.isEmpty) {
       setState(() => _errorMsg = '请填写账号、密码和验证码');
+      return;
+    }
+    if (_selectedSchoolId.isEmpty) {
+      setState(() {
+        _errorMsg = _schoolsLoading
+            ? '正在加载学校列表，请稍候'
+            : _schoolsError.isNotEmpty
+            ? '学校列表加载失败，请点击学校栏重试'
+            : '请选择学校';
+      });
       return;
     }
 
@@ -191,7 +285,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         password: password,
         code: code,
         uuid: _captchaUuid,
-        schoolId: AppConfig.defaultSchoolId,
+        schoolId: _selectedSchoolId,
       );
       // Resolve the profile and membership before committing the session, so
       // an account with no team and no organisation admin rights never
@@ -199,7 +293,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final UserBrief user = await api.getInfo(token: token);
       final UserScope scope = await api.fetchScope(
         userId: user.userId,
-        schoolId: user.schoolId,
+        schoolId: SchoolSelection.resolveSchoolId(
+          user.schoolId,
+          _selectedSchoolId,
+        ),
         token: token,
       );
       if (!scope.hasMembership) {
@@ -496,10 +593,56 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
+  Widget _buildSchoolField() {
+    final ColorScheme colors = ColorScheme.of(context);
+    final bool loading = _schoolsLoading;
+    final bool hasSelection = _selectedSchoolName.isNotEmpty;
+    final String text = hasSelection
+        ? _selectedSchoolName
+        : loading
+        ? '正在加载学校列表…'
+        : _schoolsError.isNotEmpty
+        ? '学校列表加载失败，点击重试'
+        : '请选择学校';
+    return PressSurface(
+      fill: const Color(0x00000000),
+      shape: AppShape.all(AppCorner.md),
+      onPressed: loading || _loading ? null : _openSchoolPicker,
+      child: InputDecorator(
+        decoration: InputDecoration(
+          prefixIcon: const Icon(LucideIcons.school, size: 20),
+          suffixIcon: loading
+              ? const Center(
+                  child: SizedBox.square(
+                    dimension: 20,
+                    child: ActivityIndicator(size: 18),
+                  ),
+                )
+              : const GlyphIcon(AppGlyphs.chevronDown, size: 18),
+        ),
+        isEmpty: !hasSelection,
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyle.body
+              .of(context)
+              .copyWith(
+                color: hasSelection
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant,
+              ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAccountForm() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        _buildSchoolField(),
+        const SizedBox(height: 10),
         TextField(
           controller: _username,
           keyboardType: TextInputType.number,
@@ -703,6 +846,12 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
     return _avatars[avatar] ?? '';
   }
 
+  static String _savedAccountSubtitle(SavedAccount account) {
+    final String id = account.user.userId.isEmpty ? '未提供' : account.user.userId;
+    final String school = account.user.schoolName.trim();
+    return school.isEmpty ? 'ID：$id' : '$school · ID：$id';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppSheetBody(
@@ -720,8 +869,7 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
                       : item.user.nickName,
                 ),
                 title: item.user.userName.isEmpty ? '未提供' : item.user.userName,
-                subtitle:
-                    'ID：${item.user.userId.isEmpty ? '未提供' : item.user.userId}',
+                subtitle: _savedAccountSubtitle(item),
                 alwaysShowSubtitle: true,
                 onTap: () => Navigator.of(context).pop(item),
               ),
@@ -805,6 +953,119 @@ class _CaptchaBox extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SchoolPickerSheet extends StatefulWidget {
+  const _SchoolPickerSheet({required this.schools, required this.selectedId});
+
+  final List<SchoolOption> schools;
+  final String selectedId;
+
+  @override
+  State<_SchoolPickerSheet> createState() => _SchoolPickerSheetState();
+}
+
+class _SchoolPickerSheetState extends State<_SchoolPickerSheet> {
+  final TextEditingController _keyword = TextEditingController();
+
+  @override
+  void dispose() {
+    _keyword.dispose();
+    super.dispose();
+  }
+
+  List<SchoolOption> get _filtered {
+    final String query = _keyword.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.schools;
+    return widget.schools
+        .where(
+          (SchoolOption school) =>
+              school.schoolName.toLowerCase().contains(query) ||
+              school.schoolId.toLowerCase().contains(query),
+        )
+        .toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    final List<SchoolOption> schools = _filtered;
+    return Column(
+      children: <Widget>[
+        const SizedBox(height: 8),
+        Center(
+          child: Container(
+            width: 38,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 18),
+            decoration: BoxDecoration(
+              color: colors.onSurfaceVariant.withValues(alpha: 0.28),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
+          ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '选择学校',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          child: FilledInputTheme(
+            fillColor: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+            child: TextField(
+              controller: _keyword,
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(hintText: '搜索学校名称'),
+            ),
+          ),
+        ),
+        Expanded(
+          child: schools.isEmpty
+              ? Center(
+                  child: Text(
+                    '未找到匹配的学校',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  itemCount: schools.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(height: 8),
+                  itemBuilder: (BuildContext context, int index) {
+                    final SchoolOption school = schools[index];
+                    final bool selected = school.schoolId == widget.selectedId;
+                    return ItemPositionProvider(
+                      position: ItemPosition.startAndEnd,
+                      child: AppListRow(
+                        title: school.schoolName,
+                        subtitle: 'ID: ${school.schoolId}',
+                        alwaysShowSubtitle: true,
+                        leading: const AppIconBadge(
+                          icon: Icon(LucideIcons.school),
+                        ),
+                        trailing: selected ? const SelectionCheck() : null,
+                        isSelected: selected,
+                        onTap: () => Navigator.of(context).pop(school),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }

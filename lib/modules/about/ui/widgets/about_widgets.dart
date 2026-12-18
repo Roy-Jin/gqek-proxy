@@ -17,6 +17,7 @@ class AccountIdentityCard extends StatelessWidget {
     required this.avatarUrl,
     required this.avatarName,
     this.accountLabel = '',
+    this.userIdLabel = '',
     this.teamLabel = '',
     this.nameTrailing,
   });
@@ -25,6 +26,9 @@ class AccountIdentityCard extends StatelessWidget {
 
   /// Account name line under the title; hidden when empty.
   final String accountLabel;
+
+  /// User id line under the account name; hidden when empty.
+  final String userIdLabel;
 
   /// Team line under the name; hidden when empty.
   final String teamLabel;
@@ -76,6 +80,13 @@ class AccountIdentityCard extends StatelessWidget {
                   _MetaLine(
                     icon: const GlyphIcon(AppGlyphs.account),
                     text: accountLabel,
+                  ),
+                ],
+                if (userIdLabel.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 3),
+                  _MetaLine(
+                    icon: const Icon(LucideIcons.idCard),
+                    text: userIdLabel,
                   ),
                 ],
                 if (teamLabel.isNotEmpty) ...<Widget>[
