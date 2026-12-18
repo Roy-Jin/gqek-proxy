@@ -3,6 +3,28 @@ import 'package:prism_ui/prism_ui.dart';
 
 import '../tokens.dart';
 
+/// The grabber drawn at the top of every sheet. One source of truth so the
+/// pinned and scrolling sheet layouts cannot drift apart.
+class AppSheetGrabber extends StatelessWidget {
+  const AppSheetGrabber({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
+    return Center(
+      child: Container(
+        width: 38,
+        height: 4,
+        margin: const EdgeInsets.only(bottom: 18),
+        decoration: BoxDecoration(
+          color: colors.onSurfaceVariant.withValues(alpha: 0.28),
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+        ),
+      ),
+    );
+  }
+}
+
 /// Content of a sheet: a grabber, a title, then rows.
 class AppSheetBody extends StatelessWidget {
   const AppSheetBody({
@@ -27,17 +49,7 @@ class AppSheetBody extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Center(
-            child: Container(
-              width: 38,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 18),
-              decoration: BoxDecoration(
-                color: colors.onSurfaceVariant.withValues(alpha: 0.28),
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-              ),
-            ),
-          ),
+          const AppSheetGrabber(),
           Text(
             title,
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),

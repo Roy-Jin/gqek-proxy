@@ -11,6 +11,7 @@ import 'package:prism_ui/prism_ui.dart';
 import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/crypto/temp_key.dart';
+import '../../../core/network/api_backend.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/services/oss_service.dart';
 import '../../../core/ui/app_glyphs.dart';
@@ -60,6 +61,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String _schoolsError = '';
   String _selectedSchoolId = '';
   String _selectedSchoolName = '';
+  int _captchaSeq = 0;
+  int _schoolsSeq = 0;
+
+  /// Typing a leading `@` switches the whole form to the admin backend.
+  ApiBackend get _backend => _username.text.trim().startsWith('@')
+      ? ApiBackend.admin
+      : ApiBackend.app;
 
   @override
   void initState() {
@@ -67,14 +75,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final SchoolSelection saved = ref.read(selectedSchoolProvider);
     _selectedSchoolId = saved.schoolId;
     _selectedSchoolName = saved.schoolName;
+    _username.addListener(_onUsernameChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchCaptcha();
       _fetchSchools();
     });
   }
 
+  void _onUsernameChanged() {
+    if (!mounted) return;
+    // Clear stale captcha when the backend flips between app and admin.
+    final ApiBackend backend = _backend;
+    if (backend != _loadedBackend) {
+      _loadedBackend = backend;
+      setState(() {
+        _errorMsg = '';
+        _code.clear();
+        _captchaImage = '';
+      });
+      _fetchCaptcha();
+      _fetchSchools();
+    }
+  }
+
+  ApiBackend _loadedBackend = ApiBackend.app;
+
   @override
   void dispose() {
+    _username.removeListener(_onUsernameChanged);
     _username.dispose();
     _password.dispose();
     _code.dispose();
@@ -164,31 +192,39 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _fetchCaptcha() async {
-    if (_captchaLoading) return;
-    setState(() {
-      _captchaLoading = true;
-      _captchaImage = '';
-    });
+    final int seq = ++_captchaSeq;
+    final ApiBackend backend = _backend;
+    if (!_captchaLoading) {
+      setState(() {
+        _captchaLoading = true;
+        _captchaImage = '';
+      });
+    } else {
+      setState(() => _captchaImage = '');
+    }
     try {
       final CaptchaData data = await ref
           .read(authApiProvider)
-          .getCaptchaImage();
-      if (!mounted) return;
+          .getCaptchaImage(baseUrl: AppConfig.baseUrlFor(backend));
+      if (!mounted || seq != _captchaSeq) return;
       setState(() {
         _captchaImage = data.image;
         _captchaUuid = data.uuid;
         _code.clear();
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || seq != _captchaSeq) return;
       setState(() => _errorMsg = '验证码加载失败：${_message(error)}');
     } finally {
-      if (mounted) setState(() => _captchaLoading = false);
+      if (mounted && seq == _captchaSeq) {
+        setState(() => _captchaLoading = false);
+      }
     }
   }
 
   Future<void> _fetchSchools() async {
-    if (_schoolsLoading) return;
+    final int seq = ++_schoolsSeq;
+    final ApiBackend backend = _backend;
     setState(() {
       _schoolsLoading = true;
       _schoolsError = '';
@@ -196,8 +232,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     try {
       final List<SchoolOption> schools = await ref
           .read(authApiProvider)
-          .listSchoolsForLogin();
-      if (!mounted) return;
+          .listSchoolsForLogin(baseUrl: AppConfig.baseUrlFor(backend));
+      if (!mounted || seq != _schoolsSeq) return;
       final SchoolOption? resolved = _resolveSchool(schools);
       setState(() {
         _schools = schools;
@@ -210,10 +246,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ref.read(selectedSchoolProvider.notifier).select(resolved);
       }
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || seq != _schoolsSeq) return;
       setState(() => _schoolsError = _message(error));
     } finally {
-      if (mounted) setState(() => _schoolsLoading = false);
+      if (mounted && seq == _schoolsSeq) {
+        setState(() => _schoolsLoading = false);
+      }
     }
   }
 
@@ -256,7 +294,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _submit() async {
-    final String username = _username.text.trim();
+    final String rawUsername = _username.text.trim();
+    final bool admin = rawUsername.startsWith('@');
+    final String username = admin
+        ? rawUsername.substring(1).trim()
+        : rawUsername;
     final String password = _password.text.trim();
     final String code = _code.text.trim();
     if (username.isEmpty || password.isEmpty || code.isEmpty) {
@@ -278,38 +320,64 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _loading = true;
       _errorMsg = '';
     });
+    final ApiBackend backend = admin ? ApiBackend.admin : ApiBackend.app;
+    final String baseUrl = AppConfig.baseUrlFor(backend);
     try {
       final AuthApi api = ref.read(authApiProvider);
-      final String token = await api.login(
-        username: username,
-        password: password,
-        code: code,
-        uuid: _captchaUuid,
-        schoolId: _selectedSchoolId,
-      );
-      // Resolve the profile and membership before committing the session, so
-      // an account with no team and no organisation admin rights never
-      // reaches the app.
-      final UserBrief user = await api.getInfo(token: token);
-      final UserScope scope = await api.fetchScope(
-        userId: user.userId,
-        schoolId: SchoolSelection.resolveSchoolId(
-          user.schoolId,
-          _selectedSchoolId,
-        ),
-        token: token,
-      );
-      if (!scope.hasMembership) {
-        // Invalidate the freshly issued token; a failed call must not block.
-        unawaited(api.logout(token: token).catchError((Object _) {}));
-        throw NoMembershipException();
+      final String token = admin
+          ? await api.adminLogin(
+              username: username,
+              password: password,
+              code: code,
+              uuid: _captchaUuid,
+              schoolId: _selectedSchoolId,
+              baseUrl: baseUrl,
+            )
+          : await api.login(
+              username: username,
+              password: password,
+              code: code,
+              uuid: _captchaUuid,
+              schoolId: _selectedSchoolId,
+              baseUrl: baseUrl,
+            );
+      // Resolve the profile before committing the session; normal accounts
+      // also need the membership check, while admin accounts skip it.
+      final UserBrief user = await api.getInfo(token: token, baseUrl: baseUrl);
+      UserScope? scope;
+      if (!admin) {
+        scope = await api.fetchScope(
+          userId: user.userId,
+          schoolId: SchoolSelection.resolveSchoolId(
+            user.schoolId,
+            _selectedSchoolId,
+          ),
+          token: token,
+          baseUrl: baseUrl,
+        );
+        if (!scope.hasMembership) {
+          // Invalidate the freshly issued token; a failed call must not block.
+          unawaited(
+            api
+                .logout(token: token, baseUrl: baseUrl)
+                .catchError((Object _) {}),
+          );
+          throw NoMembershipException();
+        }
       }
       if (!mounted) return;
       ref
           .read(sessionProvider.notifier)
-          .loginWithUser(user, token: token, method: 'account', scope: scope);
-      _cacheAvatar(user.avatar);
-      ToastService.success('登录成功，欢迎回来');
+          .loginWithUser(
+            user,
+            token: token,
+            method: 'account',
+            scope: scope,
+            backend: backend,
+            permissions: admin ? user.permissions : const <String>[],
+          );
+      _cacheAvatar(user.avatar, token: token, baseUrl: baseUrl);
+      ToastService.success(admin ? '后台登录成功，欢迎回来' : '登录成功，欢迎回来');
       _closeIfAdding();
     } on NoMembershipException {
       if (!mounted) return;
@@ -337,10 +405,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   /// Persists the avatar URL while the token is valid, so the saved account
   /// keeps its picture on the signed-out page.
-  void _cacheAvatar(String avatar) {
+  void _cacheAvatar(String avatar, {String? token, String? baseUrl}) {
     if (avatar.isEmpty) return;
     if (avatar.startsWith('http://') || avatar.startsWith('https://')) return;
-    unawaited(ref.read(ossServiceProvider).resolveUrls(<String>[avatar]));
+    unawaited(
+      ref
+          .read(ossServiceProvider)
+          .resolveUrls(<String>[avatar], token: token, baseUrl: baseUrl),
+    );
   }
 
   /// Leaves the add-account page once the new session is committed; the shell
@@ -645,7 +717,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         const SizedBox(height: 10),
         TextField(
           controller: _username,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autofillHints: const <String>[AutofillHints.username],
           decoration: const InputDecoration(hintText: '请输入账号'),
@@ -826,12 +898,17 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
       if (avatar.isEmpty || _isRemote(avatar)) continue;
       try {
         // This page runs signed out, so each account authenticates its own
-        // lookup with the token it was saved with.
-        urls.addAll(
-          await ref.read(ossServiceProvider).resolveUrls(<String>[
-            avatar,
-          ], token: account.token),
-        );
+        // lookup with the token and backend it was saved with.
+        final Map<String, String> resolved = await ref
+            .read(ossServiceProvider)
+            .resolveUrls(
+              <String>[avatar],
+              token: account.token,
+              baseUrl: AppConfig.baseUrlFor(account.backend),
+            );
+        if (resolved.isEmpty) continue;
+        urls['${account.key}:$avatar'] = resolved[avatar] ?? '';
+        urls[avatar] = resolved[avatar] ?? '';
       } catch (_) {
         // Keep the nick name initial when the lookup fails.
       }
@@ -843,7 +920,9 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
   String _avatarUrlOf(SavedAccount account) {
     final String avatar = account.user.avatar;
     if (_isRemote(avatar)) return avatar;
-    return _avatars[avatar] ?? '';
+    return _avatars[account.key.isEmpty ? avatar : '${account.key}:$avatar'] ??
+        _avatars[avatar] ??
+        '';
   }
 
   static String _savedAccountSubtitle(SavedAccount account) {
@@ -854,6 +933,7 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme colors = ColorScheme.of(context);
     return AppSheetBody(
       title: '已保存账号',
       description: '选择一个账号直接切换，无需重新登录',
@@ -871,6 +951,13 @@ class _SavedAccountsSheetState extends ConsumerState<_SavedAccountsSheet> {
                 title: item.user.userName.isEmpty ? '未提供' : item.user.userName,
                 subtitle: _savedAccountSubtitle(item),
                 alwaysShowSubtitle: true,
+                trailing: item.backend == ApiBackend.admin
+                    ? AppPill(
+                        label: '后台',
+                        background: colors.tertiaryContainer,
+                        foreground: colors.onTertiaryContainer,
+                      )
+                    : null,
                 onTap: () => Navigator.of(context).pop(item),
               ),
           ],
@@ -1018,15 +1105,12 @@ class _SchoolPickerSheetState extends State<_SchoolPickerSheet> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: FilledInputTheme(
-            fillColor: colors.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(12),
-            child: TextField(
-              controller: _keyword,
-              textInputAction: TextInputAction.search,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(hintText: '搜索学校名称'),
-            ),
+          child: SearchField(
+            controller: _keyword,
+            fill: colors.surfaceContainerHigh,
+            height: 44,
+            onChanged: (_) => setState(() {}),
+            hintText: '搜索学校名称',
           ),
         ),
         Expanded(

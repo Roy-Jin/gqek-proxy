@@ -86,11 +86,14 @@ class OssService {
   }
 
   /// Cached single lookup; falls back to the API on a miss.
-  Future<String> resolveUrl(String ossId) async {
+  Future<String> resolveUrl(String ossId, {String? baseUrl}) async {
     if (ossId.isEmpty) return '';
     final String cached = _cache[ossId] ?? '';
     if (cached.isNotEmpty) return cached;
-    final Map<String, String> urls = await resolveUrls(<String>[ossId]);
+    final Map<String, String> urls = await resolveUrls(
+      <String>[ossId],
+      baseUrl: baseUrl,
+    );
     return urls[ossId] ?? '';
   }
 
@@ -101,6 +104,7 @@ class OssService {
   Future<Map<String, String>> resolveUrls(
     List<String> ossIds, {
     String? token,
+    String? baseUrl,
   }) async {
     final List<String> ids = ossIds
         .where((String id) => id.isNotEmpty)
@@ -123,6 +127,7 @@ class OssService {
     final ApiResult response = await _client.get(
       '/system/oss/listByIds/${missing.join(',')}',
       token: token,
+      baseUrl: baseUrl,
     );
     response.ensureSuccess();
 

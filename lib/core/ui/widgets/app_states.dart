@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../app_glyphs.dart';
 import '../design/design.dart';
 
 /// Centred placeholder for empty content.
@@ -48,7 +50,7 @@ class AppErrorState extends StatelessWidget {
     return AppStateView(
       title: title,
       description: message,
-      icon: const Icon(LucideIcons.cloudOff, size: 30),
+      icon: const GlyphIcon(AppGlyphs.warning, size: 30),
       action: TonalButton(label: '重试', onPressed: onRetry),
     );
   }

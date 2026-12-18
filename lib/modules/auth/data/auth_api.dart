@@ -19,11 +19,12 @@ class AuthApi {
 
   final ApiClient _client;
 
-  Future<CaptchaData> getCaptchaImage() async {
+  Future<CaptchaData> getCaptchaImage({String? baseUrl}) async {
     final ApiResult result = await _client.get(
       '/captchaImage',
       isToken: false,
       timeout: 20000,
+      baseUrl: baseUrl,
     );
     if (result.code != 200) {
       throw ApiException(
@@ -33,17 +34,19 @@ class AuthApi {
     final Map<String, dynamic> data =
         (result.map?['data'] as Map?)?.cast<String, dynamic>() ??
         <String, dynamic>{};
-    return CaptchaData(
-      image: 'data:image/gif;base64,${data['img'] ?? ''}',
-      uuid: '${data['uuid'] ?? ''}',
-    );
+    final String raw = '${data['img'] ?? ''}';
+    final String image = raw.startsWith('data:')
+        ? raw
+        : 'data:image/gif;base64,$raw';
+    return CaptchaData(image: image, uuid: '${data['uuid'] ?? ''}');
   }
 
-  Future<List<SchoolOption>> listSchoolsForLogin() async {
+  Future<List<SchoolOption>> listSchoolsForLogin({String? baseUrl}) async {
     final ApiResult result = await _client.get(
       '/system/school/listForLogin',
       params: <String, Object?>{'status': '0'},
       isToken: false,
+      baseUrl: baseUrl,
     );
     if (result.code != 200) {
       throw ApiException(
@@ -74,9 +77,49 @@ class AuthApi {
     required String code,
     required String uuid,
     required String schoolId,
+    String? baseUrl,
+  }) {
+    return _login(
+      '/app/login',
+      username: username,
+      password: password,
+      code: code,
+      uuid: uuid,
+      schoolId: schoolId,
+      baseUrl: baseUrl,
+    );
+  }
+
+  Future<String> adminLogin({
+    required String username,
+    required String password,
+    required String code,
+    required String uuid,
+    required String schoolId,
+    String? baseUrl,
+  }) {
+    return _login(
+      '/login',
+      username: username,
+      password: password,
+      code: code,
+      uuid: uuid,
+      schoolId: schoolId,
+      baseUrl: baseUrl,
+    );
+  }
+
+  Future<String> _login(
+    String path, {
+    required String username,
+    required String password,
+    required String code,
+    required String uuid,
+    required String schoolId,
+    String? baseUrl,
   }) async {
     final ApiResult result = await _client.post(
-      '/app/login',
+      path,
       data: <String, Object?>{
         'username': username,
         'password': password,
@@ -85,6 +128,7 @@ class AuthApi {
         'schoolId': schoolId,
       },
       isToken: false,
+      baseUrl: baseUrl,
     );
     if (result.code != 200) {
       throw ApiException(
@@ -97,8 +141,12 @@ class AuthApi {
     return '${data['token'] ?? ''}';
   }
 
-  Future<UserBrief> getInfo({String? token}) async {
-    final ApiResult result = await _client.get('/getInfo', token: token);
+  Future<UserBrief> getInfo({String? token, String? baseUrl}) async {
+    final ApiResult result = await _client.get(
+      '/getInfo',
+      token: token,
+      baseUrl: baseUrl,
+    );
     if (result.code != 200) {
       throw ApiException(
         result.message.isNotEmpty ? result.message : '用户信息获取失败（${result.code}）',
@@ -115,6 +163,7 @@ class AuthApi {
     required String userId,
     required String schoolId,
     String? token,
+    String? baseUrl,
   }) async {
     final List<ApiResult> results = await Future.wait<ApiResult>(
       <Future<ApiResult>>[
@@ -122,6 +171,7 @@ class AuthApi {
           '/system/team/list',
           params: <String, Object?>{'pageSize': 1, 'pageNum': 1},
           token: token,
+          baseUrl: baseUrl,
         ),
         _client.get(
           '/system/deptApply/list',
@@ -137,6 +187,7 @@ class AuthApi {
             'status': '1',
           },
           token: token,
+          baseUrl: baseUrl,
         ),
       ],
     );
@@ -165,5 +216,6 @@ class AuthApi {
     return identity == 1 || identity == 2;
   }
 
-  Future<void> logout({String? token}) => _client.post('/logout', token: token);
+  Future<void> logout({String? token, String? baseUrl}) =>
+      _client.post('/logout', token: token, baseUrl: baseUrl);
 }

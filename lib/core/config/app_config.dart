@@ -1,3 +1,5 @@
+import '../network/api_backend.dart';
+
 /// Immutable application constants ported from the Vue3 config layer.
 class AppConfig {
   AppConfig._();
@@ -14,6 +16,11 @@ class AppConfig {
       '面向组织（团队）负责人的赣青二课辅助工具，用于管理活动、处理待办与快速切换账号等。';
 
   static const String apiBaseUrl = 'https://gqhw.jxmediacenter.com/prod-api';
+  static const String adminApiBaseUrl =
+      'https://gqpc.jxmediacenter.com/prod-api';
+
+  static String baseUrlFor(ApiBackend backend) =>
+      backend == ApiBackend.admin ? adminApiBaseUrl : apiBaseUrl;
 
   /// Release repository, injected at build time:
   /// --dart-define=UPDATE_REPO_OWNER=... --dart-define=UPDATE_REPO_NAME=...

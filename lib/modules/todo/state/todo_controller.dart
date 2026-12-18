@@ -130,7 +130,6 @@ String _todoSignature(List<TodoItem> rows) => rows
 
 class TodoController extends Notifier<TodoState> {
   final Map<TodoTab, _TabCursor> _cursors = <TodoTab, _TabCursor>{};
-  Timer? _searchTimer;
 
   TodoApi get _api => ref.read(todoApiProvider);
 
@@ -141,9 +140,6 @@ class TodoController extends Notifier<TodoState> {
       sessionProvider.select((SessionState value) => value.user?.userId),
     );
     _dropAll();
-    _searchTimer?.cancel();
-    _searchTimer = null;
-    ref.onDispose(() => _searchTimer?.cancel());
     Future<void>.microtask(() => ensureLoaded(TodoTab.todo));
     return const TodoState();
   }
@@ -174,16 +170,12 @@ class TodoController extends Notifier<TodoState> {
     await _fetch(tab, reset: true);
   }
 
-  /// Debounced title search; typing restarts every tab from page 1.
+  /// Title search triggered explicitly from the search action.
   void setKeyword(String value) {
     if (state.keyword == value) return;
     state = state.copyWith(keyword: value);
-    _searchTimer?.cancel();
-    _searchTimer = Timer(const Duration(milliseconds: 300), () {
-      _searchTimer = null;
-      _dropAll();
-      unawaited(_fetch(state.tab, reset: true));
-    });
+    _dropAll();
+    unawaited(_fetch(state.tab, reset: true));
   }
 
   /// Atomic refresh: the current rows stay on screen until the new batch is

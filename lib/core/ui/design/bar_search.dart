@@ -11,12 +11,14 @@ class AppBarSearch {
   const AppBarSearch({
     required this.controller,
     required this.hintText,
-    required this.onChanged,
+    this.onChanged,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
   final String hintText;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onSubmitted;
 }
 
 final SpringDescription _openSpring = SpringDescription.withDampingRatio(
@@ -414,6 +416,7 @@ class BarSearchOverlay extends StatelessWidget {
             focusNode: focusNode,
             hintText: config.hintText,
             onChanged: config.onChanged,
+            onSubmitted: config.onSubmitted,
             height: _button,
           ),
         );

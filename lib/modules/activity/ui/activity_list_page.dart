@@ -40,8 +40,6 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
   String _keyword = '';
   final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
 
-  Timer? _searchTimer;
-
   @override
   void initState() {
     super.initState();
@@ -63,7 +61,6 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       ScrollRegistry.detach('activity', controller);
     }
     _searchController.dispose();
-    _searchTimer?.cancel();
     _refreshing.dispose();
     super.dispose();
   }
@@ -112,21 +109,15 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
       }
     });
     if (!value) {
-      _searchTimer?.cancel();
       unawaited(ref.read(activityListProvider.notifier).applyKeyword(''));
     }
   }
 
-  void _setKeyword(String value) {
+  void _submitSearch() {
+    final String value = _searchController.text.trim();
     if (_keyword == value) return;
     setState(() => _keyword = value);
-    _searchTimer?.cancel();
-    // The endpoint filters by name, so only the settled keyword is requested
-    // instead of one round trip per keystroke.
-    _searchTimer = Timer(
-      const Duration(milliseconds: 450),
-      () => ref.read(activityListProvider.notifier).applyKeyword(value),
-    );
+    unawaited(ref.read(activityListProvider.notifier).applyKeyword(value));
   }
 
   void _selectTab(int index) {
@@ -206,7 +197,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
         search: AppBarSearch(
           controller: _searchController,
           hintText: '搜索活动名、主办方或分类',
-          onChanged: _setKeyword,
+          onSubmitted: _submitSearch,
         ),
         searching: _searching,
         onSearchingChanged: _setSearching,

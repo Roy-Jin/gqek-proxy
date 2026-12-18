@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../network/api_backend.dart';
+
 /// Thin JSON wrapper around SharedPreferences; keys mirror the Vue3 localStorage keys.
 class AppStorage {
   AppStorage(this._prefs);
@@ -29,6 +31,10 @@ class AppStorage {
 
   /// Persistent public URL -> OSS file id map, used to reuse uploaded logos.
   static const String ossIdCacheKey = 'app-oss-ids';
+
+  /// Cache namespace for one account; admin accounts use a separate scope.
+  static String cacheScope(ApiBackend backend, String userId) =>
+      backend == ApiBackend.admin ? '${backend.id}:$userId' : userId;
 
   String _cacheKey(String userId, String feature) =>
       '$cachePrefix:$userId:$feature';

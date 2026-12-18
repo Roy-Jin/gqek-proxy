@@ -6,7 +6,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 import '../../../app/providers/app_providers.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/crypto/temp_key.dart';
+import '../../../core/network/api_backend.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/services/oss_service.dart';
 import '../../../core/state/refresh_policy.dart';
@@ -88,14 +90,18 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         if (summary.avatar.isNotEmpty && !_isRemoteAvatar(summary.avatar))
           summary.avatar,
     ];
-    _savedAvatarUrls = oss.cachedUrls(ids);
+    final Map<String, String> byId = oss.cachedUrls(ids);
+    _savedAvatarUrls = <String, String>{
+      for (final AccountSummary summary in ref.read(accountSummariesProvider))
+        if (byId[summary.avatar] != null) summary.key: byId[summary.avatar]!,
+    };
   }
 
   List<T> _readCache<T>(
     String feature,
     T Function(Map<String, dynamic>) parse,
   ) {
-    final String userId = ref.read(sessionProvider).user?.userId ?? '';
+    final String userId = ref.read(sessionProvider).cacheScope;
     final Object? items = ref
         .read(appStorageProvider)
         .readCache(userId, feature)?['items'];
@@ -107,7 +113,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   }
 
   void _writeCache(String feature, List<Object?> items) {
-    final String userId = ref.read(sessionProvider).user?.userId ?? '';
+    final String userId = ref.read(sessionProvider).cacheScope;
     unawaited(
       ref.read(appStorageProvider).writeCache(
         userId,
@@ -138,13 +144,14 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     _loadingInFlight = true;
     if (mounted && !silent) setState(() => _refreshing = true);
     try {
+      final bool admin = ref.read(sessionProvider).isAdmin;
       await Future.wait<void>(<Future<void>>[
         ref
             .read(sessionProvider.notifier)
             .refreshCurrentUser()
             .catchError((Object _) {}),
-        _fetchTeams(),
-        _fetchOrgs(),
+        if (!admin) _fetchTeams(),
+        if (!admin) _fetchOrgs(),
       ]);
       await _fetchAvatar();
       await _fetchSavedAvatars();
@@ -272,17 +279,21 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
   static bool _isRemoteAvatar(String value) =>
       value.startsWith('http://') || value.startsWith('https://');
 
-  /// Saved accounts keep OSS ids locally; resolve them in one batch.
+  /// Saved accounts keep OSS ids locally; resolve them per backend.
   Future<void> _fetchSavedAvatars() async {
     if (!mounted) return;
-    final List<String> ids = <String>[
-      for (final AccountSummary summary in ref.read(accountSummariesProvider))
-        if (summary.avatar.isNotEmpty && !_isRemoteAvatar(summary.avatar))
-          summary.avatar,
-    ]..sort();
-    final String key = ids.join(',');
+    final List<AccountSummary> summaries = ref
+        .read(accountSummariesProvider)
+        .where(
+          (AccountSummary item) =>
+              item.avatar.isNotEmpty && !_isRemoteAvatar(item.avatar),
+        )
+        .toList(growable: false);
+    final String key = summaries
+        .map((AccountSummary item) => '${item.key}:${item.avatar}')
+        .join(',');
     if (key == _savedAvatarKey) return;
-    if (ids.isEmpty) {
+    if (summaries.isEmpty) {
       _savedAvatarKey = key;
       if (_savedAvatarUrls.isNotEmpty) {
         setState(() => _savedAvatarUrls = const <String, String>{});
@@ -290,13 +301,25 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       return;
     }
     try {
-      final Map<String, String> urls = await ref
-          .read(ossServiceProvider)
-          .resolveUrls(ids);
+      final Map<String, String> next = <String, String>{};
+      for (final AccountSummary summary in summaries) {
+        final SavedAccount? account = ref
+            .read(accountsProvider.notifier)
+            .findByKey(summary.key);
+        final Map<String, String> urls = await ref
+            .read(ossServiceProvider)
+            .resolveUrls(
+              <String>[summary.avatar],
+              token: account?.token,
+              baseUrl: AppConfig.baseUrlFor(summary.backend),
+            );
+        final String url = urls[summary.avatar] ?? '';
+        if (url.isNotEmpty) next[summary.key] = url;
+      }
       if (!mounted) return;
       setState(() {
         _savedAvatarKey = key;
-        _savedAvatarUrls = urls;
+        _savedAvatarUrls = next;
       });
     } catch (error) {
       // Keep the initials when the lookup fails.
@@ -306,30 +329,34 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
 
   String _summaryAvatarUrl(AccountSummary summary) {
     if (_isRemoteAvatar(summary.avatar)) return summary.avatar;
-    return _savedAvatarUrls[summary.avatar] ?? '';
+    return _savedAvatarUrls[summary.key] ?? '';
   }
 
   Future<void> _switchTo(AccountSummary summary) async {
-    final String currentId = ref.read(sessionProvider).user?.userId ?? '';
-    if (summary.userId == currentId || _switchingId.isNotEmpty) return;
+    final SessionState session = ref.read(sessionProvider);
+    final String currentKey =
+        '${session.backend.id}:${session.user?.userId ?? ''}';
+    if (summary.key == currentKey || _switchingId.isNotEmpty) return;
 
     final SavedAccount? account = ref
         .read(accountsProvider.notifier)
-        .findByUserId(summary.userId);
+        .findByKey(summary.key);
     if (account == null) {
       setState(() => _switchError = '这个账号的登录态已丢失，请重新登录一次');
       return;
     }
 
     setState(() {
-      _switchingId = summary.userId;
+      _switchingId = summary.key;
       _switchError = '';
     });
     try {
       await ref.read(sessionProvider.notifier).switchAccount(account);
       if (!mounted) return;
       Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
-      ToastService.success('已切换到 ${summary.userName}');
+      ToastService.success(
+        '已切换到 ${summary.userName}（${summary.nickName}）',
+      );
     } on NoMembershipException {
       if (!mounted) return;
       await showAppNotice(
@@ -345,22 +372,63 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     }
   }
 
-  Future<void> _removeAccount(String userId) async {
-    final String currentId = ref.read(sessionProvider).user?.userId ?? '';
-    if (userId == currentId) {
-      ToastService.error('不能移除当前登录账号');
-      return;
-    }
+  Future<void> _removeAccount(AccountSummary summary) async {
+    final SessionState session = ref.read(sessionProvider);
+    final String currentKey =
+        '${session.backend.id}:${session.user?.userId ?? ''}';
+    final bool removingCurrent = summary.key == currentKey;
     final bool confirmed = await showAppConfirm(
       context,
       title: '移除账号',
-      message: '将删除本地保存的登录状态，之后使用该账号需要重新登录。',
+      message: removingCurrent
+          ? '将删除当前账号的本地登录状态并退出，之后使用该账号需要重新登录。'
+          : '将删除本地保存的登录状态，之后使用该账号需要重新登录。',
       confirmText: '移除',
       danger: true,
     );
     if (!confirmed || !mounted) return;
-    ref.read(accountsProvider.notifier).forget(userId);
-    ToastService.success('已移除保存的账号');
+    ref
+        .read(accountsProvider.notifier)
+        .forget(summary.userId, summary.backend);
+
+    if (!removingCurrent) {
+      ToastService.success('已移除保存的账号');
+      return;
+    }
+
+    // 移除的是当前账号：优先自动登录第一个已保存账号，否则退回登录页。
+    final List<SavedAccount> remaining = ref.read(accountsProvider);
+    if (remaining.isNotEmpty) {
+      final SavedAccount first = remaining.first;
+      setState(() {
+        _switchingId = first.key;
+        _switchError = '';
+      });
+      try {
+        await ref.read(sessionProvider.notifier).switchAccount(first);
+        if (!mounted) return;
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+        ToastService.success(
+          '已切换到 ${first.user.userName}（${first.user.nickName}）',
+        );
+      } catch (_) {
+        // 第一个账号登录态失效或已无资格时，退回登录页。
+        if (!mounted) return;
+        ref.read(sessionProvider.notifier).clear();
+        if (mounted) {
+          Navigator.of(context)
+              .popUntil((Route<dynamic> route) => route.isFirst);
+        }
+      } finally {
+        if (mounted) setState(() => _switchingId = '');
+      }
+    } else {
+      ref.read(sessionProvider.notifier).clear();
+      ToastService.success('已移除保存的账号');
+      if (mounted) {
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      }
+    }
   }
 
   void _addAccount() {
@@ -397,6 +465,10 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
 
   Future<void> _createTempKey() async {
     final SessionState session = ref.read(sessionProvider);
+    if (session.isAdmin) {
+      ToastService.error('后台账号暂不支持生成临时密钥');
+      return;
+    }
     if (session.loginMethod != 'account' || session.token.isEmpty) {
       ToastService.error('仅账号密码登录的账号可生成临时密钥');
       return;
@@ -454,7 +526,8 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final ColorScheme colors = ColorScheme.of(context);
     final SessionState session = ref.watch(sessionProvider);
     final List<AccountSummary> saved = ref.watch(accountSummariesProvider);
-    final String currentUserId = session.user?.userId ?? '';
+    final String currentKey =
+        '${session.backend.id}:${session.user?.userId ?? ''}';
 
     final String userName = _firstNonEmpty(<String>[
       session.user?.userName ?? '',
@@ -473,7 +546,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       session.user?.schoolName ?? '',
       '未提供',
     ]);
-    final bool canCreateTempKey = session.loginMethod == 'account';
+    final bool canCreateTempKey =
+        session.loginMethod == 'account' && !session.isAdmin;
+    final String loginMethodLabel = session.isAdmin
+        ? '后台'
+        : session.loginMethod == 'account'
+        ? '密码登录'
+        : '密钥登录';
     final bool autoRefresh = ref.watch(
       settingsProvider.select((SettingsState value) => value.autoRefresh),
     );
@@ -514,14 +593,16 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                       avatarUrl: _avatarUrl,
                       avatarName: nickName,
                       // Only the login method stays on the card.
-                      nameTrailing: session.loginMethod.isEmpty
+                      nameTrailing: session.loginMethod.isEmpty && !session.isAdmin
                           ? null
                           : AppPill(
-                              label: session.loginMethod == 'account'
-                                  ? '密码登录'
-                                  : '密钥登录',
-                              background: colors.secondaryContainer,
-                              foreground: colors.onSecondaryContainer,
+                              label: loginMethodLabel,
+                              background: session.isAdmin
+                                  ? colors.tertiaryContainer
+                                  : colors.secondaryContainer,
+                              foreground: session.isAdmin
+                                  ? colors.onTertiaryContainer
+                                  : colors.onSecondaryContainer,
                             ),
                     ),
                   ],
@@ -614,11 +695,11 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                         _AccountTile(
                           summary: summary,
                           avatarUrl: _summaryAvatarUrl(summary),
-                          isCurrent: summary.userId == currentUserId,
-                          switching: _switchingId == summary.userId,
+                          isCurrent: summary.key == currentKey,
+                          switching: _switchingId == summary.key,
                           switchingAny: _switchingId.isNotEmpty,
                           onTap: () => _switchTo(summary),
-                          onRemove: () => _removeAccount(summary.userId),
+                          onRemove: () => _removeAccount(summary),
                         ),
                     ],
                   )
@@ -814,7 +895,7 @@ class _AccountTile extends StatelessWidget {
         : summary.userId.trim();
 
     return ContextMenuRegion(
-      menuItems: isCurrent || switchingAny
+      menuItems: switchingAny
           ? null
           : <PopupMenuItem>[
               PopupMenuItem(
@@ -834,15 +915,26 @@ class _AccountTile extends StatelessWidget {
         title: name,
         subtitle: 'ID：$id',
         alwaysShowSubtitle: true,
-        trailing: isCurrent
-            ? AppPill(
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: <Widget>[
+            if (summary.backend == ApiBackend.admin)
+              AppPill(
+                label: '后台',
+                background: colors.tertiaryContainer,
+                foreground: colors.onTertiaryContainer,
+              ),
+            if (isCurrent)
+              AppPill(
                 label: '当前',
                 background: colors.primaryContainer,
                 foreground: colors.onPrimaryContainer,
               )
-            : switching
-            ? const ActivityIndicator(size: 18)
-            : null,
+            else if (switching)
+              const ActivityIndicator(size: 18),
+          ],
+        ),
       ),
     );
   }

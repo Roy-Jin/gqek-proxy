@@ -133,12 +133,14 @@ class ActivityUserCandidate {
     this.userId = '',
     this.nickName = '',
     this.userName = '',
+    this.phone = '',
     this.instructTime = '',
   });
 
   final String userId;
   final String nickName;
   final String userName;
+  final String phone;
   final String instructTime;
 
   String get displayName => nickName.isNotEmpty ? nickName : userName;
@@ -148,6 +150,9 @@ class ActivityUserCandidate {
       userId: jsonText(json['userId']),
       nickName: jsonText(json['nickName']),
       userName: jsonText(json['userName']),
+      phone: jsonText(json['phone']).isNotEmpty
+          ? jsonText(json['phone'])
+          : jsonText(json['phonenumber']),
       instructTime: jsonText(json['instructTime']),
     );
   }

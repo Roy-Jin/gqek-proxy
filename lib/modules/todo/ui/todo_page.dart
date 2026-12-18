@@ -103,6 +103,12 @@ class _TodoPageState extends ConsumerState<TodoPage> {
     }
   }
 
+  void _submitSearch() {
+    ref
+        .read(todoControllerProvider.notifier)
+        .setKeyword(_searchController.text.trim());
+  }
+
   void _selectTab(int index) {
     final TodoTab tab = TodoTab.values[index];
     ref.read(todoControllerProvider.notifier).ensureLoaded(tab);
@@ -219,7 +225,7 @@ class _TodoPageState extends ConsumerState<TodoPage> {
         search: AppBarSearch(
           controller: _searchController,
           hintText: '搜索申请人、标题或内容',
-          onChanged: notifier.setKeyword,
+          onSubmitted: _submitSearch,
         ),
         searching: _searching,
         onSearchingChanged: _setSearching,

@@ -106,7 +106,8 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     final bool confirmed = await showAppConfirm(
       context,
       title: '恢复全部默认设置',
-      message: '将恢复主题外观、启动入口、更新与代理等全部默认设置。'
+      message:
+          '将恢复主题外观、启动入口、更新与代理等全部默认设置。'
           '已保存的账号与当前登录状态不会受影响。',
       confirmText: '恢复',
       danger: true,
@@ -156,9 +157,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               AppOpenRow(
                 title: '账号与登录',
                 subtitle: '管理账号与退出登录',
-                leading: AppIconBadge(
-                  icon: const Icon(LucideIcons.idCard),
-                ),
+                leading: AppIconBadge(icon: const Icon(LucideIcons.idCard)),
                 onTap: () => BaseNavigator.push(context, const AccountsPage()),
               ),
             ],
@@ -173,9 +172,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                     '${appearance.themeMode.label}'
                     ' · ${appearance.useSystemColor && seeds.available ? '系统取色' : appearance.seed.label}'
                     ' · ${appearance.glass.label}',
-                leading: AppIconBadge(
-                  icon: const GlyphIcon(AppGlyphs.palette),
-                ),
+                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.palette)),
                 onTap: () =>
                     BaseNavigator.push(context, const AppearancePage()),
               ),
@@ -185,17 +182,13 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 value: settings.defaultEntry,
                 options: DefaultEntry.values,
                 textBuilder: (DefaultEntry entry) => entry.label,
-                leading: AppIconBadge(
-                  icon: const Icon(LucideIcons.circlePlay),
-                ),
+                leading: AppIconBadge(icon: const Icon(LucideIcons.circlePlay)),
                 onChanged: ref.read(settingsProvider.notifier).setDefaultEntry,
               ),
               AppOpenRow(
                 title: '刷新选项',
                 subtitle: _refreshSubtitle(settings),
-                leading: AppIconBadge(
-                  icon: const GlyphIcon(AppGlyphs.sync),
-                ),
+                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.sync)),
                 onTap: _openRefreshSheet,
               ),
               AppOptionsRow<ThirdPartyLinkMode>(
@@ -220,9 +213,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
               AppOpenRow(
                 title: AppConfig.statementTitle,
                 subtitle: '软件性质、责任限制与隐私说明',
-                leading: AppIconBadge(
-                  icon: const Icon(LucideIcons.fileText),
-                ),
+                leading: AppIconBadge(icon: const Icon(LucideIcons.fileText)),
                 onTap: () => BaseNavigator.push(context, const StatementPage()),
               ),
               // Hidden by default: the about page unlocks it, so it never
@@ -231,18 +222,14 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 AppOpenRow(
                   title: '开发者调试',
                   subtitle: '接口调试与运行日志',
-                  leading: AppIconBadge(
-                    icon: const Icon(LucideIcons.bug),
-                  ),
+                  leading: AppIconBadge(icon: const Icon(LucideIcons.bug)),
                   onTap: () =>
                       BaseNavigator.push(context, const DebugHomePage()),
                 ),
               AppOpenRow(
                 title: '关于项目',
                 subtitle: '版本信息、源码与问题反馈',
-                leading: AppIconBadge(
-                  icon: const GlyphIcon(AppGlyphs.info),
-                ),
+                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.info)),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 6,
@@ -274,9 +261,7 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 title: '恢复默认设置',
                 subtitle: '全部设置恢复出厂值，账号不受影响',
                 danger: true,
-                leading: AppIconBadge(
-                  icon: const GlyphIcon(AppGlyphs.reset),
-                ),
+                leading: AppIconBadge(icon: const GlyphIcon(AppGlyphs.reset)),
                 onTap: _resetSettings,
               ),
             ],

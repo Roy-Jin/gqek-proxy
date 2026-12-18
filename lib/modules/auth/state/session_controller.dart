@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' show rootNavigatorKey;
 
 import '../../../app/providers/app_providers.dart';
+import '../../../core/config/app_config.dart';
+import '../../../core/network/api_backend.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/state/app_reload_provider.dart';
 import '../../../core/storage/app_storage.dart';
@@ -35,6 +37,8 @@ class SessionState {
     this.loginMethod = '',
     this.user,
     this.scope,
+    this.backend = ApiBackend.app,
+    this.permissions = const <String>[],
   });
 
   final String token;
@@ -46,11 +50,28 @@ class SessionState {
   /// Which activity types the account may create; null until resolved.
   final UserScope? scope;
 
+  /// Target server of the signed-in account.
+  final ApiBackend backend;
+
+  /// Menu permissions returned by the backend `/getInfo`.
+  final List<String> permissions;
+
+  bool get isAdmin => backend == ApiBackend.admin;
+
+  /// Storage namespace for per-account page caches.
+  String get cacheScope =>
+      AppStorage.cacheScope(backend, user?.userId ?? '');
+
   factory SessionState.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? user = (json['user'] as Map?)
         ?.cast<String, dynamic>();
     final Map<String, dynamic>? scope = (json['scope'] as Map?)
         ?.cast<String, dynamic>();
+    final List<String> permissions =
+        (json['permissions'] as List?)?.whereType<String>().toList(
+          growable: false,
+        ) ??
+        const <String>[];
     return SessionState(
       token: (json['token'] as String?) ?? '',
       isAuthed: json['isAuthed'] == true,
@@ -58,6 +79,8 @@ class SessionState {
       loginMethod: (json['loginMethod'] as String?) ?? '',
       user: user == null ? null : UserBrief.fromJson(user),
       scope: scope == null ? null : UserScope.fromJson(scope),
+      backend: ApiBackend.parse(json['backend']),
+      permissions: permissions,
     );
   }
 
@@ -68,6 +91,8 @@ class SessionState {
     'loginMethod': loginMethod,
     'user': user?.toJson(),
     'scope': scope?.toJson(),
+    'backend': backend.id,
+    'permissions': permissions,
     'isOnline': true,
   };
 
@@ -78,7 +103,10 @@ class SessionState {
     String? loginMethod,
     UserBrief? user,
     UserScope? scope,
+    ApiBackend? backend,
+    List<String>? permissions,
     bool clearUser = false,
+    bool clearScope = false,
   }) {
     return SessionState(
       token: token ?? this.token,
@@ -86,7 +114,9 @@ class SessionState {
       authChecked: authChecked ?? this.authChecked,
       loginMethod: loginMethod ?? this.loginMethod,
       user: clearUser ? null : (user ?? this.user),
-      scope: scope ?? this.scope,
+      scope: clearScope ? null : (scope ?? this.scope),
+      backend: backend ?? this.backend,
+      permissions: permissions ?? this.permissions,
     );
   }
 }
@@ -130,12 +160,17 @@ class SessionController extends Notifier<SessionState> {
     required String token,
     required String method,
     UserScope? scope,
+    ApiBackend backend = ApiBackend.app,
+    List<String> permissions = const <String>[],
   }) {
     state = state.copyWith(
       token: token.trim(),
       loginMethod: method,
       user: user,
       scope: scope,
+      clearScope: backend == ApiBackend.admin || scope == null,
+      backend: backend,
+      permissions: permissions,
       isAuthed: true,
       authChecked: true,
     );
@@ -163,35 +198,43 @@ class SessionController extends Notifier<SessionState> {
   void rememberCurrent() {
     final UserBrief? user = state.user;
     if (user == null) return;
-    _accounts.remember(user, state.token, state.loginMethod);
+    _accounts.remember(user, state.token, state.loginMethod, state.backend);
   }
 
   void forgetCurrent() {
-    String? id = state.user?.userId;
-    if (id == null || id.isEmpty) {
-      for (final SavedAccount account in _accounts.state) {
-        if (account.token == state.token) {
-          id = account.user.userId;
-          break;
-        }
+    final String? id = state.user?.userId;
+    if (id != null && id.isNotEmpty) {
+      _accounts.forget(id, state.backend);
+      return;
+    }
+    for (final SavedAccount account in _accounts.state) {
+      if (account.token == state.token) {
+        _accounts.forget(account.user.userId, account.backend);
+        break;
       }
     }
-    if (id != null && id.isNotEmpty) _accounts.forget(id);
   }
 
   Future<void> refreshCurrentUser() async {
     if (state.token.isEmpty) return;
+    final ApiBackend backend = state.backend;
     try {
       final UserBrief user = await _api.getInfo();
       // An unchanged profile needs no rebuild and no storage write; a refresh
       // that rewrote SharedPreferences stalled the UI while it fsynced.
-      if (_sameUser(user, state.user) &&
-          _accounts.findByUserId(user.userId) != null) {
-        return;
-      }
-      state = state.copyWith(user: user);
+      final bool unchanged =
+          _sameUser(user, state.user) &&
+          listEquals(user.permissions, state.permissions) &&
+          _accounts.findByUserId(user.userId, backend) != null;
+      if (unchanged) return;
+      state = state.copyWith(
+        user: user,
+        permissions: backend == ApiBackend.admin
+            ? user.permissions
+            : state.permissions,
+      );
       _persist();
-      _accounts.remember(user, state.token, state.loginMethod);
+      _accounts.remember(user, state.token, state.loginMethod, backend);
     } catch (_) {
       // About page falls back to placeholders when fields are missing.
     }
@@ -219,25 +262,41 @@ class SessionController extends Notifier<SessionState> {
   /// Nothing is dropped until the new token has answered `getInfo`, so a dead
   /// saved account leaves the reader on the session they were already using.
   Future<void> switchAccount(SavedAccount account) async {
-    final UserBrief user = await _api.getInfo(token: account.token);
-    final UserScope scope = await _api.fetchScope(
-      userId: user.userId,
-      schoolId: _resolveSchoolId(user.schoolId),
+    final ApiBackend backend = account.backend;
+    final String baseUrl = AppConfig.baseUrlFor(backend);
+    final UserBrief user = await _api.getInfo(
       token: account.token,
+      baseUrl: baseUrl,
     );
-    if (!scope.hasMembership) {
-      throw NoMembershipException();
+    UserScope? scope;
+    if (backend == ApiBackend.admin) {
+      scope = null;
+    } else {
+      scope = await _api.fetchScope(
+        userId: user.userId,
+        schoolId: _resolveSchoolId(user.schoolId),
+        token: account.token,
+        baseUrl: baseUrl,
+      );
+      if (!scope.hasMembership) {
+        throw NoMembershipException();
+      }
     }
     state = state.copyWith(
       token: account.token,
       loginMethod: account.loginMethod,
       user: user,
       scope: scope,
+      clearScope: scope == null,
+      backend: backend,
+      permissions: backend == ApiBackend.admin
+          ? user.permissions
+          : const <String>[],
       isAuthed: true,
       authChecked: true,
     );
     _persist();
-    _accounts.remember(user, account.token, account.loginMethod);
+    _accounts.remember(user, account.token, account.loginMethod, backend);
     _bumpReload();
   }
 
@@ -249,33 +308,47 @@ class SessionController extends Notifier<SessionState> {
       _persist();
       return;
     }
+    final ApiBackend backend = state.backend;
+    final String baseUrl = AppConfig.baseUrlFor(backend);
     try {
       final UserBrief user = await _api.getInfo();
-      final UserScope scope = await _api.fetchScope(
-        userId: user.userId,
-        schoolId: _resolveSchoolId(user.schoolId),
-      );
-      if (!scope.hasMembership) {
-        // The token cannot be used by this app, so drop the server session too.
-        final String deniedToken = state.token;
-        unawaited(_api.logout(token: deniedToken).catchError((Object _) {}));
-        forgetCurrent();
-        clear();
-        final BuildContext? dialogContext = rootNavigatorKey.currentContext;
-        if (dialogContext != null && dialogContext.mounted) {
-          await showAppNotice(
-            dialogContext,
-            title: '无法登录',
-            message: kNoMembershipMessage,
+      UserScope? scope;
+      if (backend != ApiBackend.admin) {
+        scope = await _api.fetchScope(
+          userId: user.userId,
+          schoolId: _resolveSchoolId(user.schoolId),
+          baseUrl: baseUrl,
+        );
+        if (!scope.hasMembership) {
+          // The token cannot be used by this app, so drop the server session too.
+          final String deniedToken = state.token;
+          unawaited(
+            _api
+                .logout(token: deniedToken, baseUrl: baseUrl)
+                .catchError((Object _) {}),
           );
-        } else {
-          ToastService.error(kNoMembershipMessage);
+          forgetCurrent();
+          clear();
+          final BuildContext? dialogContext = rootNavigatorKey.currentContext;
+          if (dialogContext != null && dialogContext.mounted) {
+            await showAppNotice(
+              dialogContext,
+              title: '无法登录',
+              message: kNoMembershipMessage,
+            );
+          } else {
+            ToastService.error(kNoMembershipMessage);
+          }
+          return;
         }
-        return;
       }
       state = state.copyWith(
         user: user,
         scope: scope,
+        clearScope: scope == null,
+        permissions: backend == ApiBackend.admin
+            ? user.permissions
+            : state.permissions,
         isAuthed: true,
         authChecked: true,
       );
@@ -301,7 +374,7 @@ class SessionController extends Notifier<SessionState> {
     clear();
     for (final SavedAccount account in _accounts.state) {
       if (account.token == failedToken) {
-        _accounts.forget(account.user.userId);
+        _accounts.forget(account.user.userId, account.backend);
         break;
       }
     }

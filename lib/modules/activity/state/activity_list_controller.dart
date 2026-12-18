@@ -122,6 +122,8 @@ class ActivityListController extends Notifier<ActivityListState> {
 
   String get _userId => ref.read(sessionProvider).user?.userId ?? '';
 
+  String get _cacheScope => ref.read(sessionProvider).cacheScope;
+
   @override
   ActivityListState build() {
     // A different account must never reuse the previous lists.
@@ -144,7 +146,7 @@ class ActivityListController extends Notifier<ActivityListState> {
   void _restoreCache(ActivityTab tab, Map<ActivityTab, ActivityTabData> tabs) {
     final Map<String, dynamic>? json = ref
         .read(appStorageProvider)
-        .readCache(_userId, _cacheFeature(tab));
+        .readCache(_cacheScope, _cacheFeature(tab));
     if (json == null) return;
     final List<ActivityItem> rows = (json['rows'] as List? ?? const <dynamic>[])
         .whereType<Map>()
@@ -174,7 +176,7 @@ class ActivityListController extends Notifier<ActivityListState> {
         : rows;
     unawaited(
       ref.read(appStorageProvider).writeCache(
-        _userId,
+        _cacheScope,
         _cacheFeature(tab),
         <String, Object?>{
           'rows': <Object?>[

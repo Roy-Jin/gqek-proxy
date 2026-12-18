@@ -14,6 +14,7 @@ import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/widgets/app_dialogs.dart';
 import '../../../../core/ui/widgets/app_network_image.dart';
+import '../../../../core/ui/widgets/attachment_preview.dart';
 import '../../../../core/utils/error_message.dart';
 import '../../../../core/utils/json_read.dart';
 import '../../data/activity_api.dart';
@@ -601,48 +602,56 @@ class _AttachmentThumb extends StatelessWidget {
       child: Stack(
         children: <Widget>[
           Positioned.fill(
-            child: _isImageFile(file)
-                ? AppNetworkImage(
-                    url: file.url,
-                    width: size,
-                    height: size,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                    memCacheWidth: 240,
-                  )
-                : Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showAttachmentPreview(
+                context,
+                url: file.url,
+                name: file.name,
+              ),
+              child: _isImageFile(file)
+                  ? AppNetworkImage(
+                      url: file.url,
+                      width: size,
+                      height: size,
                       borderRadius: BorderRadius.circular(AppRadii.card),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Icon(
-                          _documentIcon(
-                            file.name.isNotEmpty ? file.name : file.url,
-                          ),
-                          size: 24,
-                          color: colors.onSurfaceVariant,
+                      memCacheWidth: 240,
+                    )
+                  : Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: 0.8),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          file.name.isNotEmpty ? file.name : '附件',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10,
-                            height: 1.25,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(
+                            _documentIcon(
+                              file.name.isNotEmpty ? file.name : file.url,
+                            ),
+                            size: 24,
                             color: colors.onSurfaceVariant,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          Text(
+                            file.name.isNotEmpty ? file.name : '附件',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10,
+                              height: 1.25,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
           Positioned(
             top: 4,

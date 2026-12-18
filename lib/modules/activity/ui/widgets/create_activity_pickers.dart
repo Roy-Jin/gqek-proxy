@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart'
@@ -333,18 +332,13 @@ class _UserPickerSheetState extends State<_UserPickerSheet> {
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: FilledInputTheme(
-                    fillColor: colors.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(12),
-                    child: TextField(
-                      controller: _keyword,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: (_) => _search(),
-                      decoration: InputDecoration(
-                        hintText: widget.teacherOnly ? '输入姓名或学号' : '输入姓名',
-                      ),
-                    ),
+                  child: SearchField(
+                    controller: _keyword,
+                    autofocus: true,
+                    fill: colors.surfaceContainerHigh,
+                    height: 46,
+                    onSubmitted: _search,
+                    hintText: widget.teacherOnly ? '输入姓名或学号' : '输入姓名',
                   ),
                 ),
                 const SizedBox(width: 10),

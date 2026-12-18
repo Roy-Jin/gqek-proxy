@@ -19,6 +19,7 @@ import '../../../core/ui/design/design.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/app_dialogs.dart';
 import '../../../core/ui/widgets/app_network_image.dart';
+import '../../../core/ui/widgets/attachment_preview.dart';
 import '../../../core/ui/widgets/team_avatar.dart';
 import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
@@ -49,6 +50,10 @@ class CreateActivityFormPage extends ConsumerStatefulWidget {
     this.initialAttachments = const <OSSFileInfo>[],
     this.editRaw,
     this.limitedEdit = false,
+    this.adminMode = false,
+    this.loadTeams,
+    this.loadDepts,
+    this.pickAdmin,
   });
 
   final ActivityCreateKind kind;
@@ -66,6 +71,14 @@ class CreateActivityFormPage extends ConsumerStatefulWidget {
 
   /// After the initial review only a subset of fields stay editable.
   final bool limitedEdit;
+
+  /// Admin creation uses the same form but may choose any host and a specific
+  /// activity administrator instead of being bound to the signed-in account.
+  final bool adminMode;
+  final Future<List<ActivityTeamOption>> Function()? loadTeams;
+  final Future<List<ActivityDeptOption>> Function()? loadDepts;
+  final Future<ActivityUserCandidate?> Function(BuildContext context)?
+  pickAdmin;
 
   @override
   ConsumerState<CreateActivityFormPage> createState() =>
@@ -134,6 +147,7 @@ class _CreateActivityFormPageState
   ActivityCreateKind get _kind => widget.kind;
   bool get _cultural => _kind.isCultural;
   bool get _editing => widget.editActivityId != null;
+  bool get _copying => !_editing && widget.initialSnapshot != null;
   bool get _hostLogoAvailable =>
       ((_cultural ? _dept?.avatar : _team?.avatar) ?? '').isNotEmpty;
 
@@ -148,7 +162,7 @@ class _CreateActivityFormPageState
       ref.read(selectedSchoolProvider).schoolId,
     );
     _prefillPhone();
-    if (_editing) {
+    if (_editing || _copying) {
       _processId = widget.initialProcessId;
       final ActivityFormSnapshot? snapshot = widget.initialSnapshot;
       if (snapshot != null) _applySnapshot(snapshot, notify: false);
@@ -156,18 +170,18 @@ class _CreateActivityFormPageState
       _attachments.addAll(widget.initialAttachments);
     }
     // Keep the activity's own workflow instead of the default first one.
-    if (!(_editing && _processId.isNotEmpty)) {
+    if (!((_editing || _copying) && _processId.isNotEmpty)) {
       _loadProcess();
     }
     if (_cultural) {
-      _bindCurrentAdmin(notify: false);
+      if (!widget.adminMode) _bindCurrentAdmin(notify: false);
       _bootstrapCultural();
     } else {
       _loadTeams();
       _loadClassifies();
       unawaited(_refreshCurrentUser().then((_) => _prefillPhone()));
     }
-    if (!_editing) {
+    if (!_editing && !_copying) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         unawaited(_restoreDraftIfAny());
       });
@@ -190,13 +204,11 @@ class _CreateActivityFormPageState
     super.dispose();
   }
 
-  /// The admin field is fixed to the signed-in account, so cultural creation
-  /// never asks the reader to pick somebody else.
   Future<void> _bootstrapCultural() async {
     await _refreshCurrentUser();
     if (!mounted) return;
     _prefillPhone();
-    _bindCurrentAdmin();
+    if (!widget.adminMode) _bindCurrentAdmin();
     await _loadDepts();
   }
 
@@ -276,10 +288,15 @@ class _CreateActivityFormPageState
       _teamError = '';
     });
     try {
-      final ApiResult result = await _api.listTeams();
-      result.ensureSuccess();
-      final List<ActivityTeamOption> teams = result.rows
-          .map(ActivityTeamOption.fromJson)
+      final List<ActivityTeamOption> loaded;
+      if (widget.loadTeams != null) {
+        loaded = await widget.loadTeams!();
+      } else {
+        final ApiResult result = await _api.listTeams();
+        result.ensureSuccess();
+        loaded = result.rows.map(ActivityTeamOption.fromJson).toList();
+      }
+      final List<ActivityTeamOption> teams = loaded
           .where((ActivityTeamOption item) => item.teamId.isNotEmpty)
           .toList(growable: false);
       if (!mounted) return;
@@ -288,7 +305,7 @@ class _CreateActivityFormPageState
         final ActivityTeamOption? current = _team;
         // Rebind a restored selection so its avatar comes from the loaded list.
         _team = current == null
-            ? (teams.isEmpty ? null : teams.first)
+            ? (widget.adminMode || teams.isEmpty ? null : teams.first)
             : teams.firstWhere(
                 (ActivityTeamOption item) => item.teamId == current.teamId,
                 orElse: () => current,
@@ -333,25 +350,31 @@ class _CreateActivityFormPageState
       _deptError = '';
     });
     try {
-      final ApiResult result = await _api.listOwnDepartments(
-        userId: _user?.userId ?? '',
-        schoolId: _schoolId,
-      );
-      result.ensureSuccess();
-      // The organisations endpoint may return a bare array or a page envelope.
-      final Object? payload = result.payload;
-      final List<Map<String, dynamic>> rows = payload is List
-          ? payload
-                .whereType<Map>()
-                .map((Map item) => item.cast<String, dynamic>())
-                .toList(growable: false)
-          : result.rows;
-      final List<ActivityDeptOption> list = rows
-          .map(ActivityDeptOption.fromJson)
+      final List<ActivityDeptOption> loaded;
+      if (widget.loadDepts != null) {
+        loaded = await widget.loadDepts!();
+      } else {
+        final ApiResult result = await _api.listOwnDepartments(
+          userId: _user?.userId ?? '',
+          schoolId: _schoolId,
+        );
+        result.ensureSuccess();
+        // The organisations endpoint may return a bare array or a page envelope.
+        final Object? payload = result.payload;
+        final List<Map<String, dynamic>> rows = payload is List
+            ? payload
+                  .whereType<Map>()
+                  .map((Map item) => item.cast<String, dynamic>())
+                  .toList(growable: false)
+            : result.rows;
+        loaded = rows.map(ActivityDeptOption.fromJson).toList();
+      }
+      final List<ActivityDeptOption> list = loaded
           // Only admin/owner organisations may host a cultural activity.
           .where(
             (ActivityDeptOption item) =>
-                item.deptId.isNotEmpty && item.identity >= 1,
+                item.deptId.isNotEmpty &&
+                (widget.adminMode || item.identity >= 1),
           )
           .toList(growable: false);
       if (!mounted) return;
@@ -360,7 +383,7 @@ class _CreateActivityFormPageState
         final ActivityDeptOption? current = _dept;
         // Rebind a restored selection so its avatar comes from the loaded list.
         _dept = current == null
-            ? _findOwnDept(list)
+            ? (widget.adminMode ? null : _findOwnDept(list))
             : list.firstWhere(
                 (ActivityDeptOption item) => item.deptId == current.deptId,
                 orElse: () => current,
@@ -449,6 +472,20 @@ class _CreateActivityFormPageState
     if (selected == null || !mounted) return;
     setState(() {
       _classify = selected;
+      _error = '';
+    });
+  }
+
+  Future<void> _chooseAdmin() async {
+    _dismissKeyboard();
+    final Future<ActivityUserCandidate?> Function(BuildContext)? picker =
+        widget.pickAdmin;
+    if (picker == null) return;
+    final ActivityUserCandidate? selected = await picker(context);
+    if (selected == null || !mounted) return;
+    setState(() {
+      _admin = selected;
+      if (selected.phone.isNotEmpty) _phone.text = selected.phone;
       _error = '';
     });
   }
@@ -971,8 +1008,9 @@ class _CreateActivityFormPageState
               nickName: snapshot.adminNickName,
               userName: snapshot.adminUserName,
             );
-      // The cultural admin is always the signed-in account, drafts included.
-      if (_cultural) {
+      // Ordinary cultural creation binds the admin to the signed-in account.
+      // Admin creation keeps the chosen admin (for example from a copied form).
+      if (_cultural && !widget.adminMode) {
         final ActivityUserCandidate? self = _currentAdminValue();
         if (self != null) _admin = self;
       }
@@ -1062,7 +1100,7 @@ class _CreateActivityFormPageState
 
   Future<void> _handleBack() async {
     if (_leaveDialogOpen || _submitting) return;
-    if (_editing) {
+    if (_editing || _copying) {
       Navigator.of(context).pop();
       return;
     }
@@ -1125,6 +1163,12 @@ class _CreateActivityFormPageState
       final ActivityTeamOption? team = _team;
       if (team == null || team.teamId.isEmpty) return _fail('主办单位不能为空');
       maintainerId = team.teamId;
+      if (widget.adminMode) {
+        final ActivityUserCandidate? admin = _admin;
+        if (admin == null || admin.userId.isEmpty) {
+          return _fail('活动管理员不能为空');
+        }
+      }
       final ActivityClassifyOption? classify = _classify;
       if (classify == null || classify.classifyId.isEmpty) {
         return _fail('活动分类不能为空');
@@ -1179,7 +1223,9 @@ class _CreateActivityFormPageState
         ? culturalActivityClassifyId
         : _classify!.classifyId;
     final String? undertakeId = _cultural ? maintainerId : null;
-    final String? adminId = _cultural ? _admin!.userId : null;
+    final String? adminId = (_cultural || widget.adminMode)
+        ? _admin!.userId
+        : null;
 
     final Map<String, Object?> formPayload = <String, Object?>{
       if (_editing) 'activityId': widget.editActivityId,
@@ -1263,7 +1309,7 @@ class _CreateActivityFormPageState
       }
       result.ensureSuccess();
       _submitted = true;
-      if (!_editing) unawaited(_formStore.clearDraft(_kind));
+      if (!_editing && !_copying) unawaited(_formStore.clearDraft(_kind));
       if (!mounted) return;
       await showResultDialog(
         context,
@@ -1381,9 +1427,7 @@ class _CreateActivityFormPageState
                     inputFormatters: <TextInputFormatter>[
                       LengthLimitingTextInputFormatter(50),
                     ],
-                    decoration: const InputDecoration(
-                      hintText: '请输入活动名称',
-                    ),
+                    decoration: const InputDecoration(hintText: '请输入活动名称'),
                   ),
                 ),
                 if (_cultural) ...<Widget>[
@@ -1424,8 +1468,9 @@ class _CreateActivityFormPageState
                       title: '活动管理员',
                       required: true,
                       value: _admin?.displayName ?? '',
-                      hint: '当前账号',
-                      showChevron: false,
+                      hint: widget.adminMode ? '请选择活动管理员' : '当前账号',
+                      showChevron: widget.adminMode,
+                      onTap: widget.adminMode ? _chooseAdmin : null,
                     ),
                   ),
                 ] else ...<Widget>[
@@ -1444,6 +1489,16 @@ class _CreateActivityFormPageState
                       onTap: _chooseTeam,
                     ),
                   ),
+                  if (widget.adminMode)
+                    _locked(
+                      _SelectorRow(
+                        title: '活动管理员',
+                        required: true,
+                        value: _admin?.displayName ?? '',
+                        hint: '请选择活动管理员',
+                        onTap: _chooseAdmin,
+                      ),
+                    ),
                   _SelectorRow(
                     title: '活动分类',
                     required: true,
@@ -1518,9 +1573,7 @@ class _CreateActivityFormPageState
                   child: TextField(
                     controller: _location,
                     enabled: !_submitting,
-                    decoration: const InputDecoration(
-                      hintText: '请输入活动地点',
-                    ),
+                    decoration: const InputDecoration(hintText: '请输入活动地点'),
                   ),
                 ),
                 _FieldTile(
@@ -1530,9 +1583,7 @@ class _CreateActivityFormPageState
                     controller: _phone,
                     enabled: !_submitting,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      hintText: '请输入联系方式',
-                    ),
+                    decoration: const InputDecoration(hintText: '请输入联系方式'),
                   ),
                 ),
                 _FieldTile(
@@ -1546,9 +1597,7 @@ class _CreateActivityFormPageState
                     inputFormatters: <TextInputFormatter>[
                       LengthLimitingTextInputFormatter(300),
                     ],
-                    decoration: const InputDecoration(
-                      hintText: '请输入活动简介',
-                    ),
+                    decoration: const InputDecoration(hintText: '请输入活动简介'),
                   ),
                 ),
                 if (_cultural)
@@ -1988,9 +2037,7 @@ class _CoverField extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
                             GlyphIcon(
-                              cultural
-                                  ? AppGlyphs.palette
-                                  : AppGlyphs.photos,
+                              cultural ? AppGlyphs.palette : AppGlyphs.photos,
                               size: 24,
                               color: colors.onSurfaceVariant,
                             ),
@@ -2099,56 +2146,64 @@ class _AttachmentThumb extends StatelessWidget {
       child: Stack(
         children: <Widget>[
           Positioned.fill(
-            child: _isImageFile(file)
-                ? Container(
-                    foregroundDecoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    child: AppNetworkImage(
-                      url: file.url,
-                      width: size,
-                      height: size,
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                      memCacheWidth: 240,
-                    ),
-                  )
-                : Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(AppRadii.card),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Icon(
-                          _documentIcon(
-                            file.name.isNotEmpty ? file.name : file.url,
-                          ),
-                          size: 24,
-                          color: colors.onSurfaceVariant,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showAttachmentPreview(
+                context,
+                url: file.url,
+                name: file.name,
+              ),
+              child: _isImageFile(file)
+                  ? Container(
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: 0.8),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          file.name.isNotEmpty ? file.name : '附件',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 10,
-                            height: 1.25,
+                      ),
+                      child: AppNetworkImage(
+                        url: file.url,
+                        width: size,
+                        height: size,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        memCacheWidth: 240,
+                      ),
+                    )
+                  : Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(AppRadii.card),
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: 0.8),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(
+                            _documentIcon(
+                              file.name.isNotEmpty ? file.name : file.url,
+                            ),
+                            size: 24,
                             color: colors.onSurfaceVariant,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 6),
+                          Text(
+                            file.name.isNotEmpty ? file.name : '附件',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 10,
+                              height: 1.25,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+            ),
           ),
           Positioned(
             top: 4,

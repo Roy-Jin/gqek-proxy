@@ -8,10 +8,25 @@ import 'api_exception.dart';
 import 'api_result.dart';
 import 'crypto_interceptor.dart';
 
+/// Per-request base URL override; consumed before the crypto interceptor.
+const String apiBaseUrlExtra = 'gqek.api.baseUrl';
+
+class _BaseUrlInterceptor extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final Object? override = options.extra[apiBaseUrlExtra];
+    if (override is String && override.isNotEmpty) {
+      options.baseUrl = override;
+    }
+    handler.next(options);
+  }
+}
+
 /// Dio wrapper that reproduces the Vue3 client semantics.
 class ApiClient {
   ApiClient({
     String baseUrl = AppConfig.apiBaseUrl,
+    String Function()? baseUrlResolver,
     required String? Function() tokenResolver,
     required void Function(String token) onUnauthorized,
     Dio? dio,
@@ -26,7 +41,9 @@ class ApiClient {
                responseType: ResponseType.plain,
                validateStatus: (int? _) => true,
              ),
-           ) {
+           ),
+       _baseUrlResolver = baseUrlResolver ?? (() => baseUrl) {
+    _dio.interceptors.add(_BaseUrlInterceptor());
     _dio.interceptors.add(
       CryptoInterceptor(
         resolveToken: tokenResolver,
@@ -36,6 +53,12 @@ class ApiClient {
   }
 
   final Dio _dio;
+  final String Function() _baseUrlResolver;
+
+  String get _resolvedBaseUrl {
+    final String base = _baseUrlResolver();
+    return base.isEmpty ? AppConfig.apiBaseUrl : base;
+  }
 
   Future<ApiResult> request(
     String url, {
@@ -49,6 +72,7 @@ class ApiClient {
     int timeout = 30000,
     int timestampDifference = 0,
     bool skipCrypto = false,
+    String? baseUrl,
   }) async {
     // Only reads are retried; replaying writes could duplicate side effects.
     final bool canRetry = method.toLowerCase() == 'get';
@@ -67,6 +91,7 @@ class ApiClient {
           timeout: timeout,
           timestampDifference: timestampDifference,
           skipCrypto: skipCrypto,
+          baseUrl: baseUrl,
         );
         return _toResult(response);
       } on TimeoutException {
@@ -114,7 +139,11 @@ class ApiClient {
     required int timeout,
     required int timestampDifference,
     bool skipCrypto = false,
+    String? baseUrl,
   }) {
+    final String resolvedBase = baseUrl == null || baseUrl.isEmpty
+        ? _resolvedBaseUrl
+        : baseUrl;
     return _dio
         .request<dynamic>(
           url,
@@ -128,6 +157,7 @@ class ApiClient {
             receiveTimeout: Duration(milliseconds: timeout),
             validateStatus: (int? _) => true,
             extra: <String, Object?>{
+              apiBaseUrlExtra: resolvedBase,
               CryptoInterceptor.metaExtra: CryptoMeta(
                 isToken: isToken,
                 isEncrypt: isEncrypt,
@@ -161,6 +191,7 @@ class ApiClient {
     String? token,
     int timeout = 30000,
     int timestampDifference = 0,
+    String? baseUrl,
   }) {
     return request(
       url,
@@ -171,6 +202,7 @@ class ApiClient {
       token: token,
       timeout: timeout,
       timestampDifference: timestampDifference,
+      baseUrl: baseUrl,
     );
   }
 
@@ -185,6 +217,7 @@ class ApiClient {
     int timeout = 30000,
     int timestampDifference = 0,
     bool skipCrypto = false,
+    String? baseUrl,
   }) {
     return request(
       url,
@@ -198,6 +231,7 @@ class ApiClient {
       timeout: timeout,
       timestampDifference: timestampDifference,
       skipCrypto: skipCrypto,
+      baseUrl: baseUrl,
     );
   }
 
@@ -211,6 +245,7 @@ class ApiClient {
     String? token,
     int timeout = 30000,
     int timestampDifference = 0,
+    String? baseUrl,
   }) {
     return request(
       url,
@@ -223,6 +258,7 @@ class ApiClient {
       token: token,
       timeout: timeout,
       timestampDifference: timestampDifference,
+      baseUrl: baseUrl,
     );
   }
 
@@ -236,6 +272,7 @@ class ApiClient {
     String? token,
     int timeout = 30000,
     int timestampDifference = 0,
+    String? baseUrl,
   }) {
     return request(
       url,
@@ -248,6 +285,7 @@ class ApiClient {
       token: token,
       timeout: timeout,
       timestampDifference: timestampDifference,
+      baseUrl: baseUrl,
     );
   }
 }

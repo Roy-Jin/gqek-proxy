@@ -207,6 +207,7 @@ class AppOptionsRow<T> extends StatelessWidget {
     this.leading,
     this.subtitle,
     this.alwaysShowSubtitle = false,
+    this.required = false,
     this.padding = const EdgeInsets.only(left: 16, right: 8),
   });
 
@@ -218,6 +219,7 @@ class AppOptionsRow<T> extends StatelessWidget {
   final Widget? leading;
   final String? subtitle;
   final bool alwaysShowSubtitle;
+  final bool required;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -225,6 +227,7 @@ class AppOptionsRow<T> extends StatelessWidget {
     PopupOpen? openMenu;
     return AppListRow(
       title: title,
+      required: required,
       subtitle: subtitle,
       alwaysShowSubtitle: alwaysShowSubtitle,
       leading: leading,

@@ -17,7 +17,6 @@ import '../../../core/ui/page_auto_refresh.dart';
 import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/widgets/app_states.dart';
 import '../../../core/ui/toast_service.dart';
-import '../../../core/ui/widgets/app_network_image.dart';
 import '../../../core/utils/error_message.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/activity_api.dart';
@@ -26,7 +25,7 @@ import '../domain/activity_models.dart';
 import '../domain/create_activity_models.dart';
 import 'create_activity_page.dart';
 import 'widgets/activity_sheets.dart';
-import 'widgets/activity_status_chip.dart';
+import 'widgets/activity_detail_hero.dart';
 import 'widgets/finish_report_sheet.dart';
 import 'widgets/qr_preview.dart';
 
@@ -205,11 +204,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       2 => const <_SignMode>[_SignMode.off, _SignMode.sign],
       3 => const <_SignMode>[_SignMode.off, _SignMode.signOut],
       0 => const <_SignMode>[],
-      _ => const <_SignMode>[
-        _SignMode.off,
-        _SignMode.sign,
-        _SignMode.signOut,
-      ],
+      _ => const <_SignMode>[_SignMode.off, _SignMode.sign, _SignMode.signOut],
     };
     if (modes.isEmpty) return modes;
     final _SignMode current = _signMode;
@@ -437,7 +432,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: <Widget>[
         SliverToBoxAdapter(
-          child: _HeroCover(
+          child: ActivityHeroCover(
             cover: _cover,
             cultural: (_resolvedTab ?? widget.tab) == ActivityTab.sports,
           ),
@@ -552,7 +547,11 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     final ActivityTab? tab = _resolvedTab ?? widget.tab;
 
     return <Widget>[
-      _HeaderCard(detail: detail, tab: tab, listDuration: widget.listDuration),
+      ActivityHeaderCard(
+        detail: detail,
+        sports: tab == ActivityTab.sports,
+        listDuration: widget.listDuration,
+      ),
       AppSection(
         title: '成员与报名',
         icon: const Icon(LucideIcons.users),
@@ -881,9 +880,7 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
               onChanged: (_) {
                 if (_error.isNotEmpty) setState(() => _error = '');
               },
-              decoration: const InputDecoration(
-                hintText: '请输入取消理由',
-              ),
+              decoration: const InputDecoration(hintText: '请输入取消理由'),
             ),
           ),
           if (_error.isNotEmpty)
@@ -1029,276 +1026,6 @@ class _SkeletonRow extends StatelessWidget {
   }
 }
 
-/// Cover fading into the page: the bar stays legible on bright photos and the
-/// glass card below reads as a pane lifted off the image.
-class _HeroCover extends StatelessWidget {
-  const _HeroCover({required this.cover, required this.cultural});
-
-  final String cover;
-  final bool cultural;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return SizedBox(
-      height: 240,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          _ActivityCover(url: cover, cultural: cultural),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[
-                  colors.scrim.withValues(alpha: 0.20),
-                  colors.scrim.withValues(alpha: 0.05),
-                  SurfaceLevel.page.colorOf(colors),
-                ],
-                stops: const <double>[0, 0.55, 1],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Identity card under the cover: name, tags and the three headline numbers.
-class _HeaderCard extends StatelessWidget {
-  const _HeaderCard({
-    required this.detail,
-    required this.tab,
-    required this.listDuration,
-  });
-
-  final ActivityDetail detail;
-  final ActivityTab? tab;
-  final String listDuration;
-
-  /// Sports details may omit the duration, so fall back to the row value or
-  /// the class-hour entries (both equal the credit shown in the list).
-  String _credit() {
-    final List<String> candidates = <String>[
-      listDuration,
-      detail.duration,
-      ...detail.classHours,
-    ];
-    for (final String raw in candidates) {
-      final String value = raw.trim();
-      if (value.isEmpty) continue;
-      final double? number = double.tryParse(value);
-      if (number != null && number == 0) continue;
-      return value;
-    }
-    return '—';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    final int? limit = detail.limitPeople;
-    final String people =
-        '${detail.memberNum}${limit != null && limit > 0 ? '/$limit' : ''}';
-    final String fund = detail.fund.isEmpty ? '—' : detail.fund;
-    final bool sports = tab == ActivityTab.sports;
-    final String credit = _credit();
-    final List<String> owner = <String>[
-      if (detail.studentName.isNotEmpty) detail.studentName,
-      if (detail.studentPhone.isNotEmpty) detail.studentPhone,
-    ];
-
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            detail.activityName,
-            style: TextStyle(
-              fontSize: 19,
-              height: 1.3,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-              color: colors.onSurface,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: <Widget>[
-              ActivityStatusChip(status: detail.status),
-              if (detail.activityClassifyName.isNotEmpty)
-                AppPill(
-                  label: detail.activityClassifyName,
-                  background: colors.surfaceContainerHighest,
-                  foreground: colors.onSurfaceVariant,
-                ),
-            ],
-          ),
-          if (detail.processName.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 10),
-            Text(
-              detail.processName,
-              style: TextStyle(
-                fontSize: 12,
-                height: 1.5,
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (detail.maintainerName.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 14),
-            _MetaLine(
-              icon: const Icon(LucideIcons.landmark),
-              text: detail.maintainerName,
-            ),
-          ],
-          if (owner.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 8),
-            _MetaLine(
-              icon: const GlyphIcon(AppGlyphs.account),
-              text: owner.join(' · '),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Container(height: 1, color: colors.onSurface.withValues(alpha: 0.06)),
-          const SizedBox(height: 14),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _Stat(label: '参与人数', value: people, unit: '人'),
-              ),
-              const _StatRule(),
-              Expanded(
-                child: sports
-                    ? _Stat(
-                        label: '活动学分',
-                        value: credit,
-                        unit: credit == '—' ? '' : '分',
-                      )
-                    : _Stat(
-                        label: '活动时长',
-                        value: detail.duration.isEmpty ? '—' : detail.duration,
-                        unit: detail.duration.isEmpty ? '' : '小时',
-                      ),
-              ),
-              const _StatRule(),
-              Expanded(
-                child: _Stat(
-                  label: '活动经费',
-                  value: fund,
-                  unit: fund == '—' ? '' : '元',
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetaLine extends StatelessWidget {
-  const _MetaLine({required this.icon, required this.text});
-
-  final Widget icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return Row(
-      children: <Widget>[
-        IconTheme(
-          data: IconThemeData(
-            size: 15,
-            color: colors.primary.withValues(alpha: 0.85),
-          ),
-          child: icon,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: colors.onSurfaceVariant),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, required this.unit});
-
-  final String label;
-  final String value;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: <Widget>[
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: colors.onSurface,
-              ),
-            ),
-            if (unit.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(left: 2),
-                child: Text(
-                  unit,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatRule extends StatelessWidget {
-  const _StatRule();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 26,
-      margin: const EdgeInsets.symmetric(horizontal: 6),
-      color: ColorScheme.of(context).onSurface.withValues(alpha: 0.07),
-    );
-  }
-}
-
 enum _SignMode {
   off('关闭', '0', '0', GlyphIcon(AppGlyphs.block)),
   sign('签到', '1', '0', Icon(LucideIcons.logIn)),
@@ -1338,30 +1065,5 @@ class _Chevron extends StatelessWidget {
       size: 16,
       color: colors.onSurfaceVariant.withValues(alpha: 0.5),
     );
-  }
-}
-
-class _ActivityCover extends StatelessWidget {
-  const _ActivityCover({required this.url, required this.cultural});
-
-  final String url;
-  final bool cultural;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colors = ColorScheme.of(context);
-    final Widget image = url.isEmpty
-        ? Container(
-            color: colors.primaryContainer,
-            alignment: Alignment.center,
-            child: GlyphIcon(
-              cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
-              size: 26,
-              color: colors.onPrimaryContainer.withValues(alpha: 0.7),
-            ),
-          )
-        : AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 1080);
-
-    return SizedBox.expand(child: image);
   }
 }

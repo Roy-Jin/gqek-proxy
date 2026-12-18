@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/app_storage.dart';
 import '../../modules/activity/data/activity_api.dart';
@@ -34,6 +35,8 @@ final Provider<ActivityFormStore> activityFormStoreProvider =
 /// Reads the token lazily so a session change never rebuilds the HTTP client.
 final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((Ref ref) {
   return ApiClient(
+    baseUrlResolver: () =>
+        AppConfig.baseUrlFor(ref.read(sessionProvider).backend),
     tokenResolver: () => ref.read(sessionProvider).token,
     onUnauthorized: (String token) =>
         ref.read(sessionProvider.notifier).handleSessionExpired(token),

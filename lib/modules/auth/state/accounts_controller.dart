@@ -3,6 +3,7 @@ import 'dart:async' show unawaited;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers/app_providers.dart';
+import '../../../core/network/api_backend.dart';
 import '../../../core/storage/app_storage.dart';
 import '../domain/saved_account.dart';
 import '../domain/user_brief.dart';
@@ -27,6 +28,7 @@ final Provider<List<AccountSummary>> accountSummariesProvider =
               nickName: account.user.nickName,
               schoolName: account.user.schoolName,
               avatar: account.user.avatar,
+              backend: account.backend,
             );
           })
           .toList(growable: false);
@@ -51,13 +53,19 @@ class AccountsController extends Notifier<List<SavedAccount>> {
     return accounts;
   }
 
-  void remember(UserBrief user, String token, [String loginMethod = '']) {
+  void remember(
+    UserBrief user,
+    String token, [
+    String loginMethod = '',
+    ApiBackend backend = ApiBackend.app,
+  ]) {
     final String id = user.userId;
     if (id.isEmpty || token.isEmpty) return;
 
     final List<SavedAccount> next = List<SavedAccount>.of(state);
     final int index = next.indexWhere(
-      (SavedAccount item) => item.user.userId == id,
+      (SavedAccount item) =>
+          item.user.userId == id && item.backend == backend,
     );
     final String previousMethod = index >= 0 ? next[index].loginMethod : '';
 
@@ -66,6 +74,7 @@ class AccountsController extends Notifier<List<SavedAccount>> {
       token: token,
       lastUsedAt: DateTime.now().millisecondsSinceEpoch,
       loginMethod: loginMethod.isNotEmpty ? loginMethod : previousMethod,
+      backend: backend,
     );
     if (index >= 0) {
       next[index] = record;
@@ -76,18 +85,33 @@ class AccountsController extends Notifier<List<SavedAccount>> {
     _persist();
   }
 
-  void forget(String userId) {
+  void forget(String userId, [ApiBackend backend = ApiBackend.app]) {
     state = state
-        .where((SavedAccount item) => item.user.userId != userId)
+        .where(
+          (SavedAccount item) =>
+              !(item.user.userId == userId && item.backend == backend),
+        )
         .toList(growable: false);
     _persist();
     // Saved pages of a removed account must not outlive its login.
-    unawaited(_storage.clearCache(userId));
+    unawaited(_storage.clearCache(AppStorage.cacheScope(backend, userId)));
   }
 
-  SavedAccount? findByUserId(String userId) {
+  SavedAccount? findByKey(String key) {
     for (final SavedAccount account in state) {
-      if (account.user.userId == userId) return account;
+      if (account.key == key) return account;
+    }
+    return null;
+  }
+
+  SavedAccount? findByUserId(
+    String userId, [
+    ApiBackend backend = ApiBackend.app,
+  ]) {
+    for (final SavedAccount account in state) {
+      if (account.user.userId == userId && account.backend == backend) {
+        return account;
+      }
     }
     return null;
   }
