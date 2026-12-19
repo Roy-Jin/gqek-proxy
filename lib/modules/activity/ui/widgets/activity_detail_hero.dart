@@ -63,11 +63,17 @@ class ActivityCover extends StatelessWidget {
         ? Container(
             color: colors.primaryContainer,
             alignment: Alignment.center,
-            child: GlyphIcon(
-              cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
-              size: 26,
-              color: colors.onPrimaryContainer.withValues(alpha: 0.7),
-            ),
+            child: cultural
+                ? GlyphIcon(
+                    AppGlyphs.palette,
+                    size: 26,
+                    color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+                  )
+                : Icon(
+                    LucideIcons.heartHandshake,
+                    size: 26,
+                    color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+                  ),
           )
         : AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 1080);
 

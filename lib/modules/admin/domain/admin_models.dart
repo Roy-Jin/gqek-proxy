@@ -25,6 +25,8 @@ List<Map<String, dynamic>> adminList(ApiResult result) {
     if (payload['rows'] is List) return jsonMapList(payload['rows']);
     if (payload['data'] is List) return jsonMapList(payload['data']);
   }
+  final Object? body = result.data;
+  if (body is List) return jsonMapList(body);
   return result.rows;
 }
 
@@ -679,6 +681,150 @@ class AdminStudentRow {
       majorId: jsonText(json['majorId']),
       nation: jsonText(json['nation']),
       raw: json,
+    );
+  }
+}
+
+class AdminReportStudent {
+  const AdminReportStudent({
+    this.avatar = '',
+    this.nickName = '',
+    this.userName = '',
+    this.sex = '',
+    this.collegeName = '',
+    this.majorName = '',
+    this.className = '',
+    this.grade = '',
+    this.identity = '',
+  });
+
+  final String avatar;
+  final String nickName;
+  final String userName;
+  final String sex;
+  final String collegeName;
+  final String majorName;
+  final String className;
+  final String grade;
+  final String identity;
+
+  factory AdminReportStudent.fromJson(Map<String, dynamic> json) {
+    return AdminReportStudent(
+      avatar: jsonText(json['avatar']),
+      nickName: jsonText(json['nickName']),
+      userName: jsonText(json['userName']),
+      sex: jsonText(json['sex']),
+      collegeName: jsonText(json['collegeName']),
+      majorName: jsonText(json['majorName']),
+      className: jsonText(json['className']),
+      grade: jsonText(json['grade']),
+      identity: jsonText(json['identity']),
+    );
+  }
+}
+
+class AdminReportYearStat {
+  const AdminReportYearStat({
+    this.yearName = '',
+    this.classHourTotal = 0,
+    this.creditHourTotal = 0,
+  });
+
+  final String yearName;
+  final double classHourTotal;
+  final double creditHourTotal;
+
+  factory AdminReportYearStat.fromJson(Map<String, dynamic> json) {
+    return AdminReportYearStat(
+      yearName: jsonText(json['yearName']),
+      classHourTotal: jsonDoubleOrNull(json['classHourTotal']) ?? 0,
+      creditHourTotal: jsonDoubleOrNull(json['creditHourTotal']) ?? 0,
+    );
+  }
+}
+
+class AdminReportRecord {
+  const AdminReportRecord({
+    this.yearName = '',
+    this.semesterType = 0,
+    this.classifyName = '',
+    this.affirmDetail = '',
+    this.operatorType = '',
+    this.classHour = 0,
+    this.getTime = '',
+  });
+
+  final String yearName;
+  final int semesterType;
+  final String classifyName;
+  final String affirmDetail;
+  final String operatorType;
+  final double classHour;
+  final String getTime;
+
+  bool get isPlus => operatorType == '1';
+
+  String get termLabel =>
+      '${yearName.isEmpty ? '—' : yearName}年度${semesterType == 0 ? '上学期' : '下学期'}';
+
+  factory AdminReportRecord.fromJson(Map<String, dynamic> json) {
+    return AdminReportRecord(
+      yearName: jsonText(json['yearName']),
+      semesterType: jsonInt(json['semesterType']),
+      classifyName: jsonText(json['classifyName']),
+      affirmDetail: jsonText(json['affirmDetail']),
+      operatorType: jsonText(json['operatorType']),
+      classHour: jsonDoubleOrNull(json['classHour']) ?? 0,
+      getTime: jsonText(json['getTime']),
+    );
+  }
+}
+
+class AdminReportVolunteer {
+  const AdminReportVolunteer({
+    this.activityName = '',
+    this.serviceTime = 0,
+    this.createTime = '',
+  });
+
+  final String activityName;
+  final double serviceTime;
+  final String createTime;
+
+  factory AdminReportVolunteer.fromJson(Map<String, dynamic> json) {
+    return AdminReportVolunteer(
+      activityName: jsonText(json['activityName']),
+      serviceTime: jsonDoubleOrNull(json['serviceTime']) ?? 0,
+      createTime: jsonText(json['createTime']),
+    );
+  }
+}
+
+class AdminReportPrize {
+  const AdminReportPrize({
+    this.projectName = '',
+    this.prizeName = '',
+    this.getHours = 0,
+    this.distributionTime = '',
+    this.activityName = '',
+    this.remark = '',
+  });
+
+  final String projectName;
+  final String prizeName;
+  final double getHours;
+  final String distributionTime;
+  final String activityName;
+  final String remark;
+
+  factory AdminReportPrize.fromJson(Map<String, dynamic> json) {
+    return AdminReportPrize(
+      projectName: jsonText(json['projectName']),
+      prizeName: jsonText(json['prizeName']),
+      getHours: jsonDoubleOrNull(json['getHours']) ?? 0,
+      distributionTime: jsonText(json['distributionTime']),
+      activityName: jsonText(json['activityName']),
+      remark: jsonText(json['remark']),
     );
   }
 }

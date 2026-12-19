@@ -217,7 +217,7 @@ class _ActivityListPageState extends ConsumerState<ActivityListPage> {
                   items: <PopupMenuItem>[
                     if (canCreateVolunteer)
                       PopupMenuItem(
-                        glyph: AppGlyphs.sparkle,
+                        glyph: AppGlyphs.volunteer,
                         label: '志愿活动',
                         subtitle: showSubtitles ? '创建志愿服务活动' : null,
                         onPressed: () =>
@@ -691,11 +691,17 @@ class _ActivityCover extends StatelessWidget {
       return Container(
         color: colors.primaryContainer,
         alignment: Alignment.center,
-        child: GlyphIcon(
-          cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
-          size: 26,
-          color: colors.onPrimaryContainer.withValues(alpha: 0.7),
-        ),
+        child: cultural
+            ? GlyphIcon(
+                AppGlyphs.palette,
+                size: 26,
+                color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+              )
+            : Icon(
+                LucideIcons.heartHandshake,
+                size: 26,
+                color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+              ),
       );
     }
     return AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 540);

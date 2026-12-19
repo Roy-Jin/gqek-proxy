@@ -2036,11 +2036,17 @@ class _CoverField extends StatelessWidget {
                       : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
-                            GlyphIcon(
-                              cultural ? AppGlyphs.palette : AppGlyphs.photos,
-                              size: 24,
-                              color: colors.onSurfaceVariant,
-                            ),
+                            cultural
+                                ? GlyphIcon(
+                                    AppGlyphs.palette,
+                                    size: 24,
+                                    color: colors.onSurfaceVariant,
+                                  )
+                                : Icon(
+                                    LucideIcons.heartHandshake,
+                                    size: 24,
+                                    color: colors.onSurfaceVariant,
+                                  ),
                             const SizedBox(height: 4),
                             Text(
                               '上传海报',

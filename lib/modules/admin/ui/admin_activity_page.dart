@@ -610,7 +610,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
                   for (final AdminActivityKind kind in AdminActivityKind.values)
                     PopupMenuItem(
                       glyph: kind == AdminActivityKind.volunteer
-                          ? AppGlyphs.sparkle
+                          ? AppGlyphs.volunteer
                           : AppGlyphs.palette,
                       label: kind.label,
                       subtitle: showSubtitles ? '创建${kind.label}' : null,
@@ -1017,11 +1017,17 @@ class _AdminActivityCover extends StatelessWidget {
       return Container(
         color: colors.primaryContainer,
         alignment: Alignment.center,
-        child: GlyphIcon(
-          cultural ? AppGlyphs.palette : AppGlyphs.sparkle,
-          size: 26,
-          color: colors.onPrimaryContainer.withValues(alpha: 0.7),
-        ),
+        child: cultural
+            ? GlyphIcon(
+                AppGlyphs.palette,
+                size: 26,
+                color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+              )
+            : Icon(
+                LucideIcons.heartHandshake,
+                size: 26,
+                color: colors.onPrimaryContainer.withValues(alpha: 0.7),
+              ),
       );
     }
     return AppNetworkImage(url: url, fit: BoxFit.cover, memCacheWidth: 540);

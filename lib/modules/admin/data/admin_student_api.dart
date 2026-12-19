@@ -63,6 +63,64 @@ class AdminStudentApi {
       },
     );
   }
+
+  Future<ApiResult> reportStudent({
+    required String schoolId,
+    required String userId,
+  }) {
+    return _client.get(
+      '/system/recordDetails/stuList',
+      params: <String, Object?>{'schoolId': schoolId, 'userId': userId},
+    );
+  }
+
+  Future<ApiResult> reportStatistics({
+    required String schoolId,
+    required String userId,
+  }) {
+    return _client.get(
+      '/system/recordDetails/statistics',
+      params: <String, Object?>{'schoolId': schoolId, 'userId': userId},
+    );
+  }
+
+  Future<ApiResult> reportRecords({
+    required String schoolId,
+    required String userId,
+    int pageNum = 1,
+    int pageSize = 1000,
+  }) {
+    return _client.get(
+      '/system/recordDetails/list',
+      params: <String, Object?>{
+        'schoolId': schoolId,
+        'userId': userId,
+        'pageNum': pageNum,
+        'pageSize': pageSize,
+      },
+    );
+  }
+
+  Future<ApiResult> reportVolunteers(String userId) {
+    return _client.get(
+      '/activity/volunteer/myVolunteerActivitiyInfoBase',
+      params: <String, Object?>{'studentId': userId},
+    );
+  }
+
+  Future<ApiResult> reportCreditStandard(String userId) {
+    return _client.get(
+      '/system/credit/standards',
+      params: <String, Object?>{'userId': userId},
+    );
+  }
+
+  Future<ApiResult> reportPrizeApplies(String userId) {
+    return _client.get(
+      '/prizemanage/apply/list',
+      params: <String, Object?>{'userId': userId},
+    );
+  }
 }
 
 final Provider<AdminStudentApi> adminStudentApiProvider =

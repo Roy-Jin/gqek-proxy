@@ -7,7 +7,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
@@ -19,12 +18,12 @@ import '../../../core/ui/widgets/keyed_animated_list.dart';
 import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
 import '../../activity/ui/widgets/create_activity_pickers.dart';
-import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/admin_common_api.dart';
 import '../data/admin_student_api.dart';
 import '../domain/admin_dicts.dart';
 import '../domain/admin_models.dart';
+import 'admin_student_detail_page.dart';
 import 'widgets/admin_widgets.dart';
 
 /// Student management. Mirrors the non-admin list pages: the same scaffold,
@@ -162,54 +161,10 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    _restoreCache();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (_rows.isNotEmpty) unawaited(_reload(silent: true));
       unawaited(_loadOptions());
     });
-  }
-
-  String get _cacheFeature => 'admin-student';
-
-  void _restoreCache() {
-    final Map<String, dynamic>? json = ref
-        .read(appStorageProvider)
-        .readCache(ref.read(sessionProvider).cacheScope, _cacheFeature);
-    if (json == null) return;
-    final List<AdminStudentRow> rows =
-        (json['rows'] as List? ?? const <dynamic>[])
-            .whereType<Map>()
-            .map(
-              (Map item) =>
-                  AdminStudentRow.fromJson(item.cast<String, dynamic>()),
-            )
-            .toList(growable: false);
-    if (rows.isEmpty) return;
-    _rows = rows;
-    _total = (json['total'] as num?)?.toInt() ?? rows.length;
-    _noMore = json['noMore'] == true;
-    _loading = false;
-    _searched = true;
-    _rebuildEntries();
-  }
-
-  void _persistCache() {
-    if (_keyword.isNotEmpty || _filters.activeCount > 0) return;
-    final List<AdminStudentRow> rows = _rows
-        .take(_pageSize * 2)
-        .toList(growable: false);
-    unawaited(
-      ref.read(appStorageProvider).writeCache(
-        ref.read(sessionProvider).cacheScope,
-        _cacheFeature,
-        <String, Object?>{
-          'rows': <Object?>[for (final AdminStudentRow row in rows) row.raw],
-          'total': _total,
-          'noMore': _noMore && rows.length == _rows.length,
-        },
-      ),
-    );
   }
 
   @override
@@ -273,10 +228,11 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
   /// showing it does not rebuild the list. Automatic refreshes stay silent.
   Future<void> _refreshManually() async {
     if (_refreshing.value) return;
-    _refreshing.value = true;
     if (!_searched) {
-      setState(() => _searched = true);
+      ToastService.info('请先输入姓名、学号或设置筛选条件');
+      return;
     }
+    _refreshing.value = true;
     try {
       await _reload(silent: _rows.isNotEmpty);
     } finally {
@@ -284,7 +240,10 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     }
   }
 
-  Future<void> _pullRefresh() => _refreshManually();
+  Future<void> _pullRefresh() async {
+    if (!_searched) return;
+    await _refreshManually();
+  }
 
   void _autoRefresh(bool force) {
     if (_refreshing.value || !_searched) return;
@@ -326,7 +285,6 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         _lastLoaded = DateTime.now();
         _rebuildEntries();
       });
-      _persistCache();
     } catch (error) {
       if (!mounted || seq != _seq) return;
       if (_rows.isEmpty) {
@@ -432,9 +390,30 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     }
   }
 
+  void _resetToPrompt() {
+    ++_seq;
+    setState(() {
+      _keyword = '';
+      _searched = false;
+      _rows = const <AdminStudentRow>[];
+      _entries = const <_StudentEntry>[_StudentEntry.footer()];
+      _total = 0;
+      _pageNum = 1;
+      _noMore = false;
+      _loading = false;
+      _loadingMore = false;
+      _error = '';
+      _loadMoreError = '';
+    });
+  }
+
   void _submitSearch() {
     final String next = _searchController.text.trim();
     if (_searched && next == _keyword) return;
+    if (next.isEmpty && _filters.activeCount == 0) {
+      _resetToPrompt();
+      return;
+    }
     setState(() {
       _keyword = next;
       _searched = true;
@@ -442,10 +421,14 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     unawaited(_reload(silent: _rows.isNotEmpty, resetDepth: true));
   }
 
-  /// Clearing the field (clear button or backspace) drops an applied keyword
-  /// and shows the unfiltered list again.
+  /// Clearing the field drops an applied keyword; results narrow to the active
+  /// filters, or return to the prompt when no filter is set.
   void _onSearchChanged(String value) {
     if (value.isNotEmpty || _keyword.isEmpty) return;
+    if (_filters.activeCount == 0) {
+      _resetToPrompt();
+      return;
+    }
     setState(() {
       _keyword = '';
       _searched = true;
@@ -455,6 +438,11 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
 
   void _applyFilters(_StudentFilters next) {
     if (next.sameAs(_filters)) return;
+    if (_keyword.isEmpty && next.activeCount == 0) {
+      _filters = next;
+      _resetToPrompt();
+      return;
+    }
     setState(() {
       _filters = next;
       _searched = true;
@@ -713,6 +701,11 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
           icon: Icon(LucideIcons.pencil, size: 18),
         ),
         AdminAction(
+          label: '学生详情',
+          value: 'report',
+          icon: Icon(LucideIcons.clipboardList, size: 18),
+        ),
+        AdminAction(
           label: '重置密码',
           value: 'password',
           icon: Icon(LucideIcons.lock, size: 18),
@@ -722,6 +715,15 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     if (picked == null || !mounted) return;
     if (picked == 'edit') {
       await _openForm(row);
+    } else if (picked == 'report') {
+      await BaseNavigator.push<void>(
+        context,
+        AdminStudentDetailPage(
+          schoolId: row.schoolId.isEmpty ? _schoolId : row.schoolId,
+          userId: row.userId,
+          studentName: row.nickName.isEmpty ? row.userName : row.nickName,
+        ),
+      );
     } else if (picked == 'password') {
       await _resetPassword(row);
     }

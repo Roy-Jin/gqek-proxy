@@ -1031,27 +1031,18 @@ abstract final class AppGlyphs {
     ),
   ]);
 
-  static const sparkle = Glyph([
-    GlyphPolyline([
-      GlyphVertex(10, 6.4, 0.9),
-      GlyphVertex(11.48, 12.32, 3),
-      GlyphVertex(17.4, 13.8, 0.9),
-      GlyphVertex(11.48, 15.28, 3),
-      GlyphVertex(10, 21.2, 0.9),
-      GlyphVertex(8.52, 15.28, 3),
-      GlyphVertex(2.6, 13.8, 0.9),
-      GlyphVertex(8.52, 12.32, 3),
-    ], closed: true),
-    GlyphPolyline([
-      GlyphVertex(17.8, 2.9, 0.6),
-      GlyphVertex(18.58, 5.42, 1.2),
-      GlyphVertex(21.1, 6.2, 0.6),
-      GlyphVertex(18.58, 6.98, 1.2),
-      GlyphVertex(17.8, 9.5, 0.6),
-      GlyphVertex(17.02, 6.98, 1.2),
-      GlyphVertex(14.5, 6.2, 0.6),
-      GlyphVertex(17.02, 5.42, 1.2),
-    ], closed: true),
+  static const volunteer = Glyph([
+    GlyphPath(
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2'
+      '-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    ),
+    GlyphPath(
+      'M12 5 9.04 7.96a2.17 2.17 0 0 0 0 3.08c.82.82 2.13.85 3 .07l2.07-1.9'
+      'a2.82 2.82 0 0 1 3.79 0l2.96 2.66',
+      role: GlyphRole.detail,
+    ),
+    GlyphPath('m18 15-2-2', role: GlyphRole.detail),
+    GlyphPath('m15 18-2-2', role: GlyphRole.detail),
   ]);
 
   static const bolt = Glyph([
