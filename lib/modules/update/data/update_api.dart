@@ -56,13 +56,13 @@ class UpdateApi {
     }
   }
 
-  /// Published releases for the in-app changelog, newest first.
-  Future<List<ReleaseInfo>> fetchReleases({int perPage = 30}) async {
+  /// Every published release for the in-app changelog, newest first.
+  Future<List<ReleaseInfo>> fetchReleases() async {
     try {
-      return await _fetchReleasesFromGithub(perPage: perPage);
+      return await _fetchReleasesFromGithub();
     } catch (githubError) {
       try {
-        return await _fetchReleasesFromGitee(perPage: perPage);
+        return await _fetchReleasesFromGitee();
       } catch (giteeError) {
         throw _bothFailed(githubError, giteeError);
       }
@@ -123,37 +123,43 @@ class UpdateApi {
     return best;
   }
 
-  Future<List<ReleaseInfo>> _fetchReleasesFromGithub({
-    required int perPage,
-  }) async {
-    final Object? body = await _getGithub(
-      AppConfig.releasesApiUrl,
-      query: <String, dynamic>{'per_page': perPage},
-    );
-    if (body is! List) throw ApiException('更新日志返回数据格式异常');
+  Future<List<ReleaseInfo>> _fetchReleasesFromGithub() async {
+    const int perPage = 100;
+    final List<ReleaseInfo> releases = <ReleaseInfo>[];
+    for (int page = 1; ; page++) {
+      final Object? body = await _getGithub(
+        AppConfig.releasesApiUrl,
+        query: <String, dynamic>{'per_page': perPage, 'page': page},
+      );
+      if (body is! List) throw ApiException('更新日志返回数据格式异常');
 
-    final List<ReleaseInfo> releases = <ReleaseInfo>[
-      for (final Object? item in body)
-        if (item is Map && item['draft'] != true)
-          ReleaseInfo.fromJson(item.cast<String, dynamic>()),
-    ];
+      releases.addAll(<ReleaseInfo>[
+        for (final Object? item in body)
+          if (item is Map && item['draft'] != true)
+            ReleaseInfo.fromJson(item.cast<String, dynamic>()),
+      ]);
+      if (body.length < perPage) break;
+    }
     return _sortedReleases(releases);
   }
 
-  Future<List<ReleaseInfo>> _fetchReleasesFromGitee({
-    required int perPage,
-  }) async {
-    final Object? body = await _getGitee(
-      AppConfig.giteeReleasesApiUrl,
-      query: <String, dynamic>{'per_page': perPage},
-    );
-    if (body is! List) throw ApiException('更新日志返回数据格式异常');
+  Future<List<ReleaseInfo>> _fetchReleasesFromGitee() async {
+    const int perPage = 100;
+    final List<ReleaseInfo> releases = <ReleaseInfo>[];
+    for (int page = 1; ; page++) {
+      final Object? body = await _getGitee(
+        AppConfig.giteeReleasesApiUrl,
+        query: <String, dynamic>{'per_page': perPage, 'page': page},
+      );
+      if (body is! List) throw ApiException('更新日志返回数据格式异常');
 
-    final List<ReleaseInfo> releases = <ReleaseInfo>[
-      for (final Object? item in body)
-        if (item is Map)
-          ReleaseInfo.fromGiteeJson(item.cast<String, dynamic>()),
-    ];
+      releases.addAll(<ReleaseInfo>[
+        for (final Object? item in body)
+          if (item is Map)
+            ReleaseInfo.fromGiteeJson(item.cast<String, dynamic>()),
+      ]);
+      if (body.length < perPage) break;
+    }
     return _sortedReleases(releases);
   }
 

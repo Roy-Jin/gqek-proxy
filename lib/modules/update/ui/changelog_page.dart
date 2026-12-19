@@ -1,75 +1,184 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
+import '../../../core/ui/page_auto_refresh.dart';
+import '../../../core/ui/pull_to_refresh.dart';
+import '../../../core/ui/toast_service.dart';
 import '../../../core/utils/error_message.dart';
+import '../../settings/state/settings_controller.dart';
+import '../data/update_api.dart';
 import '../domain/update_models.dart';
-import '../state/update_controller.dart';
 import 'widgets/release_notes_view.dart';
 
 /// In-app changelog built from the repository's published releases.
-class ChangelogPage extends ConsumerWidget {
+class ChangelogPage extends ConsumerStatefulWidget {
   const ChangelogPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<ReleaseInfo>> releases = ref.watch(changelogProvider);
+  ConsumerState<ChangelogPage> createState() => _ChangelogPageState();
+}
 
-    return AppSubpageScaffold(
-      title: '更新日志',
-      actions: <Widget>[
-        AppBarIconButton(
-          icon: const GlyphIcon(AppGlyphs.refresh),
-          tooltip: '刷新',
-          onPressed: () => ref.invalidate(changelogProvider),
-        ),
-      ],
-      body: releases.when(
-        loading: () => AppPageBody(
-          padding: _pagePadding(context),
-          children: const <Widget>[
-            Padding(
-              padding: EdgeInsets.only(top: 48),
-              child: AppStateView(title: '正在加载更新日志', loading: true),
-            ),
-          ],
-        ),
-        error: (Object error, StackTrace stack) => AppPageBody(
-          padding: _pagePadding(context),
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.only(top: 40),
-              child: AppStateView(
-                title: '加载失败',
-                description: errorMessage(error),
-                icon: const Icon(LucideIcons.cloudOff, size: 30),
-                action: TonalButton(
-                  label: '重新加载',
-                  onPressed: () => ref.invalidate(changelogProvider),
-                ),
+class _ChangelogPageState extends ConsumerState<ChangelogPage> {
+  List<ReleaseInfo>? _releases;
+  bool _loading = true;
+  bool _fetching = false;
+  bool _refreshing = false;
+  DateTime? _lastLoadedAt;
+  String _error = '';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_fetchReleases());
+  }
+
+  /// Atomic refresh: the current list stays visible until the new one arrives.
+  /// [force] is false for automatic triggers throttled by
+  /// [pageRefreshThrottle]; [silent] skips the progress state and error toast.
+  Future<void> _fetchReleases({bool force = true, bool silent = false}) async {
+    if (_fetching) return;
+    if (!force &&
+        _lastLoadedAt != null &&
+        DateTime.now().difference(_lastLoadedAt!) < pageRefreshThrottle) {
+      return;
+    }
+    _fetching = true;
+    if (!silent) {
+      setState(() {
+        if (_releases != null) {
+          _refreshing = true;
+        } else {
+          _loading = true;
+          _error = '';
+        }
+      });
+    }
+    try {
+      final List<ReleaseInfo> releases = await ref
+          .read(updateApiProvider)
+          .fetchReleases();
+      if (!mounted) return;
+      _lastLoadedAt = DateTime.now();
+      setState(() {
+        _releases = releases;
+        _error = '';
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final String message = errorMessage(error);
+      if (_releases != null) {
+        if (!silent) ToastService.error(message);
+      } else {
+        setState(() {
+          _error = message;
+          _loading = false;
+        });
+      }
+    } finally {
+      _fetching = false;
+      if (mounted && _refreshing) setState(() => _refreshing = false);
+    }
+  }
+
+  Widget _buildBody(BuildContext context, {required bool pullRefresh}) {
+    final List<ReleaseInfo>? releases = _releases;
+    final Widget child;
+    if (releases == null && _loading) {
+      child = AppPageBody(
+        padding: _pagePadding(context),
+        children: const <Widget>[
+          Padding(
+            padding: EdgeInsets.only(top: 48),
+            child: AppStateView(title: '正在加载更新日志', loading: true),
+          ),
+        ],
+      );
+    } else if (releases == null) {
+      child = AppPageBody(
+        padding: _pagePadding(context),
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.only(top: 40),
+            child: AppStateView(
+              title: '加载失败',
+              description: _error,
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
+              action: TonalButton(
+                label: '重新加载',
+                onPressed: () => _fetchReleases(),
               ),
             ),
-          ],
+          ),
+        ],
+      );
+    } else if (releases.isEmpty) {
+      child = AppPageBody(
+        padding: _pagePadding(context),
+        children: const <Widget>[
+          Padding(
+            padding: EdgeInsets.only(top: 48),
+            child: AppStateView(
+              title: '暂无更新日志',
+              description: '发布新版本后会显示在这里',
+              icon: Icon(LucideIcons.history, size: 30),
+            ),
+          ),
+        ],
+      );
+    } else {
+      child = _ReleaseList(releases: releases);
+    }
+    return Stack(
+      children: <Widget>[
+        PullToRefresh(
+          enabled: pullRefresh,
+          onRefresh: _fetchReleases,
+          child: child,
         ),
-        data: (List<ReleaseInfo> data) => data.isEmpty
-            ? AppPageBody(
-                padding: _pagePadding(context),
-                children: const <Widget>[
-                  Padding(
-                    padding: EdgeInsets.only(top: 48),
-                    child: AppStateView(
-                      title: '暂无更新日志',
-                      description: '发布新版本后会显示在这里',
-                      icon: Icon(LucideIcons.history, size: 30),
-                    ),
-                  ),
-                ],
-              )
-            : _ReleaseList(releases: data),
+        if (_refreshing && releases != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: context.appBarInset,
+            child: const AppRefreshProgress(),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool autoRefresh = ref.watch(
+      settingsProvider.select((SettingsState value) => value.autoRefresh),
+    );
+    final ManualRefreshMode manualMode = ref.watch(
+      settingsProvider.select((SettingsState value) => value.manualRefreshMode),
+    );
+    final bool pullRefresh = manualMode == ManualRefreshMode.pull;
+
+    return PageAutoRefresh(
+      enabled: autoRefresh,
+      onRefresh: (bool force) => _fetchReleases(force: force, silent: true),
+      child: AppSubpageScaffold(
+        title: '更新日志',
+        actions: <Widget>[
+          if (!pullRefresh)
+            AppBarIconButton(
+              icon: const GlyphIcon(AppGlyphs.refresh),
+              tooltip: '刷新',
+              onPressed: () => _fetchReleases(),
+            ),
+        ],
+        body: _buildBody(context, pullRefresh: pullRefresh),
       ),
     );
   }

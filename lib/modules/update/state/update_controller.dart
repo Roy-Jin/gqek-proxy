@@ -17,12 +17,6 @@ import '../domain/update_models.dart';
 final NotifierProvider<UpdateController, UpdateState> updateProvider =
     NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
 
-/// All published releases for the in-app changelog.
-final FutureProvider<List<ReleaseInfo>> changelogProvider =
-    FutureProvider<List<ReleaseInfo>>(
-      (Ref ref) => ref.watch(updateApiProvider).fetchReleases(),
-    );
-
 /// Public GitHub profiles, keyed by login.
 final githubProfileProvider =
     FutureProvider.family<GitHubProfile, String>(
