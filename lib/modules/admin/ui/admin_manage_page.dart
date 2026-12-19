@@ -1,9 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
-import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/scroll_registry.dart';
 import 'admin_student_page.dart';
@@ -47,14 +46,14 @@ class _AdminManagePageState extends ConsumerState<AdminManagePage> {
         children: <Widget>[
           AppSection(
             title: '学生管理',
-            icon: const GlyphIcon(AppGlyphs.profiles),
+            icon: const Icon(LucideIcons.users),
             items: <Widget>[
               AppOpenRow(
                 title: '学生信息管理',
                 subtitle: '查看、编辑学生，重置密码',
                 alwaysShowSubtitle: true,
                 leading: const AppIconBadge(
-                  icon: GlyphIcon(AppGlyphs.profiles),
+                  icon: Icon(LucideIcons.users),
                 ),
                 onTap: () {
                   BaseNavigator.push<void>(context, const AdminStudentPage());

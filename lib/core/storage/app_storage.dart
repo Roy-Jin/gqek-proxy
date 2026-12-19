@@ -64,6 +64,28 @@ class AppStorage {
     }
   }
 
+  /// Total persisted page cache size across all accounts, in bytes.
+  int cacheSize() {
+    int total = 0;
+    for (final String key in _prefs.getKeys()) {
+      if (!key.startsWith('$cachePrefix:')) continue;
+      final String? raw = _prefs.getString(key);
+      if (raw != null) total += utf8.encode(raw).length;
+    }
+    return total;
+  }
+
+  /// Drops every cached page of every account when the user clears app cache.
+  Future<void> clearAllCaches() async {
+    final List<String> keys = _prefs
+        .getKeys()
+        .where((String key) => key.startsWith('$cachePrefix:'))
+        .toList(growable: false);
+    for (final String key in keys) {
+      await _prefs.remove(key);
+    }
+  }
+
   Map<String, dynamic>? readJson(String key) {
     final Object? value = _read(key);
     return value is Map ? value.cast<String, dynamic>() : null;

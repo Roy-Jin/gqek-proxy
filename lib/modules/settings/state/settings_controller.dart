@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers/app_providers.dart';
 import '../../../core/storage/app_storage.dart';
 
-enum DefaultEntry { activity, todo, about }
+enum DefaultEntry { activity, todo, manage, about }
 
 /// How a page is refreshed by hand.
 enum ManualRefreshMode { pull, button }
@@ -29,12 +29,14 @@ extension DefaultEntryPath on DefaultEntry {
   String get path => switch (this) {
     DefaultEntry.activity => '/activity',
     DefaultEntry.todo => '/todo',
+    DefaultEntry.manage => '/manage',
     DefaultEntry.about => '/about',
   };
 
   String get label => switch (this) {
     DefaultEntry.activity => '活动',
     DefaultEntry.todo => '待办',
+    DefaultEntry.manage => '管理',
     DefaultEntry.about => '关于',
   };
 }

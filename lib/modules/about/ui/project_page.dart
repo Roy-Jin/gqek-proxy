@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../app/providers/app_providers.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/services/cache_service.dart';
 import '../../../core/services/native_service.dart';
@@ -87,7 +88,8 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
   /// The cache grows while the page is open (images, file copies), so the size
   /// is polled and only repaints when it actually changed.
   Future<void> _loadCacheSize() async {
-    final int bytes = await CacheService.size();
+    final int bytes =
+        await CacheService.size() + ref.read(appStorageProvider).cacheSize();
     if (!mounted || bytes == _cacheBytes) return;
     setState(() => _cacheBytes = bytes);
   }
@@ -96,15 +98,18 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
     final bool confirmed = await showAppConfirm(
       context,
       title: '清理缓存',
-      message: '将删除已缓存的图片和临时文件，不会影响账号、设置和表单数据。',
+      message: '将删除已缓存的图片、临时文件和页面列表缓存，不会影响账号、设置和表单数据。',
       confirmText: '清理',
     );
     if (!confirmed || !mounted) return;
+    final int appCacheBytes = ref.read(appStorageProvider).cacheSize();
     final int freed = await CacheService.clear();
+    await ref.read(appStorageProvider).clearAllCaches();
     if (!mounted) return;
     setState(() => _cacheBytes = 0);
+    final int total = freed + appCacheBytes;
     ToastService.success(
-      freed > 0 ? '已清理 ${CacheService.formatSize(freed)} 缓存' : '没有可清理的缓存',
+      total > 0 ? '已清理 ${CacheService.formatSize(total)} 缓存' : '没有可清理的缓存',
     );
   }
 

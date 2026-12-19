@@ -18,6 +18,7 @@ import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/widgets/app_states.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/utils/error_message.dart';
+import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/activity_api.dart';
 import '../data/activity_edit_mapper.dart';
@@ -69,7 +70,50 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
   @override
   void initState() {
     super.initState();
-    _fetchDetail();
+    _restoreCache();
+    _fetchDetail(silent: _detail != null);
+  }
+
+  String get _cacheFeature => 'activity-detail-${widget.activityId}';
+
+  void _restoreCache() {
+    if (widget.activityId.isEmpty) return;
+    final Map<String, dynamic>? json = ref
+        .read(appStorageProvider)
+        .readCache(ref.read(sessionProvider).cacheScope, _cacheFeature);
+    if (json == null) return;
+    final Object? raw = json['raw'];
+    if (raw is! Map) return;
+    final Map<String, dynamic> data = raw.cast<String, dynamic>();
+    if ('${data['activityId'] ?? ''}' != widget.activityId) return;
+    final ActivityDetail detail = ActivityDetail.fromJson(data);
+    _rawDetail = data;
+    _detail = detail;
+    _payloadSignature = jsonEncode(data);
+    _resolvedTab = widget.tab;
+    final Object? tab = json['tab'];
+    if (tab is String) {
+      for (final ActivityTab value in ActivityTab.values) {
+        if (value.name == tab) {
+          _resolvedTab = value;
+          break;
+        }
+      }
+    }
+    _error = '';
+    _loading = false;
+    unawaited(_resolveOssCover(detail));
+  }
+
+  void _persistCache(Map<String, dynamic>? raw, ActivityTab? tab) {
+    if (raw == null) return;
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        ref.read(sessionProvider).cacheScope,
+        _cacheFeature,
+        <String, Object?>{'raw': raw, 'tab': tab?.name},
+      ),
+    );
   }
 
   /// Atomic refresh: the current detail stays on screen until the new one
@@ -138,6 +182,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         _payloadSignature = nextSignature;
         if (!unchanged) setState(() => _detail = detail);
         _lastLoadedAt = DateTime.now();
+        _persistCache(rawDetail, _resolvedTab);
         unawaited(_resolveOssCover(detail));
       } else {
         final String message = lastError.isEmpty ? '暂无活动数据' : lastError;
@@ -416,6 +461,33 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
     }
   }
 
+  Future<void> _openCopyActivity() async {
+    final ActivityDetail? detail = _detail;
+    final Map<String, dynamic>? raw = _rawDetail;
+    final ActivityTab? tab = _resolvedTab ?? widget.tab;
+    if (detail == null || raw == null || tab == null) return;
+    final ActivityEditForm form = activityEditFormFromDetail(
+      raw,
+      tab: tab,
+      coverUrl: _cover,
+    );
+    final bool? created = await BaseNavigator.push<bool>(
+      context,
+      CreateActivityFormPage(
+        kind: tab == ActivityTab.sports
+            ? ActivityCreateKind.cultural
+            : ActivityCreateKind.volunteer,
+        initialSnapshot: form.snapshot,
+        initialProcessId: form.processId,
+        initialCover: form.cover,
+        initialAttachments: form.attachments,
+      ),
+    );
+    if (created == true && mounted) {
+      unawaited(_fetchDetail());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ActivityDetail? detail = _detail;
@@ -458,7 +530,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
       child: AppSubpageScaffold(
         title: '活动详情',
         actions: <Widget>[
-          if (_canEdit || _canCancel)
+          if (detail != null)
             PopupAnchor(
               targetBuilder: (PopupOpen open) => AppBarIconButton(
                 icon: const GlyphIcon(AppGlyphs.more),
@@ -478,6 +550,12 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
                         subtitle: showSubtitles ? '修改活动信息' : null,
                         onPressed: _openEditActivity,
                       ),
+                    PopupMenuItem(
+                      glyph: AppGlyphs.copy,
+                      label: '复制活动',
+                      subtitle: showSubtitles ? '以当前活动为模板新建' : null,
+                      onPressed: _openCopyActivity,
+                    ),
                     if (_canCancel)
                       PopupMenuItem(
                         glyph: AppGlyphs.delete,
@@ -557,7 +635,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
         icon: const Icon(LucideIcons.users),
         items: <Widget>[
           AppListRow(
-            leading: AppIconBadge(icon: const Icon(LucideIcons.users)),
+            leading: const AppIconBadge(icon: Icon(LucideIcons.users)),
             title: '活动成员',
             subtitle: manageable
                 ? '共 ${detail.memberNum} 人，可添加或移除成员'

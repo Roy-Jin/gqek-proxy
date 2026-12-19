@@ -489,6 +489,7 @@ class AdminAuditRow {
     this.link = '',
     this.operationType = '',
     this.businessId = '',
+    this.raw = const <String, dynamic>{},
   });
 
   final String id;
@@ -505,6 +506,7 @@ class AdminAuditRow {
   final String link;
   final String operationType;
   final String businessId;
+  final Map<String, dynamic> raw;
 
   factory AdminAuditRow.fromJson(Map<String, dynamic> json) {
     return AdminAuditRow(
@@ -522,6 +524,7 @@ class AdminAuditRow {
       link: jsonText(json['link']),
       operationType: jsonText(json['operationType']),
       businessId: jsonText(json['businessId']),
+      raw: json,
     );
   }
 

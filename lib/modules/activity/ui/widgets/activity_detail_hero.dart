@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -167,7 +168,7 @@ class ActivityHeaderCard extends StatelessWidget {
           if (host.isNotEmpty) ...<Widget>[
             const SizedBox(height: 14),
             ActivityMetaLine(
-              icon: const GlyphIcon(AppGlyphs.resources),
+              icon: const Icon(LucideIcons.landmark),
               text: host,
             ),
           ],

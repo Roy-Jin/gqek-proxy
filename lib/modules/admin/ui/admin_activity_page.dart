@@ -7,6 +7,7 @@ import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../app/providers/app_providers.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
@@ -123,16 +124,26 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
     final DateTime? last = data.lastLoaded;
     if (!force &&
         last != null &&
-        DateTime.now().difference(last) < const Duration(seconds: 30)) {
+        DateTime.now().difference(last) < pageRefreshThrottle) {
       return;
     }
     unawaited(_reload(_kind, silent: data.rows.isNotEmpty));
   }
 
-  Future<void> _reload(AdminActivityKind kind, {bool silent = false}) async {
+  Future<void> _reload(
+    AdminActivityKind kind, {
+    bool silent = false,
+    bool resetDepth = false,
+  }) async {
     final _KindData data = _data[kind]!;
     final int seq = ++data.seq;
+    // Refresh walks the pages already on screen, so the list keeps its depth
+    // instead of collapsing back to the first page.
+    final int targetPages = resetDepth || data.rows.isEmpty
+        ? 1
+        : (data.pageNum > 1 ? data.pageNum : 1);
     data.requested = true;
+    data.loadingMore = false;
     if (!silent) {
       setState(() {
         data.loading = true;
@@ -140,30 +151,17 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
       });
     }
     try {
-      final response = await _api.listActivities(
-        volunteer: data.volunteer,
-        pageNum: 1,
-        pageSize: _pageSize,
-        activityName: data.keyword,
-        status: data.filters.status,
-        activityClassifyId: data.filters.classifyId,
-        scoreFlag: data.filters.scoreFlag,
-        startTime: data.filters.startTime,
-        endTime: data.filters.endTime,
-      );
+      final ({List<AdminActivityRow> rows, int total, bool noMore, int pages})
+      batch = await _fetchPages(data, targetPages);
       if (!mounted || seq != data.seq) return;
-      response.ensureSuccess();
-      final List<AdminActivityRow> rows = adminList(
-        response,
-      ).map(AdminActivityRow.fromJson).toList(growable: false);
       setState(() {
-        data.rows = rows;
-        data.total = adminTotal(response);
-        data.pageNum = 1;
-        data.noMore =
-            rows.length < _pageSize ||
-            (data.total > 0 && rows.length >= data.total);
+        data.rows = batch.rows;
+        data.total = batch.total;
+        data.pageNum = batch.pages;
+        data.noMore = batch.noMore;
         data.error = '';
+        data.loadMoreError = '';
+        data.loadingMore = false;
         data.lastLoaded = DateTime.now();
         data.rebuildEntries();
       });
@@ -172,7 +170,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
       if (!mounted || seq != data.seq) return;
       if (data.rows.isEmpty) {
         setState(() => data.error = errorMessage(error));
-      } else {
+      } else if (!silent) {
         ToastService.error(errorMessage(error));
       }
     } finally {
@@ -182,10 +180,52 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
     }
   }
 
+  Future<({List<AdminActivityRow> rows, int total, bool noMore, int pages})>
+  _fetchPages(_KindData data, int targetPages) async {
+    final List<AdminActivityRow> rows = <AdminActivityRow>[];
+    final Set<String> seen = <String>{};
+    int total = 0;
+    int pages = 0;
+    bool noMore = false;
+    for (int page = 1; page <= targetPages; page++) {
+      final response = await _api.listActivities(
+        volunteer: data.volunteer,
+        pageNum: page,
+        pageSize: _pageSize,
+        activityName: data.keyword,
+        status: data.filters.status,
+        activityClassifyId: data.filters.classifyId,
+        scoreFlag: data.filters.scoreFlag,
+        startTime: data.filters.startTime,
+        endTime: data.filters.endTime,
+      );
+      response.ensureSuccess();
+      pages = page;
+      final List<AdminActivityRow> pageRows = adminList(
+        response,
+      ).map(AdminActivityRow.fromJson).toList(growable: false);
+      if (page == 1) total = adminTotal(response);
+      for (final AdminActivityRow row in pageRows) {
+        if (row.activityId.isNotEmpty && !seen.add(row.activityId)) continue;
+        rows.add(row);
+      }
+      noMore =
+          pageRows.length < _pageSize ||
+          (total > 0 && page * _pageSize >= total);
+      if (noMore) break;
+    }
+    return (rows: rows, total: total, noMore: noMore, pages: pages);
+  }
+
   Future<void> _loadMore(_KindData data) async {
-    if (data.loading || data.loadingMore || data.noMore) return;
+    if (!data.requested || data.loading || data.loadingMore || data.noMore) {
+      return;
+    }
     final int seq = data.seq;
-    setState(() => data.loadingMore = true);
+    setState(() {
+      data.loadingMore = true;
+      data.loadMoreError = '';
+    });
     try {
       final int nextPage = data.pageNum + 1;
       final response = await _api.listActivities(
@@ -215,18 +255,23 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
           ),
         ];
         data.pageNum = nextPage;
-        data.noMore = more.length < _pageSize;
+        data.noMore =
+            more.length < _pageSize ||
+            (data.total > 0 && data.rows.length >= data.total);
+        data.loadMoreError = '';
         data.rebuildEntries();
       });
     } catch (error) {
-      if (mounted) ToastService.error(errorMessage(error));
+      if (!mounted || seq != data.seq) return;
+      setState(() => data.loadMoreError = errorMessage(error));
     } finally {
-      if (mounted) setState(() => data.loadingMore = false);
+      if (mounted && seq == data.seq) {
+        setState(() => data.loadingMore = false);
+      }
     }
   }
 
-  String _cacheFeature(AdminActivityKind kind) =>
-      'admin-activity-${kind.name}';
+  String _cacheFeature(AdminActivityKind kind) => 'admin-activity-${kind.name}';
 
   /// Restores the first cached batch so a cold start paints the lists at once;
   /// the network load below then replaces it.
@@ -237,14 +282,14 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
           .read(appStorageProvider)
           .readCache(scope, _cacheFeature(kind));
       if (json == null) continue;
-      final List<AdminActivityRow> rows = (json['rows'] as List? ??
-              const <dynamic>[])
-          .whereType<Map>()
-          .map(
-            (Map item) =>
-                AdminActivityRow.fromJson(item.cast<String, dynamic>()),
-          )
-          .toList(growable: false);
+      final List<AdminActivityRow> rows =
+          (json['rows'] as List? ?? const <dynamic>[])
+              .whereType<Map>()
+              .map(
+                (Map item) =>
+                    AdminActivityRow.fromJson(item.cast<String, dynamic>()),
+              )
+              .toList(growable: false);
       if (rows.isEmpty) continue;
       final _KindData data = _data[kind]!;
       data.rows = rows;
@@ -259,16 +304,17 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
   /// filter never overwrites the plain list used on the next cold start.
   void _persistCache(_KindData data) {
     if (data.isFiltered) return;
+    final List<AdminActivityRow> rows = data.rows
+        .take(_pageSize * 2)
+        .toList(growable: false);
     unawaited(
       ref.read(appStorageProvider).writeCache(
         ref.read(sessionProvider).cacheScope,
         _cacheFeature(data.kind),
         <String, Object?>{
-          'rows': <Object?>[
-            for (final AdminActivityRow row in data.rows) row.raw,
-          ],
+          'rows': <Object?>[for (final AdminActivityRow row in rows) row.raw],
           'total': data.total,
-          'noMore': data.noMore,
+          'noMore': data.noMore && rows.length == data.rows.length,
         },
       ),
     );
@@ -325,7 +371,9 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
     }
     for (final _KindData data in _data.values) {
       if (data.requested) {
-        unawaited(_reload(data.kind, silent: data.rows.isNotEmpty));
+        unawaited(
+          _reload(data.kind, silent: data.rows.isNotEmpty, resetDepth: true),
+        );
       }
     }
   }
@@ -333,7 +381,9 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
   void _applyFilters(_KindData data, _ActivityFilters next) {
     if (next.sameAs(data.filters)) return;
     setState(() => data.filters = next);
-    unawaited(_reload(data.kind, silent: data.rows.isNotEmpty));
+    unawaited(
+      _reload(data.kind, silent: data.rows.isNotEmpty, resetDepth: true),
+    );
   }
 
   Future<void> _pickRange(_KindData data) async {
@@ -383,7 +433,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
     final int count = filters.activeCount;
     final List<PopupMenuItem> items = <PopupMenuItem>[
       PopupMenuItem(
-        glyph: AppGlyphs.filter,
+        glyph: AppGlyphs.status,
         label: '活动状态',
         detail: filters.status.isEmpty
             ? '全部'
@@ -407,7 +457,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
       ),
       if (volunteer)
         PopupMenuItem(
-          glyph: AppGlyphs.sort,
+          glyph: AppGlyphs.layers,
           label: '活动分类',
           detail: filters.classifyName.isEmpty ? '全部' : filters.classifyName,
           subItems: <PopupMenuItem>[
@@ -471,7 +521,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
         ),
       if (count > 0)
         PopupMenuItem(
-          glyph: AppGlyphs.filter,
+          glyph: AppGlyphs.reset,
           label: '清除筛选',
           detail: '$count 项',
           onPressed: () => _applyFilters(data, const _ActivityFilters()),
@@ -635,10 +685,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: <Widget>[
           ..._buildEmptySlivers(data),
-          if (data.rows.isEmpty && data.noMore)
-            const SliverToBoxAdapter(child: SizedBox(height: 120))
-          else
-            const SliverToBoxAdapter(child: SizedBox(height: 120)),
+          const SliverToBoxAdapter(child: SizedBox(height: 120)),
         ],
       );
     } else {
@@ -650,11 +697,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _ActivityEntry entry) {
           if (entry.footer) {
-            return _Footer(
-              data: data,
-              onRetry: () => _loadMore(data),
-              onLoadMore: () => _loadMore(data),
-            );
+            return _Footer(data: data, onRetry: () => _loadMore(data));
           }
           final AdminActivityRow row = entry.row!;
           return Padding(
@@ -692,7 +735,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
             child: AppStateView(
               title: '加载失败',
               description: data.error,
-              icon: const GlyphIcon(AppGlyphs.warning, size: 30),
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
               action: TonalButton(
                 label: '重新加载',
                 onPressed: () => _reload(data.kind),
@@ -711,18 +754,10 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
           child: AppStateView(
             title: narrowed ? '没有符合条件的活动' : '暂无${data.kind.label}',
             description: narrowed ? '换个关键词或筛选条件试试' : null,
-            icon: const GlyphIcon(AppGlyphs.logs, size: 30),
+            icon: const Icon(LucideIcons.calendarX, size: 30),
           ),
         ),
       ),
-      if (!data.noMore && data.rows.isNotEmpty)
-        SliverToBoxAdapter(
-          child: _Footer(
-            data: data,
-            onRetry: () => _loadMore(data),
-            onLoadMore: () => _loadMore(data),
-          ),
-        ),
     ];
   }
 }
@@ -748,6 +783,7 @@ class _KindData {
   bool loadingMore = false;
   bool noMore = false;
   String error = '';
+  String loadMoreError = '';
   DateTime? lastLoaded;
 
   bool get volunteer => kind == AdminActivityKind.volunteer;
@@ -789,7 +825,7 @@ class _ActivityCard extends StatelessWidget {
       if (date.isNotEmpty) date,
       ?duration,
       if (!volunteer && row.studentName.isNotEmpty) row.studentName,
-      if (volunteer && row.leaderName.isNotEmpty) '队长 ${row.leaderName}',
+      if (volunteer && row.leaderName.isNotEmpty) row.leaderName,
     ].join('  ·  ');
     final String host = row.hostLabel.trim().isEmpty ? '—' : row.hostLabel;
     final bool hasFlags =
@@ -993,15 +1029,10 @@ class _AdminActivityCover extends StatelessWidget {
 }
 
 class _Footer extends StatelessWidget {
-  const _Footer({
-    required this.data,
-    required this.onRetry,
-    required this.onLoadMore,
-  });
+  const _Footer({required this.data, required this.onRetry});
 
   final _KindData data;
   final VoidCallback onRetry;
-  final VoidCallback onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -1010,6 +1041,22 @@ class _Footer extends StatelessWidget {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 18),
         child: Center(child: ActivityIndicator()),
+      );
+    }
+    if (data.loadMoreError.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        child: Column(
+          children: <Widget>[
+            Text(
+              data.loadMoreError,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: colors.error),
+            ),
+            const SizedBox(height: 4),
+            TonalButton(label: '点此重试', onPressed: onRetry),
+          ],
+        ),
       );
     }
     if (data.noMore) {
@@ -1023,12 +1070,7 @@ class _Footer extends StatelessWidget {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Center(
-        child: TonalButton(label: '加载更多', onPressed: onLoadMore),
-      ),
-    );
+    return const SizedBox(height: 8);
   }
 }
 

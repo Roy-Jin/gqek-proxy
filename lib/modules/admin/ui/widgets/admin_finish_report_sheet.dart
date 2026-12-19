@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -164,35 +165,24 @@ class _AdminFinishReportSheetState
     final ColorScheme colors = ColorScheme.of(context);
     return Column(
       children: <Widget>[
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 10, 8),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  widget.reApply ? '重新提交完结报告' : '提交完结报告',
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: '关闭',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const GlyphIcon(AppGlyphs.close, size: 19),
-              ),
-            ],
-          ),
+        AppSheetHeader(
+          title: widget.reApply ? '重新提交完结报告' : '提交完结报告',
+          actions: <Widget>[
+            IconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const GlyphIcon(AppGlyphs.close, size: 19),
+            ),
+          ],
         ),
+        const SizedBox(height: 8),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             children: <Widget>[
               AppSection(
                 title: '报告信息',
-                icon: const GlyphIcon(AppGlyphs.requests, size: 16),
+                icon: const Icon(LucideIcons.fileText, size: 16),
                 items: <Widget>[
                   _SheetField(
                     title: '活动经费',
@@ -229,7 +219,7 @@ class _AdminFinishReportSheetState
               ),
               AppSection(
                 title: '报告附件',
-                icon: const GlyphIcon(AppGlyphs.importFile, size: 16),
+                icon: const Icon(LucideIcons.paperclip, size: 16),
                 items: <Widget>[
                   AppSectionRow(
                     child: Padding(
@@ -268,8 +258,8 @@ class _AdminFinishReportSheetState
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: <Widget>[
-                                        GlyphIcon(
-                                          AppGlyphs.importFile,
+                                        Icon(
+                                          LucideIcons.paperclip,
                                           size: 22,
                                           color: colors.onSurfaceVariant,
                                         ),

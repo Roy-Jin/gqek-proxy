@@ -62,6 +62,7 @@ class _AdminRootShellState extends ConsumerState<AdminRootShell>
     _index = switch (ref.read(settingsProvider).defaultEntry) {
       DefaultEntry.activity => 0,
       DefaultEntry.todo => 1,
+      DefaultEntry.manage => 2,
       DefaultEntry.about => 3,
     };
     _lifecycle = AppLifecycleListener(

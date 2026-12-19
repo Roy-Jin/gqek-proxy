@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -76,14 +77,6 @@ class AdminPickerField extends StatelessWidget {
       onTap: enabled && !loading ? onTap : null,
     );
   }
-}
-
-/// Drag handle shared by admin bottom sheets to match AppSheetBody.
-class AdminSheetHandle extends StatelessWidget {
-  const AdminSheetHandle({super.key});
-
-  @override
-  Widget build(BuildContext context) => const AppSheetGrabber();
 }
 
 /// Selector row with prism's liquid-glass options menu, backed by a
@@ -363,18 +356,8 @@ class _AdminChoiceSheetState<T> extends State<_AdminChoiceSheet<T>> {
               .toList(growable: false);
     return Column(
       children: <Widget>[
-        const SizedBox(height: 8),
-        const AppSheetGrabber(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              widget.title,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
+        AppSheetHeader(title: widget.title),
+        const SizedBox(height: 10),
         if (widget.searchable)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
@@ -529,28 +512,17 @@ class _AdminUserPickerSheetState extends ConsumerState<_AdminUserPickerSheet> {
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: <Widget>[
-          const AppSheetGrabber(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const GlyphIcon(AppGlyphs.close, size: 19),
-                ),
-              ],
-            ),
+          AppSheetHeader(
+            title: widget.title,
+            actions: <Widget>[
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const GlyphIcon(AppGlyphs.close, size: 19),
+              ),
+            ],
           ),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
             child: Row(
@@ -713,25 +685,17 @@ class _AdminClassPickerSheetState
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         children: <Widget>[
-          const AppSheetGrabber(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 10, 8),
-            child: Row(
-              children: <Widget>[
-                const Expanded(
-                  child: Text(
-                    '选择班级',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const GlyphIcon(AppGlyphs.close, size: 19),
-                ),
-              ],
-            ),
+          AppSheetHeader(
+            title: '选择班级',
+            actions: <Widget>[
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const GlyphIcon(AppGlyphs.close, size: 19),
+              ),
+            ],
           ),
+          const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
             child: Row(
@@ -793,7 +757,7 @@ class _AdminClassPickerSheetState
                           subtitle: item.classId,
                           alwaysShowSubtitle: true,
                           leading: const AppIconBadge(
-                            icon: GlyphIcon(AppGlyphs.resources),
+                            icon: Icon(LucideIcons.school),
                           ),
                           onTap: () => Navigator.of(context).pop(item),
                         ),
@@ -857,12 +821,14 @@ Future<({String status, String option})?> showAdminAuditDialog(
       ],
       child: message == null
           ? null
-          : Text(
-              message,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.55,
-                color: colors.onSurfaceVariant,
+          : SingleChildScrollView(
+              child: Text(
+                message,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.55,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
     ),

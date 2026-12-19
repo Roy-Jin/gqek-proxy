@@ -1,10 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../../../../core/network/api_result.dart';
-import '../../../../core/ui/app_glyphs.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/ui/widgets/app_states.dart';
 import '../../../../core/ui/widgets/attachment_preview.dart';
@@ -279,7 +278,7 @@ class _AdminBasicInfoTabState extends ConsumerState<AdminBasicInfoTab> {
           title: widget.embedded ? null : '基本信息',
           icon: widget.embedded
               ? null
-              : const GlyphIcon(AppGlyphs.info, size: 16),
+              : const Icon(LucideIcons.info, size: 16),
           items: <Widget>[
             for (final ({String label, String value}) field in fields)
               AppListRow(
@@ -379,7 +378,7 @@ class _AdminTrajectoryTabState extends ConsumerState<AdminTrajectoryTab> {
     }
     if (_trajectories.isEmpty) {
       return const AppStateView(
-        icon: GlyphIcon(AppGlyphs.clock, size: 30),
+        icon: Icon(LucideIcons.history, size: 30),
         title: '暂无审核轨迹',
       );
     }
@@ -392,7 +391,7 @@ class _AdminTrajectoryTabState extends ConsumerState<AdminTrajectoryTab> {
           title: widget.embedded ? null : '审核轨迹',
           icon: widget.embedded
               ? null
-              : const GlyphIcon(AppGlyphs.clock, size: 16),
+              : const Icon(LucideIcons.history, size: 16),
           items: <Widget>[
             for (final AdminTrajectoryRow row in _trajectories)
               AppListRow(
@@ -406,8 +405,10 @@ class _AdminTrajectoryTabState extends ConsumerState<AdminTrajectoryTab> {
                 alwaysShowSubtitle:
                     row.auditTime.isNotEmpty || row.auditOption.isNotEmpty,
                 leading: AppIconBadge(
-                  icon: GlyphIcon(
-                    row.auditResult == '1' ? AppGlyphs.check : AppGlyphs.clock,
+                  icon: Icon(
+                    row.auditResult == '1'
+                        ? LucideIcons.check
+                        : LucideIcons.clock,
                     size: 18,
                   ),
                 ),
@@ -501,7 +502,7 @@ class _AdminFinishReportTabState extends ConsumerState<AdminFinishReportTab> {
     final Map<String, dynamic>? report = _report;
     if (report == null || report.isEmpty) {
       return const AppStateView(
-        icon: GlyphIcon(AppGlyphs.requests, size: 30),
+        icon: Icon(LucideIcons.fileText, size: 30),
         title: '暂无完结报告',
       );
     }
@@ -513,7 +514,7 @@ class _AdminFinishReportTabState extends ConsumerState<AdminFinishReportTab> {
       children: <Widget>[
         AppSection(
           title: '完结报告',
-          icon: const GlyphIcon(AppGlyphs.requests, size: 16),
+          icon: const Icon(LucideIcons.fileText, size: 16),
           items: <Widget>[
             AppListRow(
               title: '活动经费',
@@ -541,7 +542,7 @@ class _AdminFinishReportTabState extends ConsumerState<AdminFinishReportTab> {
         if (_ossFiles.isNotEmpty)
           AppSection(
             title: '报告附件',
-            icon: const GlyphIcon(AppGlyphs.importFile, size: 16),
+            icon: const Icon(LucideIcons.paperclip, size: 16),
             items: <Widget>[
               for (final Map<String, dynamic> file in _ossFiles)
                 _attachmentRow(file),
@@ -550,7 +551,7 @@ class _AdminFinishReportTabState extends ConsumerState<AdminFinishReportTab> {
         else if (attachment.isNotEmpty)
           AppSection(
             title: '报告附件',
-            icon: const GlyphIcon(AppGlyphs.importFile, size: 16),
+            icon: const Icon(LucideIcons.paperclip, size: 16),
             items: <Widget>[
               AppListRow(
                 title: '附件 ID',
@@ -570,8 +571,8 @@ class _AdminFinishReportTabState extends ConsumerState<AdminFinishReportTab> {
       title: name.isEmpty ? '附件' : name,
       subtitle: url,
       alwaysShowSubtitle: true,
-      leading: const AppIconBadge(icon: GlyphIcon(AppGlyphs.importFile)),
-      trailing: const GlyphIcon(AppGlyphs.eye, size: 18),
+      leading: const AppIconBadge(icon: Icon(LucideIcons.paperclip)),
+      trailing: const Icon(LucideIcons.eye, size: 18),
       onTap: url.isEmpty
           ? null
           : () => showAttachmentPreview(context, url: url, name: name),

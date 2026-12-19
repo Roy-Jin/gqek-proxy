@@ -47,6 +47,7 @@ class TodoItem {
     this.messageStatus = 0,
     this.link = '',
     this.createTime = '',
+    this.raw = const <String, dynamic>{},
   });
 
   final String id;
@@ -62,6 +63,7 @@ class TodoItem {
   final int messageStatus;
   final String link;
   final String createTime;
+  final Map<String, dynamic> raw;
 
   /// Single-person activity signup rows can open the matching activity detail.
   bool get isActivitySignup => messageTitle.trim() == '活动单人报名';
@@ -92,6 +94,7 @@ class TodoItem {
       messageStatus: jsonInt(json['messageStatus']),
       link: jsonText(json['link']),
       createTime: jsonText(json['createTime']),
+      raw: json,
     );
   }
 

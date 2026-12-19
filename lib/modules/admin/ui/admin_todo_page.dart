@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
@@ -17,6 +20,7 @@ import '../../../core/ui/widgets/keyed_animated_list.dart';
 import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
 import '../../activity/ui/widgets/create_activity_pickers.dart';
+import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/admin_common_api.dart';
 import '../data/admin_todo_api.dart';
@@ -70,6 +74,11 @@ class _BusinessNode {
 class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
   static const int _pageSize = 10;
 
+  /// Keep scanning when client-side status filtering leaves a batch sparse,
+  /// mirroring the user-side controller's backfill, bounded to a few pages.
+  static const int _minVisible = 3;
+  static const int _maxScanPages = 5;
+
   late final PageController _pages;
   final Map<_TodoTab, _TodoTabData> _data = <_TodoTab, _TodoTabData>{};
   final TextEditingController _searchController = TextEditingController();
@@ -98,10 +107,56 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
     }
     _pages = PageController(initialPage: 0);
     ScrollRegistry.attach('admin-todo', _current.scroll);
+    _restoreCache();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _ensureLoaded(_TodoTab.todo);
       _loadTree();
     });
+  }
+
+  String _cacheFeature(_TodoTab tab) => 'admin-todo-${tab.name}';
+
+  void _restoreCache() {
+    final String scope = ref.read(sessionProvider).cacheScope;
+    for (final _TodoTab tab in _TodoTab.values) {
+      final Map<String, dynamic>? json = ref
+          .read(appStorageProvider)
+          .readCache(scope, _cacheFeature(tab));
+      if (json == null) continue;
+      final List<AdminAuditRow> rows =
+          (json['rows'] as List? ?? const <dynamic>[])
+              .whereType<Map>()
+              .map(
+                (Map item) =>
+                    AdminAuditRow.fromJson(item.cast<String, dynamic>()),
+              )
+              .toList(growable: false);
+      if (rows.isEmpty) continue;
+      final _TodoTabData data = _data[tab]!;
+      data.rows = rows;
+      data.total = (json['total'] as num?)?.toInt() ?? rows.length;
+      data.noMore = json['noMore'] == true;
+      data.loading = false;
+      data.rebuildEntries();
+    }
+  }
+
+  void _persistCache(_TodoTabData data) {
+    if (_keyword.isNotEmpty || !_filters.isEmpty) return;
+    final List<AdminAuditRow> rows = data.rows
+        .take(_pageSize * 2)
+        .toList(growable: false);
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        ref.read(sessionProvider).cacheScope,
+        _cacheFeature(data.tab),
+        <String, Object?>{
+          'rows': <Object?>[for (final AdminAuditRow row in rows) row.raw],
+          'total': data.total,
+          'noMore': data.noMore && rows.length == data.rows.length,
+        },
+      ),
+    );
   }
 
   @override
@@ -191,15 +246,11 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
   ) {
     if (tab == _TodoTab.todo) {
       return raw
-          .where(
-            (AdminAuditRow row) => pendingValues.contains(row.auditResult),
-          )
+          .where((AdminAuditRow row) => pendingValues.contains(row.auditResult))
           .toList(growable: false);
     }
     return raw
-        .where(
-          (AdminAuditRow row) => !pendingValues.contains(row.auditResult),
-        )
+        .where((AdminAuditRow row) => !pendingValues.contains(row.auditResult))
         .toList(growable: false);
   }
 
@@ -208,9 +259,20 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
     _reload(tab);
   }
 
-  Future<void> _reload(_TodoTab tab, {bool silent = false}) async {
+  Future<void> _reload(
+    _TodoTab tab, {
+    bool silent = false,
+    bool resetDepth = false,
+  }) async {
     final _TodoTabData data = _data[tab]!;
     final int seq = ++data.seq;
+    // Refresh walks the pages already on screen, so the list keeps its depth
+    // instead of collapsing back to the first page.
+    final int targetPages = resetDepth || data.rows.isEmpty
+        ? 1
+        : (data.pageNum > 1 ? data.pageNum : 1);
+    data.requested = true;
+    data.loadingMore = false;
     if (!silent || data.rows.isEmpty) {
       setState(() {
         data.loading = true;
@@ -223,29 +285,22 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
     try {
       final Set<String> pendingValues = await _pendingValues();
       if (!mounted || seq != data.seq) return;
-      final ApiResult response = await _request(tab, 1);
+      final ({List<AdminAuditRow> rows, int total, bool noMore, int pages})
+      batch = await _fetchPages(tab, pendingValues, targetPages);
       if (!mounted || seq != data.seq) return;
-      response.ensureSuccess();
-      final List<AdminAuditRow> raw = adminList(
-        response,
-      ).map(AdminAuditRow.fromJson).toList(growable: false);
-      final List<AdminAuditRow> rows = _visible(tab, raw, pendingValues);
-      final int serverTotal = adminTotal(response);
       setState(() {
         data.requested = true;
-        data.rows = rows;
-        data.total = tab == _TodoTab.todo
-            ? (serverTotal > 0 ? serverTotal : rows.length)
-            : rows.length;
-        data.pageNum = 1;
-        data.noMore =
-            raw.length < _pageSize ||
-            (serverTotal > 0 && raw.length >= serverTotal);
+        data.rows = batch.rows;
+        data.total = batch.total;
+        data.pageNum = batch.pages;
+        data.noMore = batch.noMore;
         data.error = '';
         data.loadMoreError = '';
+        data.loadingMore = false;
         data.lastLoaded = DateTime.now();
         data.rebuildEntries();
       });
+      _persistCache(data);
     } catch (error) {
       if (!mounted || seq != data.seq) return;
       if (data.rows.isEmpty) {
@@ -253,7 +308,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
           data.requested = true;
           data.error = errorMessage(error);
         });
-      } else {
+      } else if (!silent) {
         ToastService.error(errorMessage(error));
       }
     } finally {
@@ -261,6 +316,47 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         setState(() => data.loading = false);
       }
     }
+  }
+
+  Future<({List<AdminAuditRow> rows, int total, bool noMore, int pages})>
+  _fetchPages(_TodoTab tab, Set<String> pendingValues, int targetPages) async {
+    final List<AdminAuditRow> rows = <AdminAuditRow>[];
+    final Set<String> seen = <String>{};
+    int serverTotal = 0;
+    int pages = 0;
+    bool noMore = false;
+    for (int page = 1; ; page++) {
+      if (page > targetPages &&
+          (noMore ||
+              rows.length >= _minVisible ||
+              page > targetPages + _maxScanPages)) {
+        break;
+      }
+      final ApiResult response = await _request(tab, page);
+      response.ensureSuccess();
+      pages = page;
+      final int total = adminTotal(response);
+      if (total > 0) serverTotal = total;
+      final List<AdminAuditRow> raw = adminList(
+        response,
+      ).map(AdminAuditRow.fromJson).toList(growable: false);
+      for (final AdminAuditRow row in _visible(tab, raw, pendingValues)) {
+        if (!seen.add(_idOf(row))) continue;
+        rows.add(row);
+      }
+      noMore =
+          raw.length < _pageSize ||
+          (serverTotal > 0 && page * _pageSize >= serverTotal);
+      if (noMore) break;
+    }
+    return (
+      rows: rows,
+      total: tab == _TodoTab.todo
+          ? (serverTotal > 0 ? serverTotal : rows.length)
+          : rows.length,
+      noMore: noMore,
+      pages: pages,
+    );
   }
 
   Future<void> _loadMore(_TodoTabData data) async {
@@ -273,31 +369,44 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       data.loadMoreError = '';
     });
     try {
-      final int nextPage = data.pageNum + 1;
       final Set<String> pendingValues = await _pendingValues();
       if (!mounted || seq != data.seq) return;
-      final ApiResult response = await _request(data.tab, nextPage);
-      if (!mounted || seq != data.seq) return;
-      response.ensureSuccess();
-      final List<AdminAuditRow> raw = adminList(
-        response,
-      ).map(AdminAuditRow.fromJson).toList(growable: false);
-      final List<AdminAuditRow> more = _visible(
-        data.tab,
-        raw,
-        pendingValues,
-      );
-      final int serverTotal = adminTotal(response);
-      setState(() {
-        final Set<String> seen = data.rows.map(_idOf).toSet();
-        final List<AdminAuditRow> added = more
-            .where((AdminAuditRow row) => !seen.contains(_idOf(row)))
-            .toList(growable: false);
-        data.rows = <AdminAuditRow>[...data.rows, ...added];
-        data.pageNum = nextPage;
-        data.noMore =
+      final Set<String> seen = data.rows.map(_idOf).toSet();
+      final List<AdminAuditRow> added = <AdminAuditRow>[];
+      int nextPage = data.pageNum;
+      int serverTotal = 0;
+      bool noMore = false;
+      for (int step = 0; ; step++) {
+        if (step > 0 &&
+            (noMore || added.length >= _minVisible || step > _maxScanPages)) {
+          break;
+        }
+        nextPage++;
+        final ApiResult response = await _request(data.tab, nextPage);
+        if (!mounted || seq != data.seq) return;
+        response.ensureSuccess();
+        final int total = adminTotal(response);
+        if (total > 0) serverTotal = total;
+        final List<AdminAuditRow> raw = adminList(
+          response,
+        ).map(AdminAuditRow.fromJson).toList(growable: false);
+        for (final AdminAuditRow row in _visible(
+          data.tab,
+          raw,
+          pendingValues,
+        )) {
+          if (!seen.add(_idOf(row))) continue;
+          added.add(row);
+        }
+        noMore =
             raw.length < _pageSize ||
             (serverTotal > 0 && nextPage * _pageSize >= serverTotal);
+        if (noMore) break;
+      }
+      setState(() {
+        data.rows = <AdminAuditRow>[...data.rows, ...added];
+        data.pageNum = nextPage;
+        data.noMore = noMore;
         data.total = data.tab == _TodoTab.todo
             ? (serverTotal > 0 ? serverTotal : data.rows.length)
             : data.rows.length;
@@ -349,7 +458,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
     final DateTime? last = data.lastLoaded;
     if (!force &&
         last != null &&
-        DateTime.now().difference(last) < const Duration(seconds: 30)) {
+        DateTime.now().difference(last) < pageRefreshThrottle) {
       return;
     }
     _reload(data.tab, silent: data.rows.isNotEmpty);
@@ -390,7 +499,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       _keyword = next;
       _invalidateTabs(keep: current.tab);
     });
-    _reload(current.tab, silent: current.rows.isNotEmpty);
+    _reload(current.tab, silent: current.rows.isNotEmpty, resetDepth: true);
   }
 
   void _toggleSearch(bool value) {
@@ -403,7 +512,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       _keyword = '';
       _invalidateTabs(keep: current.tab);
     });
-    _reload(current.tab, silent: current.rows.isNotEmpty);
+    _reload(current.tab, silent: current.rows.isNotEmpty, resetDepth: true);
   }
 
   Future<void> _applyFilters(_TodoFilters next) async {
@@ -413,7 +522,11 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       _filters = next;
       _invalidateTabs(keep: current.tab);
     });
-    await _reload(current.tab, silent: current.rows.isNotEmpty);
+    await _reload(
+      current.tab,
+      silent: current.rows.isNotEmpty,
+      resetDepth: true,
+    );
   }
 
   Future<void> _clearFilters() => _applyFilters(const _TodoFilters());
@@ -477,7 +590,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
     final List<PopupMenuItem> items = <PopupMenuItem>[
       if (done && results.isNotEmpty)
         PopupMenuItem(
-          glyph: AppGlyphs.verified,
+          glyph: AppGlyphs.gavel,
           label: '审核结果',
           detail: _resultLabel(results, filters.auditResult),
           subItems: <PopupMenuItem>[
@@ -497,7 +610,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         ),
       if (_tree.isNotEmpty)
         PopupMenuItem(
-          glyph: AppGlyphs.sort,
+          glyph: AppGlyphs.appsList,
           label: '业务类型',
           detail: filters.businessTypeName.isEmpty
               ? '全部'
@@ -532,7 +645,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         ),
       if (operations.isNotEmpty)
         PopupMenuItem(
-          glyph: AppGlyphs.listAdd,
+          glyph: AppGlyphs.bolt,
           label: '操作类型',
           detail: filters.operationTypeName.isEmpty
               ? '全部'
@@ -566,7 +679,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       ),
       if (count > 0)
         PopupMenuItem(
-          glyph: AppGlyphs.close,
+          glyph: AppGlyphs.reset,
           label: '清除筛选',
           onPressed: _clearFilters,
         ),
@@ -731,7 +844,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         items: data.entries,
         keyOf: (_TodoEntry entry) => entry.key,
         controller: data.scroll,
-        estimatedItemExtent: 118,
+        estimatedItemExtent: 132,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _TodoEntry entry) {
           if (entry.footer) {
@@ -739,15 +852,46 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
           }
           final AdminAuditRow row = entry.row!;
           final bool pending = pendingValues.contains(row.auditResult);
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.gap),
-            child: _AuditCard(
+          final ({AdminActivityKind kind, String activityId, String auditId})?
+          target = _activityTarget(row);
+          Widget buildCard(VoidCallback open) {
+            return _AuditCard(
               key: ValueKey<String>('admin-todo-${_idOf(row)}'),
               row: row,
               statusLabel: adminDictLabel(nodeStatus, row.auditResult),
               pending: pending,
-              menuItems: _rowMenu(row, pending),
-              onTap: pending ? () => _audit(row) : () => _openRow(row),
+              menuItems: _rowMenu(row, pending, open),
+              onTap: pending ? () => _audit(row) : open,
+            );
+          }
+
+          if (target == null) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.gap),
+              child: buildCard(() {}),
+            );
+          }
+          // Same zoom transition as the activity list so both entries feel alike.
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.gap),
+            child: OpenContainer<void>(
+              transition: OpenContainerTransition.zoom,
+              clipBehavior: Clip.antiAlias,
+              closedShape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(AppRadii.card),
+              ),
+              openBuilder: (BuildContext context, VoidCallback _) =>
+                  AdminActivityDetailPage(
+                    kind: target.kind,
+                    activityId: target.activityId,
+                    auditId: target.auditId,
+                    auditResult: row.auditResult,
+                  ),
+              onClosed: (_) {
+                if (mounted) unawaited(_reload(tab, silent: true));
+              },
+              closedBuilder: (BuildContext context, VoidCallback open) =>
+                  buildCard(open),
             ),
           );
         },
@@ -777,7 +921,7 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
             child: AppStateView(
               title: '加载失败',
               description: data.error,
-              icon: const GlyphIcon(AppGlyphs.warning, size: 30),
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
               action: TonalButton(
                 label: '重新加载',
                 onPressed: () => _reload(data.tab),
@@ -798,20 +942,22 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         child: Padding(
           padding: const EdgeInsets.only(top: 48),
           child: AppStateView(
-            title: narrowed
-                ? '没有匹配的审批'
-                : (data.done ? '暂无已处理审批' : '暂无待审核审批'),
+            title: narrowed ? '没有匹配的审批' : (data.done ? '暂无已处理审批' : '暂无待审核审批'),
             description: narrowed
                 ? '换个关键词或筛选条件试试'
                 : (data.done ? '处理完成的审批会出现在这里' : '新的审批事项会显示在这里'),
-            icon: const GlyphIcon(AppGlyphs.requests, size: 30),
+            icon: const Icon(LucideIcons.inbox, size: 30),
           ),
         ),
       ),
     ];
   }
 
-  List<PopupMenuItem> _rowMenu(AdminAuditRow row, bool pending) {
+  List<PopupMenuItem> _rowMenu(
+    AdminAuditRow row,
+    bool pending,
+    VoidCallback onOpen,
+  ) {
     return <PopupMenuItem>[
       if (pending)
         PopupMenuItem(
@@ -823,24 +969,38 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
         PopupMenuItem(
           glyph: AppGlyphs.activity,
           label: '查看活动详情',
-          onPressed: () => _openActivity(row),
+          onPressed: onOpen,
         ),
     ];
   }
 
   Future<void> _audit(AdminAuditRow row) async {
-    await _auditIds(<String>[_idOf(row)]);
+    await _auditIds(<String>[_idOf(row)], row: row);
   }
 
-  Future<void> _auditIds(List<String> ids) async {
+  String _auditSummary(AdminAuditRow row) {
+    final String typeLine = <String>[
+      row.businessTypeName,
+      row.operationTypeName,
+    ].where((String item) => item.isNotEmpty).join(' / ');
+    return <String>[
+      if (row.businessName.isNotEmpty) '审批事项：${row.businessName}',
+      if (row.initiatorUserName.isNotEmpty) '申请人：${row.initiatorUserName}',
+      if (typeLine.isNotEmpty) '事项类型：$typeLine',
+      if (row.createTime.isNotEmpty) '发起时间：${row.createTime}',
+      if (row.businessDesc.isNotEmpty) '事项说明：${row.businessDesc}',
+    ].join('\n');
+  }
+
+  Future<void> _auditIds(List<String> ids, {AdminAuditRow? row}) async {
     if (ids.isEmpty || _auditing) return;
     final _TodoTab tab = _current.tab;
-    final ({String status, String option})? choice =
-        await showAdminAuditDialog(
-          context,
-          title: '审核确认',
-          message: '请选择审核结果',
-        );
+    final String summary = row == null ? '' : _auditSummary(row);
+    final ({String status, String option})? choice = await showAdminAuditDialog(
+      context,
+      title: '审核确认',
+      message: summary.isEmpty ? '请选择审核结果' : '$summary\n\n请选择审核结果',
+    );
     if (choice == null || !mounted) return;
     setState(() => _auditing = true);
     try {
@@ -884,28 +1044,6 @@ class _AdminTodoPageState extends ConsumerState<AdminTodoPage> {
       activityId: id,
       auditId: row.auditId.isEmpty ? row.id : row.auditId,
     );
-  }
-
-  Future<void> _openActivity(AdminAuditRow row) async {
-    final ({AdminActivityKind kind, String activityId, String auditId})?
-    target = _activityTarget(row);
-    if (target == null) return;
-    final _TodoTab tab = _current.tab;
-    await BaseNavigator.push<bool>(
-      context,
-      AdminActivityDetailPage(
-        kind: target.kind,
-        activityId: target.activityId,
-        auditId: target.auditId,
-        auditResult: row.auditResult,
-      ),
-    );
-    if (mounted) await _reload(tab, silent: true);
-  }
-
-  Future<void> _openRow(AdminAuditRow row) async {
-    if (_activityTarget(row) == null) return;
-    await _openActivity(row);
   }
 }
 
@@ -968,26 +1106,66 @@ class _AuditCard extends StatelessWidget {
   final List<PopupMenuItem> menuItems;
   final VoidCallback onTap;
 
+  Color _pillBackground(ColorScheme colors) {
+    if (pending) return colors.warningContainer;
+    if (statusLabel.contains('驳回') ||
+        statusLabel.contains('拒绝') ||
+        statusLabel.contains('不通过') ||
+        statusLabel.contains('撤销')) {
+      return colors.errorContainer;
+    }
+    if (statusLabel.contains('通过') ||
+        statusLabel.contains('同意') ||
+        statusLabel.contains('完成')) {
+      return colors.successContainer;
+    }
+    return colors.surfaceContainerHighest;
+  }
+
+  Color _pillForeground(ColorScheme colors) {
+    if (pending) return colors.onWarningContainer;
+    if (statusLabel.contains('驳回') ||
+        statusLabel.contains('拒绝') ||
+        statusLabel.contains('不通过') ||
+        statusLabel.contains('撤销')) {
+      return colors.onErrorContainer;
+    }
+    if (statusLabel.contains('通过') ||
+        statusLabel.contains('同意') ||
+        statusLabel.contains('完成')) {
+      return colors.onSuccessContainer;
+    }
+    return colors.onSurfaceVariant;
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
-    final Color titleColor = colors.onSurface;
-    final Color subtitleColor = colors.onSurfaceVariant;
-    final String typeLine = <String>[
-      row.businessTypeName,
-      row.operationTypeName,
-    ].where((String item) => item.isNotEmpty).join(' / ');
+    final String title = row.businessName.isEmpty ? '未命名审批' : row.businessName;
+    final String applicant = row.initiatorUserName.isEmpty
+        ? '未知申请人'
+        : row.initiatorUserName;
+    final String status = statusLabel.isNotEmpty
+        ? statusLabel
+        : (pending ? '待审核' : '');
+    final List<String> tags = <String>[
+      if (row.businessTypeName.isNotEmpty) row.businessTypeName,
+      if (row.operationTypeName.isNotEmpty) row.operationTypeName,
+    ];
     final Widget card = AppCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
+      clip: true,
       onTap: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           AppIconBadge(
             icon: pending
-                ? const GlyphIcon(AppGlyphs.compose, size: 19)
+                ? const Icon(LucideIcons.messageSquareDot, size: 19)
                 : const GlyphIcon(AppGlyphs.checkCircle, size: 19),
             size: 42,
+            background: pending ? colors.primaryContainer : null,
+            color: pending ? colors.onPrimaryContainer : null,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -995,43 +1173,73 @@ class _AuditCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        row.initiatorUserName.isEmpty
-                            ? '审批事项'
-                            : row.initiatorUserName,
-                        maxLines: 1,
+                        title,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 15,
+                          height: 1.25,
                           fontWeight: FontWeight.w600,
-                          color: titleColor,
+                          letterSpacing: -0.1,
+                          color: colors.onSurface,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      row.createTime,
-                      style: TextStyle(fontSize: 11, color: subtitleColor),
-                    ),
+                    if (status.isNotEmpty) ...<Widget>[
+                      const SizedBox(width: 6),
+                      AppPill(
+                        label: status,
+                        background: _pillBackground(colors),
+                        foreground: _pillForeground(colors),
+                      ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  row.businessName.isEmpty ? '未命名审批' : row.businessName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: titleColor,
-                  ),
+                const SizedBox(height: 7),
+                Row(
+                  children: <Widget>[
+                    Icon(
+                      LucideIcons.circleUser,
+                      size: 14,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        applicant,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (row.createTime.isNotEmpty) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Icon(
+                        LucideIcons.clock,
+                        size: 12.5,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        row.createTime,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 if (row.businessDesc.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     row.businessDesc,
                     maxLines: 2,
@@ -1039,25 +1247,23 @@ class _AuditCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.45,
-                      color: subtitleColor,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
                 ],
-                if (typeLine.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    typeLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: subtitleColor),
-                  ),
-                ],
-                if (!pending && statusLabel.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  AppPill(
-                    label: statusLabel,
-                    background: colors.surfaceContainerHighest,
-                    foreground: colors.onSurfaceVariant,
+                if (tags.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: <Widget>[
+                      for (final String tag in tags)
+                        AppPill(
+                          label: tag,
+                          background: colors.surfaceContainerHigh,
+                          foreground: colors.onSurfaceVariant,
+                        ),
+                    ],
                   ),
                 ],
               ],
@@ -1137,6 +1343,13 @@ class _TodoFilters {
   final String beginTime;
   final String endTime;
   final String rangeLabel;
+
+  bool get isEmpty =>
+      auditResult.isEmpty &&
+      businessTypeCode.isEmpty &&
+      operationTypeCode.isEmpty &&
+      beginTime.isEmpty &&
+      endTime.isEmpty;
 
   _TodoFilters copyWith({
     String? auditResult,

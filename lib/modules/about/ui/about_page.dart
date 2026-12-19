@@ -126,6 +126,9 @@ class _AboutPageState extends ConsumerState<AboutPage> {
     final SystemSeeds seeds =
         ref.watch(systemSeedsProvider).value ?? noSystemSeeds;
     final SettingsState settings = ref.watch(settingsProvider);
+    final bool isAdmin = ref.watch(
+      sessionProvider.select((SessionState value) => value.isAdmin),
+    );
     final UpdateState update = ref.watch(updateProvider);
     final bool developerMode = ref.watch(debugUnlockedProvider);
     final bool hasUpdate = ref.watch(hasUpdateProvider);
@@ -180,7 +183,11 @@ class _AboutPageState extends ConsumerState<AboutPage> {
                 title: '启动入口',
                 subtitle: '下次启动应用时生效',
                 value: settings.defaultEntry,
-                options: DefaultEntry.values,
+                options: isAdmin
+                    ? DefaultEntry.values
+                    : DefaultEntry.values
+                          .where((DefaultEntry entry) => entry != DefaultEntry.manage)
+                          .toList(growable: false),
                 textBuilder: (DefaultEntry entry) => entry.label,
                 leading: AppIconBadge(icon: const Icon(LucideIcons.circlePlay)),
                 onChanged: ref.read(settingsProvider.notifier).setDefaultEntry,

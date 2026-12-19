@@ -24,29 +24,14 @@ class AdminSectionSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The header (top padding, grabber, title) is built once and shared by the
-    // pinned and scrolling branches, so the drag handle can never drift to the
-    // sheet edge in one mode only.
-    final Widget header = Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          const AppSheetGrabber(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-      ),
+    // The shared header keeps the pinned and scrolling branches identical.
+    final Widget header = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        AppSheetHeader(title: title),
+        const SizedBox(height: 14),
+      ],
     );
 
     if (!pinned) {

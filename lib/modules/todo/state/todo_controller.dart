@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/state/refresh_policy.dart';
@@ -140,8 +141,63 @@ class TodoController extends Notifier<TodoState> {
       sessionProvider.select((SessionState value) => value.user?.userId),
     );
     _dropAll();
+    final Map<TodoTab, TodoTabData> cached = _restoreCache();
     Future<void>.microtask(() => ensureLoaded(TodoTab.todo));
-    return const TodoState();
+    return TodoState(tabs: cached);
+  }
+
+  String _cacheFeature(TodoTab tab) => 'todo-${tab.name}';
+
+  Map<TodoTab, TodoTabData> _restoreCache() {
+    final Map<TodoTab, TodoTabData> tabs = <TodoTab, TodoTabData>{};
+    final String scope = ref.read(sessionProvider).cacheScope;
+    for (final TodoTab tab in TodoTab.values) {
+      final Map<String, dynamic>? json = ref
+          .read(appStorageProvider)
+          .readCache(scope, _cacheFeature(tab));
+      if (json == null) continue;
+      final List<TodoItem> rows =
+          (json['rows'] as List? ?? const <dynamic>[])
+              .whereType<Map>()
+              .map(
+                (Map item) =>
+                    TodoItem.fromJson(item.cast<String, dynamic>()),
+              )
+              .toList(growable: false);
+      if (rows.isEmpty) continue;
+      final int total = (json['total'] as num?)?.toInt() ?? rows.length;
+      final bool noMore = json['noMore'] == true;
+      tabs[tab] = TodoTabData(
+        rows: rows,
+        loading: false,
+        noMore: noMore,
+        total: total,
+      );
+      _cursors[tab] = _TabCursor()..rowsSignature = _todoSignature(rows);
+    }
+    return tabs;
+  }
+
+  void _persistCache(
+    TodoTab tab,
+    List<TodoItem> rows,
+    int total,
+    bool noMore,
+  ) {
+    final List<TodoItem> cached = rows
+        .take(TodoListConfig.pageSize * 2)
+        .toList(growable: false);
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        ref.read(sessionProvider).cacheScope,
+        _cacheFeature(tab),
+        <String, Object?>{
+          'rows': <Object?>[for (final TodoItem row in cached) row.raw],
+          'total': total,
+          'noMore': noMore && cached.length == rows.length,
+        },
+      ),
+    );
   }
 
   /// Invalidates every in-flight load before dropping its cursor.
@@ -167,7 +223,8 @@ class TodoController extends Notifier<TodoState> {
   Future<void> ensureLoaded(TodoTab tab) async {
     final _TabCursor? cursor = _cursors[tab];
     if (cursor != null && (cursor.started || cursor.loaded)) return;
-    await _fetch(tab, reset: true);
+    final bool hasRows = _dataOf(tab).rows.isNotEmpty;
+    await _fetch(tab, reset: true, atomic: hasRows, silent: hasRows);
   }
 
   /// Title search triggered explicitly from the search action.
@@ -411,6 +468,9 @@ class TodoController extends Notifier<TodoState> {
         cursor.localFilter = working.localFilter;
       }
       cursor.lastLoadedAt = DateTime.now();
+      if (needle.isEmpty) {
+        _persistCache(tab, batch.rows, batch.total, batch.noMore);
+      }
     } catch (error) {
       if (seq != cursor.seq) return;
       final String message = errorMessage(error);

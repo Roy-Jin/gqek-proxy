@@ -2,11 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
 import '../../../core/services/oss_service.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
@@ -18,6 +21,8 @@ import '../../../core/utils/error_message.dart';
 import '../../../core/utils/json_read.dart';
 import '../../activity/domain/activity_models.dart';
 import '../../activity/ui/widgets/activity_detail_hero.dart';
+import 'widgets/admin_activity_detail_skeleton.dart';
+import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/admin_activity_api.dart';
 import '../domain/admin_models.dart';
@@ -55,6 +60,8 @@ class _AdminActivityDetailPageState
     extends ConsumerState<AdminActivityDetailPage> {
   Map<String, dynamic>? _raw;
   bool _loading = true;
+  bool _fetching = false;
+  DateTime? _lastLoadedAt;
   String _error = '';
   bool _auditing = false;
   String _ossCover = '';
@@ -78,7 +85,35 @@ class _AdminActivityDetailPageState
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _restoreCache();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _load(silent: _raw != null);
+    });
+  }
+
+  String get _cacheFeature =>
+      'admin-activity-detail-${widget.kind.name}-${widget.activityId}';
+
+  void _restoreCache() {
+    final Map<String, dynamic>? json = ref
+        .read(appStorageProvider)
+        .readCache(ref.read(sessionProvider).cacheScope, _cacheFeature);
+    final Object? raw = json?['raw'];
+    if (raw is! Map) return;
+    _raw = raw.cast<String, dynamic>();
+    _loading = false;
+  }
+
+  void _persistCache(Map<String, dynamic>? raw) {
+    if (raw == null) return;
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        ref.read(sessionProvider).cacheScope,
+        _cacheFeature,
+        <String, Object?>{'raw': raw},
+      ),
+    );
   }
 
   @override
@@ -92,11 +127,21 @@ class _AdminActivityDetailPageState
       widget.auditId != null &&
       widget.auditId!.isNotEmpty;
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = '';
-    });
+  /// Atomic refresh: the current detail stays on screen until new data arrives.
+  Future<void> _load({bool force = true, bool silent = false}) async {
+    if (_fetching) return;
+    if (!force &&
+        _lastLoadedAt != null &&
+        DateTime.now().difference(_lastLoadedAt!) < pageRefreshThrottle) {
+      return;
+    }
+    _fetching = true;
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = '';
+      });
+    }
     try {
       final ApiResult response = await _api.detail(
         volunteer: _volunteer,
@@ -108,14 +153,24 @@ class _AdminActivityDetailPageState
       setState(() {
         _raw = data;
         _loading = false;
+        _error = '';
+        _lastLoadedAt = DateTime.now();
       });
+      _persistCache(data);
       unawaited(_resolveOssCover(data));
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = errorMessage(error);
-        _loading = false;
-      });
+      if (_raw == null) {
+        setState(() {
+          _error = errorMessage(error);
+          _loading = false;
+        });
+      } else {
+        if (!silent) ToastService.error(errorMessage(error));
+        if (_loading) setState(() => _loading = false);
+      }
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -348,6 +403,22 @@ class _AdminActivityDetailPageState
     }
   }
 
+  String _auditSummary() {
+    final Map<String, dynamic>? raw = _raw;
+    if (raw == null) return '请选择审核结果';
+    final ActivityDetail detail = ActivityDetail.fromJson(raw);
+    final String lines = <String>[
+      if (detail.activityName.isNotEmpty) '活动名称：${detail.activityName}',
+      '活动类型：${widget.kind.label}',
+      '当前状态：${ActivityStatus.labelOf(detail.status)}',
+      if (detail.maintainerName.isNotEmpty) '主办单位：${detail.maintainerName}',
+      if (detail.studentName.isNotEmpty) '活动管理员：${detail.studentName}',
+      if (detail.activityStartTime.isNotEmpty)
+        '活动时间：${detail.activityStartTime} ~ ${detail.activityEndTime}',
+    ].join('\n');
+    return '$lines\n\n请选择审核结果';
+  }
+
   Future<void> _audit() async {
     final String? auditId = widget.auditId;
     if (auditId == null || auditId.isEmpty || _auditing) return;
@@ -355,7 +426,7 @@ class _AdminActivityDetailPageState
         await showAdminAuditDialog(
           context,
           title: '审核活动',
-          message: '请选择审核结果',
+          message: _auditSummary(),
         );
     if (choice == null || !mounted) return;
     setState(() => _auditing = true);
@@ -395,26 +466,26 @@ class _AdminActivityDetailPageState
       ),
     );
     final Map<String, dynamic>? raw = _raw;
-    final EdgeInsets safe = MediaQuery.paddingOf(context);
-    final Widget content = _loading && raw == null
-        ? const Center(child: ActivityIndicator())
-        : _error.isNotEmpty && raw == null
-        ? SingleChildScrollView(
-            padding: const EdgeInsets.only(top: 40),
-            child: AppErrorState(message: _error, onRetry: _load),
-          )
-        : raw == null
-        ? const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: AppStateView(
-              icon: GlyphIcon(AppGlyphs.clock, size: 30),
-              title: '暂无活动详情',
-            ),
-          )
-        : _buildLoaded(raw);
+    final Widget scroll = CustomScrollView(
+      controller: _scroll,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: ActivityHeroCover(
+            cover: _coverFor(raw),
+            cultural: !_volunteer,
+          ),
+        ),
+        if (raw != null)
+          ..._loadedSlivers(raw)
+        else
+          _stateSliver(),
+        const SliverToBoxAdapter(child: SizedBox(height: 44)),
+      ],
+    );
     return PageAutoRefresh(
       enabled: autoRefresh,
-      onRefresh: (bool force) => _load(),
+      onRefresh: (bool force) => _load(force: force, silent: true),
       child: AppSubpageScaffold(
         title: '${widget.kind.label}详情',
         actions: <Widget>[
@@ -436,23 +507,15 @@ class _AdminActivityDetailPageState
             AppBarIconButton(
               icon: const GlyphIcon(AppGlyphs.refresh),
               tooltip: '刷新',
-              onPressed: _load,
+              onPressed: () => _load(),
             ),
         ],
         body: Stack(
           children: <Widget>[
             PullToRefresh(
               enabled: pullRefresh,
-              onRefresh: _load,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  safe.left,
-                  0,
-                  safe.right,
-                  safe.bottom,
-                ),
-                child: content,
-              ),
+              onRefresh: () => _load(),
+              child: scroll,
             ),
             if (_loading && raw != null)
               Positioned(
@@ -467,106 +530,139 @@ class _AdminActivityDetailPageState
     );
   }
 
-  Widget _buildLoaded(Map<String, dynamic> raw) {
+  String _coverFor(Map<String, dynamic>? raw) {
+    if (raw != null) {
+      final String cover = _coverOf(raw);
+      if (cover.isNotEmpty) return cover;
+    }
+    return _ossCover.isNotEmpty ? _ossCover : widget.listCover;
+  }
+
+  Widget _stateSliver() {
+    if (_error.isNotEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: AppErrorState(message: _error, onRetry: () => _load()),
+        ),
+      );
+    }
+    if (_loading) {
+      return SliverToBoxAdapter(
+        child: AdminActivityDetailSkeleton(showAudit: _auditEnabled),
+      );
+    }
+    return const SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(top: 48),
+        child: AppEmpty(title: '暂无活动数据'),
+      ),
+    );
+  }
+
+  List<Widget> _loadedSlivers(Map<String, dynamic> raw) {
     final ActivityDetail detail = ActivityDetail.fromJson(raw);
     final bool auditEnabled = _auditEnabled;
     final List<String> sections = _visibleTabs(raw);
     final List<String> management = sections
         .where((String key) => key != 'basic')
         .toList(growable: false);
-    return CustomScrollView(
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: <Widget>[
-        SliverToBoxAdapter(
-          child: ActivityHeroCover(cover: _coverOf(raw), cultural: !_volunteer),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.page,
-              14,
-              AppSpacing.page,
-              0,
-            ),
-            child: ActivityHeaderCard(
-              detail: detail,
-              sports: !_volunteer,
-              listDuration: widget.listDuration,
-              hostOverride: jsonText(raw['provinceFlag']) == '1' ? '省团委' : null,
-            ),
+    return <Widget>[
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            14,
+            AppSpacing.page,
+            0,
+          ),
+          child: ActivityHeaderCard(
+            detail: detail,
+            sports: !_volunteer,
+            listDuration: widget.listDuration,
+            hostOverride: jsonText(raw['provinceFlag']) == '1' ? '省团委' : null,
           ),
         ),
-        if (auditEnabled) SliverToBoxAdapter(child: _buildAuditCard()),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.page,
-              18,
-              AppSpacing.page,
-              0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                AppSection(
-                  title: '活动信息',
-                  icon: const GlyphIcon(AppGlyphs.info, size: 16),
-                  items: <Widget>[
-                    AppOpenRow(
-                      title: '基本信息',
-                      subtitle: '活动内容、时间地点与报名条件',
-                      leading: const AppIconBadge(
-                        icon: GlyphIcon(AppGlyphs.info),
-                      ),
-                      onTap: () => _openSection('basic', raw),
+      ),
+      if (auditEnabled) SliverToBoxAdapter(child: _buildAuditCard()),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            18,
+            AppSpacing.page,
+            0,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              AppSection(
+                title: '活动信息',
+                icon: const Icon(LucideIcons.info, size: 16),
+                items: <Widget>[
+                  AppOpenRow(
+                    title: '基本信息',
+                    subtitle: '活动内容、时间地点与报名条件',
+                    leading: const AppIconBadge(
+                      icon: Icon(LucideIcons.info),
                     ),
-                  ],
-                ),
-                AppSection(
-                  title: '审核记录',
-                  icon: const GlyphIcon(AppGlyphs.clock, size: 16),
-                  items: <Widget>[
-                    AppOpenRow(
-                      title: '审核轨迹',
-                      subtitle: '查看活动各节点的审核记录',
-                      leading: const AppIconBadge(
-                        icon: GlyphIcon(AppGlyphs.clock),
-                      ),
-                      onTap: () => _openSection('trajectory', raw),
-                    ),
-                  ],
-                ),
-                if (management.isNotEmpty)
-                  AppSection(
-                    title: '活动管理',
-                    icon: const GlyphIcon(AppGlyphs.appsList, size: 16),
-                    items: <Widget>[
-                      for (final String key in management)
-                        _sectionRow(key, raw),
-                    ],
+                    onTap: () => _openSection('basic', raw),
                   ),
-              ],
-            ),
+                ],
+              ),
+              AppSection(
+                title: '审核记录',
+                icon: const Icon(LucideIcons.history, size: 16),
+                items: <Widget>[
+                  AppOpenRow(
+                    title: '审核轨迹',
+                    subtitle: '查看活动各节点的审核记录',
+                    leading: const AppIconBadge(
+                      icon: Icon(LucideIcons.history),
+                    ),
+                    onTap: () => _openSection('trajectory', raw),
+                  ),
+                ],
+              ),
+              if (management.isNotEmpty)
+                AppSection(
+                  title: '活动管理',
+                  icon: const Icon(LucideIcons.clipboardList, size: 16),
+                  items: <Widget>[
+                    for (final String key in management) _sectionRow(key, raw),
+                  ],
+                ),
+            ],
           ),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 28)),
-      ],
-    );
+      ),
+    ];
   }
 
   Widget _sectionRow(String key, Map<String, dynamic> raw) {
-    final ({Glyph glyph, String subtitle}) meta = switch (key) {
-      'members' => (glyph: AppGlyphs.profiles, subtitle: '查看与管理活动报名成员'),
-      'performance' => (glyph: AppGlyphs.certificate, subtitle: '查看与维护成员成绩'),
-      'finish' => (glyph: AppGlyphs.requests, subtitle: '查看活动总结与提交材料'),
-      'deleted' => (glyph: AppGlyphs.delete, subtitle: '查看活动移出或删除的成员'),
-      _ => (glyph: AppGlyphs.info, subtitle: ''),
+    final ({Widget icon, String subtitle}) meta = switch (key) {
+      'members' => (
+        icon: const Icon(LucideIcons.users),
+        subtitle: '查看与管理活动报名成员',
+      ),
+      'performance' => (
+        icon: const Icon(LucideIcons.graduationCap),
+        subtitle: '查看与维护成员成绩',
+      ),
+      'finish' => (
+        icon: const Icon(LucideIcons.clipboardCheck),
+        subtitle: '查看活动总结与提交材料',
+      ),
+      'deleted' => (
+        icon: const Icon(LucideIcons.userX),
+        subtitle: '查看活动移出或删除的成员',
+      ),
+      _ => (icon: const Icon(LucideIcons.info), subtitle: ''),
     };
     return AppOpenRow(
       title: _sectionTitle(key),
       subtitle: meta.subtitle,
-      leading: AppIconBadge(icon: GlyphIcon(meta.glyph)),
+      leading: AppIconBadge(icon: meta.icon),
       onTap: () => _openSection(key, raw),
     );
   }
@@ -601,7 +697,7 @@ class _AdminActivityDetailPageState
           children: <Widget>[
             Row(
               children: <Widget>[
-                const GlyphIcon(AppGlyphs.settings, size: 16),
+                const Icon(LucideIcons.clipboardCheck, size: 16),
                 const SizedBox(width: 8),
                 Text(
                   '审核操作',
@@ -665,7 +761,7 @@ class _AdminActivityDetailPageState
           activityStatus: status,
           scoreFlag: jsonText(raw['scoreFlag']),
           historyFlag: history,
-          onChanged: _load,
+          onChanged: () => _load(),
           embedded: true,
         );
       case 'finish':

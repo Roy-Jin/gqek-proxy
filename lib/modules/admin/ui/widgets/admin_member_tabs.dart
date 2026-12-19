@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
@@ -46,7 +47,7 @@ class AdminMembersTab extends ConsumerStatefulWidget {
 }
 
 class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
-  static const int _pageSize = 10;
+  static const int _fetchPageSize = 100;
 
   final ScrollController _personalScroll = ScrollController();
   final ScrollController _teamScroll = ScrollController();
@@ -61,11 +62,7 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
 
   List<AdminMemberRow> _members = const <AdminMemberRow>[];
   List<AdminTeamApplicationRow> _teams = const <AdminTeamApplicationRow>[];
-  int _pageNum = 1;
-  int _total = 0;
-  bool _noMore = false;
   bool _loading = true;
-  bool _loadingMore = false;
   String _error = '';
   int _seq = 0;
 
@@ -75,8 +72,6 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
   void initState() {
     super.initState();
     _teamMode = widget.volunteer;
-    _personalScroll.addListener(_onPersonalScroll);
-    _teamScroll.addListener(_onTeamScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
 
@@ -89,19 +84,6 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
     super.dispose();
   }
 
-  void _onPersonalScroll() {
-    if (_personalScroll.hasClients &&
-        _personalScroll.position.extentAfter < 240) {
-      _loadMore();
-    }
-  }
-
-  void _onTeamScroll() {
-    if (_teamScroll.hasClients && _teamScroll.position.extentAfter < 240) {
-      _loadMore();
-    }
-  }
-
   Future<void> _reload({bool silent = false}) async {
     final int seq = ++_seq;
     if (!silent && mounted) {
@@ -111,101 +93,69 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
       });
     }
     try {
-      final ApiResult response;
-      if (_teamMode) {
-        response = await _api.listTeamMembers(
-          activityId: widget.activityId,
-          pageNum: 1,
-          pageSize: _pageSize,
-          status: _teamStatus,
-          studentName: _teamKeyword,
-        );
-      } else {
-        response = await _api.listMembers(
-          activityId: widget.activityId,
-          pageNum: 1,
-          pageSize: _pageSize,
-          status: _personalStatus,
-          studentName: _personalKeyword,
-        );
+      final List<AdminMemberRow> members = <AdminMemberRow>[];
+      final List<AdminTeamApplicationRow> teams = <AdminTeamApplicationRow>[];
+      int page = 1;
+      int total = 0;
+      while (true) {
+        final ApiResult response;
+        if (_teamMode) {
+          response = await _api.listTeamMembers(
+            activityId: widget.activityId,
+            pageNum: page,
+            pageSize: _fetchPageSize,
+            status: _teamStatus,
+            studentName: _teamKeyword,
+          );
+        } else {
+          response = await _api.listMembers(
+            activityId: widget.activityId,
+            pageNum: page,
+            pageSize: _fetchPageSize,
+            status: _personalStatus,
+            studentName: _personalKeyword,
+          );
+        }
+        if (!mounted || seq != _seq) return;
+        response.ensureSuccess();
+        final List<Map<String, dynamic>> batch = adminList(response);
+        if (page == 1) total = adminTotal(response);
+        if (batch.isEmpty) break;
+        if (_teamMode) {
+          teams.addAll(batch.map(AdminTeamApplicationRow.fromJson));
+        } else {
+          members.addAll(batch.map(AdminMemberRow.fromJson));
+        }
+        final int collected = _teamMode ? teams.length : members.length;
+        if (total > 0) {
+          if (collected >= total) break;
+        } else if (batch.length < _fetchPageSize) {
+          break;
+        }
+        if (page >= 500) break;
+        page++;
       }
       if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
       setState(() {
         if (_teamMode) {
-          _teams = adminList(
-            response,
-          ).map(AdminTeamApplicationRow.fromJson).toList(growable: false);
+          _teams = teams;
           _members = const <AdminMemberRow>[];
         } else {
-          _members = adminList(
-            response,
-          ).map(AdminMemberRow.fromJson).toList(growable: false);
+          _members = members;
           _teams = const <AdminTeamApplicationRow>[];
         }
-        _total = adminTotal(response);
-        _pageNum = 1;
-        _noMore = (_teamMode ? _teams.length : _members.length) < _pageSize;
         _error = '';
       });
     } catch (error) {
       if (!mounted || seq != _seq) return;
-      if (_error.isEmpty && !silent) {
+      final bool empty = _teamMode ? _teams.isEmpty : _members.isEmpty;
+      if (empty) {
         setState(() => _error = errorMessage(error));
-      } else {
+      } else if (!silent) {
         ToastService.error(errorMessage(error));
       }
     } finally {
       if (mounted && seq == _seq) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || _noMore) return;
-    final int seq = _seq;
-    setState(() => _loadingMore = true);
-    try {
-      final int nextPage = _pageNum + 1;
-      final ApiResult response;
-      if (_teamMode) {
-        response = await _api.listTeamMembers(
-          activityId: widget.activityId,
-          pageNum: nextPage,
-          pageSize: _pageSize,
-          status: _teamStatus,
-          studentName: _teamKeyword,
-        );
-      } else {
-        response = await _api.listMembers(
-          activityId: widget.activityId,
-          pageNum: nextPage,
-          pageSize: _pageSize,
-          status: _personalStatus,
-          studentName: _personalKeyword,
-        );
-      }
-      if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
-      setState(() {
-        if (_teamMode) {
-          final List<AdminTeamApplicationRow> more = adminList(
-            response,
-          ).map(AdminTeamApplicationRow.fromJson).toList(growable: false);
-          _teams = <AdminTeamApplicationRow>[..._teams, ...more];
-          _noMore = more.length < _pageSize;
-        } else {
-          final List<AdminMemberRow> more = adminList(
-            response,
-          ).map(AdminMemberRow.fromJson).toList(growable: false);
-          _members = <AdminMemberRow>[..._members, ...more];
-          _noMore = more.length < _pageSize;
-        }
-        _pageNum = nextPage;
-      });
-    } catch (error) {
-      if (mounted) ToastService.error(errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -340,13 +290,13 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
         const AdminAction(
           label: '查看成员信息',
           value: 'info',
-          icon: GlyphIcon(AppGlyphs.profiles, size: 18),
+          icon: Icon(LucideIcons.users, size: 18),
         ),
         if (widget.historyFlag && widget.status == 10)
           const AdminAction(
             label: '修改学时',
             value: 'score',
-            icon: GlyphIcon(AppGlyphs.edit, size: 18),
+            icon: Icon(LucideIcons.pencil, size: 18),
           ),
         if (canDelete)
           const AdminAction(
@@ -450,7 +400,7 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
         AdminAction(
           label: '查看团队成员',
           value: 'members',
-          icon: GlyphIcon(AppGlyphs.profiles, size: 18),
+          icon: Icon(LucideIcons.users, size: 18),
         ),
         AdminAction(
           label: '删除团队报名',
@@ -641,7 +591,7 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
     if (_teamMode) {
       if (_teams.isEmpty) {
         return const AppStateView(
-          icon: GlyphIcon(AppGlyphs.profiles, size: 30),
+          icon: Icon(LucideIcons.users, size: 30),
           title: '暂无团队报名',
         );
       }
@@ -651,10 +601,9 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
         physics:
             widget.embedded ? const ClampingScrollPhysics() : null,
         padding: EdgeInsets.fromLTRB(16, 6, 16, widget.embedded ? 4 : 24),
-        itemCount: _teams.length + 1,
+        itemCount: _teams.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (BuildContext context, int index) {
-          if (index == _teams.length) return _footer();
           final AdminTeamApplicationRow row = _teams[index];
           return AppCard(
             padding: const EdgeInsets.all(14),
@@ -694,7 +643,7 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
     }
     if (_members.isEmpty) {
       return const AppStateView(
-        icon: GlyphIcon(AppGlyphs.profiles, size: 30),
+        icon: Icon(LucideIcons.users, size: 30),
         title: '暂无报名成员',
       );
     }
@@ -704,10 +653,9 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
       physics:
           widget.embedded ? const ClampingScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(16, 6, 16, widget.embedded ? 4 : 24),
-      itemCount: _members.length + 1,
+      itemCount: _members.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (BuildContext context, int index) {
-        if (index == _members.length) return _footer();
         final AdminMemberRow row = _members[index];
         return AppCard(
           padding: const EdgeInsets.all(14),
@@ -764,29 +712,6 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
     );
   }
 
-  Widget _footer() {
-    if (_loadingMore) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: Center(child: ActivityIndicator()),
-      );
-    }
-    if (_noMore) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Center(
-          child: Text(
-            '共 $_total 条 · 没有更多了',
-            style: TextStyle(
-              fontSize: 12,
-              color: ColorScheme.of(context).onSurfaceVariant,
-            ),
-          ),
-        ),
-      );
-    }
-    return const SizedBox.shrink();
-  }
 }
 
 class AdminPerformanceTab extends ConsumerStatefulWidget {
@@ -815,16 +740,12 @@ class AdminPerformanceTab extends ConsumerStatefulWidget {
 }
 
 class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
-  static const int _pageSize = 10;
+  static const int _fetchPageSize = 100;
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _search = TextEditingController();
   List<AdminMemberRow> _rows = const <AdminMemberRow>[];
-  int _pageNum = 1;
-  int _total = 0;
-  bool _noMore = false;
   bool _loading = true;
-  bool _loadingMore = false;
   String _error = '';
   String _signFlag = '';
   String _studentIdentity = '';
@@ -841,11 +762,6 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.hasClients && _scroll.position.extentAfter < 240) {
-        _loadMore();
-      }
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
 
@@ -879,67 +795,49 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
     });
     unawaited(_loadSignInfo());
     try {
-      final ApiResult response = await _api.performanceList(
-        activityId: widget.activityId,
-        schoolId: widget.schoolId,
-        pageNum: 1,
-        pageSize: _pageSize,
-        signFlag: _signFlag,
-        studentIdentity: _studentIdentity,
-        jobFlag: _jobFlag,
-        userName: _userName,
-      );
+      final List<AdminMemberRow> rows = <AdminMemberRow>[];
+      int page = 1;
+      int total = 0;
+      while (true) {
+        final ApiResult response = await _api.performanceList(
+          activityId: widget.activityId,
+          schoolId: widget.schoolId,
+          pageNum: page,
+          pageSize: _fetchPageSize,
+          signFlag: _signFlag,
+          studentIdentity: _studentIdentity,
+          jobFlag: _jobFlag,
+          userName: _userName,
+        );
+        if (!mounted || seq != _seq) return;
+        response.ensureSuccess();
+        final List<Map<String, dynamic>> batch = adminList(response);
+        if (page == 1) total = adminTotal(response);
+        if (batch.isEmpty) break;
+        rows.addAll(batch.map(AdminMemberRow.fromJson));
+        if (total > 0) {
+          if (rows.length >= total) break;
+        } else if (batch.length < _fetchPageSize) {
+          break;
+        }
+        if (page >= 500) break;
+        page++;
+      }
       if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
-      final List<AdminMemberRow> rows = adminList(
-        response,
-      ).map(AdminMemberRow.fromJson).toList(growable: false);
       setState(() {
         _rows = rows;
-        _total = adminTotal(response);
-        _pageNum = 1;
-        _noMore = rows.length < _pageSize;
         _error = '';
         if (_selecting) _selectedStudentIds.clear();
       });
     } catch (error) {
       if (!mounted || seq != _seq) return;
-      setState(() => _error = errorMessage(error));
+      if (_rows.isEmpty) {
+        setState(() => _error = errorMessage(error));
+      } else {
+        ToastService.error(errorMessage(error));
+      }
     } finally {
       if (mounted && seq == _seq) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || _noMore) return;
-    final int seq = _seq;
-    setState(() => _loadingMore = true);
-    try {
-      final int nextPage = _pageNum + 1;
-      final ApiResult response = await _api.performanceList(
-        activityId: widget.activityId,
-        schoolId: widget.schoolId,
-        pageNum: nextPage,
-        pageSize: _pageSize,
-        signFlag: _signFlag,
-        studentIdentity: _studentIdentity,
-        jobFlag: _jobFlag,
-        userName: _userName,
-      );
-      if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
-      final List<AdminMemberRow> more = adminList(
-        response,
-      ).map(AdminMemberRow.fromJson).toList(growable: false);
-      setState(() {
-        _rows = <AdminMemberRow>[..._rows, ...more];
-        _pageNum = nextPage;
-        _noMore = more.length < _pageSize;
-      });
-    } catch (error) {
-      if (mounted) ToastService.error(errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -951,22 +849,22 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
         AdminAction(
           label: '签到状态',
           value: 'sign',
-          icon: GlyphIcon(AppGlyphs.clock, size: 18),
+          icon: Icon(LucideIcons.clock, size: 18),
         ),
         AdminAction(
           label: '成员身份',
           value: 'identity',
-          icon: GlyphIcon(AppGlyphs.profiles, size: 18),
+          icon: Icon(LucideIcons.idCard, size: 18),
         ),
         AdminAction(
           label: '作业状态',
           value: 'job',
-          icon: GlyphIcon(AppGlyphs.compose, size: 18),
+          icon: Icon(LucideIcons.clipboardList, size: 18),
         ),
         AdminAction(
           label: '清除筛选',
           value: 'clear',
-          icon: GlyphIcon(AppGlyphs.filter, size: 18),
+          icon: Icon(LucideIcons.rotateCcw, size: 18),
         ),
       ],
     );
@@ -1196,17 +1094,17 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
         const AdminAction(
           label: '查看考勤',
           value: 'sign',
-          icon: GlyphIcon(AppGlyphs.clock, size: 18),
+          icon: Icon(LucideIcons.clock, size: 18),
         ),
         const AdminAction(
           label: '查看作业',
           value: 'task',
-          icon: GlyphIcon(AppGlyphs.compose, size: 18),
+          icon: Icon(LucideIcons.clipboardList, size: 18),
         ),
         const AdminAction(
           label: '修改学时',
           value: 'score',
-          icon: GlyphIcon(AppGlyphs.edit, size: 18),
+          icon: Icon(LucideIcons.pencil, size: 18),
         ),
         const AdminAction(
           label: '删除成员',
@@ -1440,7 +1338,7 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
     }
     if (_rows.isEmpty) {
       return const AppStateView(
-        icon: GlyphIcon(AppGlyphs.certificate, size: 30),
+        icon: Icon(LucideIcons.graduationCap, size: 30),
         title: '暂无成绩数据',
       );
     }
@@ -1450,32 +1348,9 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
       physics:
           widget.embedded ? const ClampingScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(16, 6, 16, widget.embedded ? 4 : 24),
-      itemCount: _rows.length + 1,
+      itemCount: _rows.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (BuildContext context, int index) {
-        if (index == _rows.length) {
-          if (_loadingMore) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Center(child: ActivityIndicator()),
-            );
-          }
-          if (_noMore) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Text(
-                  '共 $_total 条 · 没有更多了',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: ColorScheme.of(context).onSurfaceVariant,
-                  ),
-                ),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        }
         final AdminMemberRow row = _rows[index];
         final bool selected = _selectedStudentIds.contains(row.studentId);
         return AppCard(
@@ -1575,15 +1450,11 @@ class AdminDeletedMembersTab extends ConsumerStatefulWidget {
 
 class _AdminDeletedMembersTabState
     extends ConsumerState<AdminDeletedMembersTab> {
-  static const int _pageSize = 10;
+  static const int _fetchPageSize = 100;
 
   final ScrollController _scroll = ScrollController();
   List<Map<String, dynamic>> _rows = const <Map<String, dynamic>>[];
-  int _pageNum = 1;
-  int _total = 0;
-  bool _noMore = false;
   bool _loading = true;
-  bool _loadingMore = false;
   String _error = '';
   int _seq = 0;
 
@@ -1592,11 +1463,6 @@ class _AdminDeletedMembersTabState
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.hasClients && _scroll.position.extentAfter < 240) {
-        _loadMore();
-      }
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
   }
 
@@ -1613,50 +1479,43 @@ class _AdminDeletedMembersTabState
       _error = '';
     });
     try {
-      final ApiResult response = await _api.listDeletedMembers(
-        activityId: widget.activityId,
-        pageNum: 1,
-        pageSize: _pageSize,
-      );
+      final List<Map<String, dynamic>> rows = <Map<String, dynamic>>[];
+      int page = 1;
+      int total = 0;
+      while (true) {
+        final ApiResult response = await _api.listDeletedMembers(
+          activityId: widget.activityId,
+          pageNum: page,
+          pageSize: _fetchPageSize,
+        );
+        if (!mounted || seq != _seq) return;
+        response.ensureSuccess();
+        final List<Map<String, dynamic>> batch = adminList(response);
+        if (page == 1) total = adminTotal(response);
+        if (batch.isEmpty) break;
+        rows.addAll(batch);
+        if (total > 0) {
+          if (rows.length >= total) break;
+        } else if (batch.length < _fetchPageSize) {
+          break;
+        }
+        if (page >= 500) break;
+        page++;
+      }
       if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
       setState(() {
-        _rows = adminList(response);
-        _total = adminTotal(response);
-        _pageNum = 1;
-        _noMore = _rows.length < _pageSize;
+        _rows = rows;
+        _error = '';
       });
     } catch (error) {
       if (!mounted || seq != _seq) return;
-      setState(() => _error = errorMessage(error));
+      if (_rows.isEmpty) {
+        setState(() => _error = errorMessage(error));
+      } else {
+        ToastService.error(errorMessage(error));
+      }
     } finally {
       if (mounted && seq == _seq) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loading || _loadingMore || _noMore) return;
-    final int seq = _seq;
-    setState(() => _loadingMore = true);
-    try {
-      final int nextPage = _pageNum + 1;
-      final ApiResult response = await _api.listDeletedMembers(
-        activityId: widget.activityId,
-        pageNum: nextPage,
-        pageSize: _pageSize,
-      );
-      if (!mounted || seq != _seq) return;
-      response.ensureSuccess();
-      final List<Map<String, dynamic>> more = adminList(response);
-      setState(() {
-        _rows = <Map<String, dynamic>>[..._rows, ...more];
-        _pageNum = nextPage;
-        _noMore = more.length < _pageSize;
-      });
-    } catch (error) {
-      if (mounted) ToastService.error(errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _loadingMore = false);
     }
   }
 
@@ -1690,7 +1549,7 @@ class _AdminDeletedMembersTabState
     }
     if (_rows.isEmpty) {
       return const AppStateView(
-        icon: GlyphIcon(AppGlyphs.delete, size: 30),
+        icon: Icon(LucideIcons.userX, size: 30),
         title: '暂无已删除成员',
       );
     }
@@ -1700,32 +1559,9 @@ class _AdminDeletedMembersTabState
       physics:
           widget.embedded ? const ClampingScrollPhysics() : null,
       padding: EdgeInsets.fromLTRB(16, 10, 16, widget.embedded ? 4 : 24),
-      itemCount: _rows.length + 1,
+      itemCount: _rows.length,
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (BuildContext context, int index) {
-        if (index == _rows.length) {
-          if (_loadingMore) {
-            return const Padding(
-              padding: EdgeInsets.symmetric(vertical: 16),
-              child: Center(child: ActivityIndicator()),
-            );
-          }
-          if (_noMore) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                child: Text(
-                  '共 $_total 条 · 没有更多了',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: ColorScheme.of(context).onSurfaceVariant,
-                  ),
-                ),
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        }
         final Map<String, dynamic> row = _rows[index];
         final String name = jsonText(row['studentName']).isNotEmpty
             ? jsonText(row['studentName'])

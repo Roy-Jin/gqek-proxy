@@ -55,6 +55,7 @@ class _RootShellState extends ConsumerState<RootShell>
     _index = switch (ref.read(settingsProvider).defaultEntry) {
       DefaultEntry.activity => 0,
       DefaultEntry.todo => 1,
+      DefaultEntry.manage => 0,
       DefaultEntry.about => 2,
     };
     // Back at the root only backgrounds the app, so the shell is never

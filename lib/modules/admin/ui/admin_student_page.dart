@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_result.dart';
+import '../../../core/state/refresh_policy.dart';
 import '../../../core/ui/app_glyphs.dart';
 import '../../../core/ui/design/design.dart';
 import '../../../core/ui/page_auto_refresh.dart';
@@ -14,7 +17,9 @@ import '../../../core/ui/pull_to_refresh.dart';
 import '../../../core/ui/toast_service.dart';
 import '../../../core/ui/widgets/keyed_animated_list.dart';
 import '../../../core/utils/error_message.dart';
+import '../../../core/utils/json_read.dart';
 import '../../activity/ui/widgets/create_activity_pickers.dart';
+import '../../auth/state/session_controller.dart';
 import '../../settings/state/settings_controller.dart';
 import '../data/admin_common_api.dart';
 import '../data/admin_student_api.dart';
@@ -157,7 +162,54 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
-    unawaited(_loadOptions());
+    _restoreCache();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_rows.isNotEmpty) unawaited(_reload(silent: true));
+      unawaited(_loadOptions());
+    });
+  }
+
+  String get _cacheFeature => 'admin-student';
+
+  void _restoreCache() {
+    final Map<String, dynamic>? json = ref
+        .read(appStorageProvider)
+        .readCache(ref.read(sessionProvider).cacheScope, _cacheFeature);
+    if (json == null) return;
+    final List<AdminStudentRow> rows =
+        (json['rows'] as List? ?? const <dynamic>[])
+            .whereType<Map>()
+            .map(
+              (Map item) =>
+                  AdminStudentRow.fromJson(item.cast<String, dynamic>()),
+            )
+            .toList(growable: false);
+    if (rows.isEmpty) return;
+    _rows = rows;
+    _total = (json['total'] as num?)?.toInt() ?? rows.length;
+    _noMore = json['noMore'] == true;
+    _loading = false;
+    _searched = true;
+    _rebuildEntries();
+  }
+
+  void _persistCache() {
+    if (_keyword.isNotEmpty || _filters.activeCount > 0) return;
+    final List<AdminStudentRow> rows = _rows
+        .take(_pageSize * 2)
+        .toList(growable: false);
+    unawaited(
+      ref.read(appStorageProvider).writeCache(
+        ref.read(sessionProvider).cacheScope,
+        _cacheFeature,
+        <String, Object?>{
+          'rows': <Object?>[for (final AdminStudentRow row in rows) row.raw],
+          'total': _total,
+          'noMore': _noMore && rows.length == _rows.length,
+        },
+      ),
+    );
   }
 
   @override
@@ -239,14 +291,20 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     final DateTime? last = _lastLoaded;
     if (!force &&
         last != null &&
-        DateTime.now().difference(last) < const Duration(seconds: 30)) {
+        DateTime.now().difference(last) < pageRefreshThrottle) {
       return;
     }
     unawaited(_reload(silent: _rows.isNotEmpty));
   }
 
-  Future<void> _reload({bool silent = false}) async {
+  Future<void> _reload({bool silent = false, bool resetDepth = false}) async {
     final int seq = ++_seq;
+    // Refresh walks the pages already on screen, so the list keeps its depth
+    // instead of collapsing back to the first page.
+    final int targetPages = resetDepth || _rows.isEmpty
+        ? 1
+        : (_pageNum > 1 ? _pageNum : 1);
+    _loadingMore = false;
     _loadMoreError = '';
     if (!silent) {
       setState(() {
@@ -255,8 +313,44 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
       });
     }
     try {
+      final ({List<AdminStudentRow> rows, int total, bool noMore, int pages})
+      batch = await _fetchPages(targetPages);
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _rows = batch.rows;
+        _total = batch.total;
+        _pageNum = batch.pages;
+        _noMore = batch.noMore;
+        _error = '';
+        _loadingMore = false;
+        _lastLoaded = DateTime.now();
+        _rebuildEntries();
+      });
+      _persistCache();
+    } catch (error) {
+      if (!mounted || seq != _seq) return;
+      if (_rows.isEmpty) {
+        setState(() => _error = errorMessage(error));
+      } else if (!silent) {
+        ToastService.error(errorMessage(error));
+      }
+    } finally {
+      if (mounted && seq == _seq) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<({List<AdminStudentRow> rows, int total, bool noMore, int pages})>
+  _fetchPages(int targetPages) async {
+    final List<AdminStudentRow> rows = <AdminStudentRow>[];
+    final Set<String> seen = <String>{};
+    int total = 0;
+    int pages = 0;
+    bool noMore = false;
+    for (int page = 1; page <= targetPages; page++) {
       final ApiResult response = await _api.list(
-        pageNum: 1,
+        pageNum: page,
         pageSize: _pageSize,
         userName: _keyword,
         phonenumber: _filters.phonenumber,
@@ -269,33 +363,22 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         beginTime: _filters.beginTime,
         endTime: _filters.endTime,
       );
-      if (!mounted || seq != _seq) return;
       response.ensureSuccess();
-      final List<AdminStudentRow> rows = adminList(
+      pages = page;
+      final List<AdminStudentRow> pageRows = adminList(
         response,
       ).map(AdminStudentRow.fromJson).toList(growable: false);
-      setState(() {
-        _rows = rows;
-        _total = adminTotal(response);
-        _pageNum = 1;
-        _noMore =
-            rows.length < _pageSize || (_total > 0 && rows.length >= _total);
-        _error = '';
-        _lastLoaded = DateTime.now();
-        _rebuildEntries();
-      });
-    } catch (error) {
-      if (!mounted || seq != _seq) return;
-      if (_rows.isEmpty) {
-        setState(() => _error = errorMessage(error));
-      } else {
-        ToastService.error(errorMessage(error));
+      if (page == 1) total = adminTotal(response);
+      for (final AdminStudentRow row in pageRows) {
+        if (row.userId.isNotEmpty && !seen.add(row.userId)) continue;
+        rows.add(row);
       }
-    } finally {
-      if (mounted && seq == _seq) {
-        setState(() => _loading = false);
-      }
+      noMore =
+          pageRows.length < _pageSize ||
+          (total > 0 && page * _pageSize >= total);
+      if (noMore) break;
     }
+    return (rows: rows, total: total, noMore: noMore, pages: pages);
   }
 
   Future<void> _loadMore() async {
@@ -335,13 +418,17 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
           ...more.where((AdminStudentRow item) => !seen.contains(item.userId)),
         ];
         _pageNum = nextPage;
-        _noMore = more.length < _pageSize;
+        _noMore =
+            more.length < _pageSize || (_total > 0 && _rows.length >= _total);
         _rebuildEntries();
       });
     } catch (error) {
-      if (mounted) setState(() => _loadMoreError = errorMessage(error));
+      if (!mounted || seq != _seq) return;
+      setState(() => _loadMoreError = errorMessage(error));
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && seq == _seq) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 
@@ -352,7 +439,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
       _keyword = next;
       _searched = true;
     });
-    unawaited(_reload(silent: _rows.isNotEmpty));
+    unawaited(_reload(silent: _rows.isNotEmpty, resetDepth: true));
   }
 
   /// Clearing the field (clear button or backspace) drops an applied keyword
@@ -363,7 +450,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
       _keyword = '';
       _searched = true;
     });
-    unawaited(_reload(silent: _rows.isNotEmpty));
+    unawaited(_reload(silent: _rows.isNotEmpty, resetDepth: true));
   }
 
   void _applyFilters(_StudentFilters next) {
@@ -372,7 +459,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
       _filters = next;
       _searched = true;
     });
-    unawaited(_reload(silent: _rows.isNotEmpty));
+    unawaited(_reload(silent: _rows.isNotEmpty, resetDepth: true));
   }
 
   Future<void> _pickPhone() async {
@@ -444,7 +531,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     final int count = filters.activeCount;
     return <PopupMenuItem>[
       PopupMenuItem(
-        glyph: AppGlyphs.filter,
+        glyph: AppGlyphs.status,
         label: '状态',
         detail: _orAll(_statusLabel(filters.status, statusDict)),
         subItems: <PopupMenuItem>[
@@ -463,7 +550,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         ],
       ),
       PopupMenuItem(
-        glyph: AppGlyphs.profiles,
+        glyph: AppGlyphs.nodeGroup,
         label: '院系',
         detail: _orAll(filters.collegeName),
         subItems: <PopupMenuItem>[
@@ -525,13 +612,13 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         ],
       ),
       PopupMenuItem(
-        glyph: AppGlyphs.nodeGroup,
+        glyph: AppGlyphs.profiles,
         label: '班级',
         detail: _orAll(filters.className),
         onPressed: _pickClass,
       ),
       PopupMenuItem(
-        glyph: AppGlyphs.logs,
+        glyph: AppGlyphs.layers,
         label: '年级',
         detail: _orAll(_gradeLabel(filters.grade)),
         subItems: <PopupMenuItem>[
@@ -556,7 +643,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         onPressed: _pickRange,
       ),
       PopupMenuItem(
-        glyph: AppGlyphs.connections,
+        glyph: AppGlyphs.account,
         label: '手机号',
         detail: _orAll(filters.phonenumber),
         onPressed: _pickPhone,
@@ -623,12 +710,12 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         AdminAction(
           label: '修改信息',
           value: 'edit',
-          icon: GlyphIcon(AppGlyphs.edit, size: 18),
+          icon: Icon(LucideIcons.pencil, size: 18),
         ),
         AdminAction(
           label: '重置密码',
           value: 'password',
-          icon: GlyphIcon(AppGlyphs.lock, size: 18),
+          icon: Icon(LucideIcons.lock, size: 18),
         ),
       ],
     );
@@ -755,7 +842,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
             hasScrollBody: false,
             child: Center(
               child: AppStateView(
-                icon: const GlyphIcon(AppGlyphs.search, size: 30),
+                icon: const Icon(LucideIcons.userSearch, size: 30),
                 title: '搜索学生信息',
                 description: '输入姓名、学号或设置筛选条件后搜索',
               ),
@@ -823,7 +910,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
             child: AppStateView(
               title: '加载失败',
               description: _error,
-              icon: const GlyphIcon(AppGlyphs.cloudDownload, size: 30),
+              icon: const Icon(LucideIcons.cloudOff, size: 30),
               action: TonalButton(label: '重新加载', onPressed: () => _reload()),
             ),
           ),
@@ -837,7 +924,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
         child: Padding(
           padding: const EdgeInsets.only(top: 48),
           child: AppStateView(
-            icon: const GlyphIcon(AppGlyphs.profiles, size: 30),
+            icon: const Icon(LucideIcons.users, size: 30),
             title: '没有找到符合条件的学生',
             description: narrowed ? '换个关键词或筛选条件试试' : null,
           ),
@@ -926,8 +1013,8 @@ class _StudentCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: <Widget>[
-                    GlyphIcon(
-                      AppGlyphs.profiles,
+                    Icon(
+                      LucideIcons.idCard,
                       size: 14,
                       color: colors.onSurfaceVariant,
                     ),
@@ -1056,27 +1143,91 @@ class _StudentFormSheetState extends ConsumerState<_StudentFormSheet> {
   String _identity = '0';
   String _status = '0';
   bool _saving = false;
+  bool _loading = true;
   String _error = '';
+  String _loadError = '';
 
   @override
   void initState() {
     super.initState();
+    _fillForm(widget.row);
+    unawaited(_loadDetail());
+  }
+
+  /// The list row omits contact fields and the class id, so the edit form
+  /// starts from the detail endpoint and falls back to the row on gaps.
+  Future<void> _loadDetail() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = '';
+      });
+    }
+    try {
+      final ApiResult result = await ref
+          .read(adminStudentApiProvider)
+          .detail(widget.row.userId);
+      result.ensureSuccess();
+      final Map<String, dynamic>? payload = jsonMap(result.payload);
+      final Map<String, dynamic>? raw = jsonMap(payload?['user']) ?? payload;
+      if (!mounted) return;
+      if (raw != null) _fillForm(AdminStudentRow.fromJson(raw));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loadError = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _fillForm(AdminStudentRow detail) {
     final AdminStudentRow row = widget.row;
-    _nickName.text = row.nickName;
-    _userName.text = row.userName;
-    _phone.text = row.phonenumber;
-    _email.text = row.email;
-    _qq.text = row.qqAccount;
-    _wx.text = row.wxAccount;
-    _sex = row.sex.isEmpty ? '0' : row.sex;
-    _nation = row.nation.isEmpty ? '1' : row.nation;
-    _identity = row.identity.isEmpty ? '0' : row.identity;
-    _status = row.status.isEmpty ? '1' : row.status;
-    if (row.classId.isNotEmpty) {
-      _class = AdminClassOption(
-        classId: row.classId,
-        className: row.className.isEmpty ? row.classId : row.className,
+    String pick(String value, String fallback) =>
+        value.isEmpty ? fallback : value;
+    _nickName.text = pick(detail.nickName, row.nickName);
+    _userName.text = pick(detail.userName, row.userName);
+    _phone.text = pick(detail.phonenumber, row.phonenumber);
+    _email.text = pick(detail.email, row.email);
+    _qq.text = pick(detail.qqAccount, row.qqAccount);
+    _wx.text = pick(detail.wxAccount, row.wxAccount);
+    _sex = pick(detail.sex, pick(row.sex, '0'));
+    _nation = pick(detail.nation, pick(row.nation, '1'));
+    _identity = pick(detail.identity, pick(row.identity, '0'));
+    _status = pick(detail.status, pick(row.status, '1'));
+    final String classId = pick(detail.classId, row.classId);
+    final String className = pick(detail.className, row.className);
+    if (classId.isEmpty) {
+      _class = null;
+      return;
+    }
+    _class = AdminClassOption(
+      classId: classId,
+      className: className.isEmpty ? classId : className,
+    );
+    if (className.isEmpty) unawaited(_resolveClassName(classId));
+  }
+
+  Future<void> _resolveClassName(String classId) async {
+    try {
+      final List<AdminClassOption> list = await ref
+          .read(adminCommonApiProvider)
+          .searchClasses(schoolId: widget.schoolId, classId: classId);
+      if (!mounted || list.isEmpty) return;
+      final AdminClassOption matched = list.firstWhere(
+        (AdminClassOption item) => item.classId == classId,
+        orElse: () => list.first,
       );
+      if (matched.className.isEmpty) return;
+      setState(() {
+        if (_class?.classId == classId) {
+          _class = AdminClassOption(
+            classId: classId,
+            className: matched.className,
+          );
+        }
+      });
+    } catch (_) {
+      // The raw id remains as the label when the lookup fails.
     }
   }
 
@@ -1168,157 +1319,164 @@ class _StudentFormSheetState extends ConsumerState<_StudentFormSheet> {
         AdminDicts.sysStatus;
     return Column(
       children: <Widget>[
-        const AdminSheetHandle(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 4, 10, 6),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: const Text(
-                  '修改学生信息',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-              ),
-              IconButton(
-                tooltip: '关闭',
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const GlyphIcon(AppGlyphs.close, size: 19),
-              ),
-            ],
-          ),
+        AppSheetHeader(
+          title: '修改学生信息',
+          actions: <Widget>[
+            IconButton(
+              tooltip: '关闭',
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const GlyphIcon(AppGlyphs.close, size: 19),
+            ),
+          ],
         ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            children: <Widget>[
-              if (_error.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    _error,
-                    style: TextStyle(fontSize: 12.5, color: colors.error),
-                  ),
-                ),
-              AppSection(
-                title: '基础信息',
-                icon: const GlyphIcon(AppGlyphs.account),
-                items: <Widget>[
-                  AdminFieldTile(
-                    title: '姓名',
-                    required: true,
-                    child: TextField(
-                      controller: _nickName,
-                      maxLength: 30,
-                      decoration: const InputDecoration(hintText: '请输入姓名'),
-                    ),
-                  ),
-                  AdminFieldTile(
-                    title: '学号',
-                    required: true,
-                    child: TextField(
-                      controller: _userName,
-                      maxLength: 20,
-                      decoration: const InputDecoration(hintText: '请输入学号'),
-                    ),
-                  ),
-                  AdminPickerField(
-                    title: '班级',
-                    required: true,
-                    value: _class?.className ?? '',
-                    onTap: () async {
-                      final AdminClassOption? picked =
-                          await showAdminClassPicker(
-                            context,
-                            schoolId: widget.schoolId,
-                          );
-                      if (picked != null && mounted) {
-                        setState(() => _class = picked);
-                      }
-                    },
-                  ),
-                  AdminDictOptionsRow(
-                    title: '性别',
-                    required: true,
-                    items: AdminDicts.sysUserSex,
-                    value: _sex,
-                    onChanged: (String value) => setState(() => _sex = value),
-                  ),
-                  AdminDictOptionsRow(
-                    title: '民族',
-                    items: AdminDicts.userNation,
-                    value: _nation,
-                    onChanged: (String value) =>
-                        setState(() => _nation = value),
-                  ),
-                  AdminDictOptionsRow(
-                    title: '政治面貌',
-                    items: identityDict,
-                    value: _identity,
-                    onChanged: (String value) =>
-                        setState(() => _identity = value),
-                  ),
-                  AdminFieldTile(
-                    title: '手机号',
-                    child: TextField(
-                      controller: _phone,
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: <TextInputFormatter>[
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(11),
-                      ],
-                      decoration: const InputDecoration(hintText: '选填'),
-                    ),
-                  ),
-                  AdminFieldTile(
-                    title: '邮箱',
-                    child: TextField(
-                      controller: _email,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(hintText: '选填'),
-                    ),
-                  ),
-                  AdminFieldTile(
-                    title: 'QQ',
-                    child: TextField(
-                      controller: _qq,
-                      maxLength: 15,
-                      decoration: const InputDecoration(hintText: '选填'),
-                    ),
-                  ),
-                  AdminFieldTile(
-                    title: '微信',
-                    child: TextField(
-                      controller: _wx,
-                      maxLength: 50,
-                      decoration: const InputDecoration(hintText: '选填'),
-                    ),
-                  ),
-                  AdminDictOptionsRow(
-                    title: '状态',
-                    items: statusDict,
-                    value: _status,
-                    onChanged: (String value) =>
-                        setState(() => _status = value),
-                  ),
-                ],
+        const SizedBox(height: 6),
+        if (_loading)
+          const Expanded(child: Center(child: ActivityIndicator()))
+        else if (_loadError.isNotEmpty)
+          Expanded(
+            child: Center(
+              child: AppStateView(
+                title: '加载失败',
+                description: _loadError,
+                icon: const Icon(LucideIcons.cloudOff, size: 30),
+                action: TonalButton(label: '重新加载', onPressed: _loadDetail),
               ),
-            ],
+            ),
+          )
+        else ...<Widget>[
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: <Widget>[
+                if (_error.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      _error,
+                      style: TextStyle(fontSize: 12.5, color: colors.error),
+                    ),
+                  ),
+                AppSection(
+                  title: '基础信息',
+                  icon: const GlyphIcon(AppGlyphs.account),
+                  items: <Widget>[
+                    AdminFieldTile(
+                      title: '姓名',
+                      required: true,
+                      child: TextField(
+                        controller: _nickName,
+                        maxLength: 30,
+                        decoration: const InputDecoration(hintText: '请输入姓名'),
+                      ),
+                    ),
+                    AdminFieldTile(
+                      title: '学号',
+                      required: true,
+                      child: TextField(
+                        controller: _userName,
+                        maxLength: 20,
+                        decoration: const InputDecoration(hintText: '请输入学号'),
+                      ),
+                    ),
+                    AdminPickerField(
+                      title: '班级',
+                      required: true,
+                      value: _class?.className ?? '',
+                      onTap: () async {
+                        final AdminClassOption? picked =
+                            await showAdminClassPicker(
+                              context,
+                              schoolId: widget.schoolId,
+                            );
+                        if (picked != null && mounted) {
+                          setState(() => _class = picked);
+                        }
+                      },
+                    ),
+                    AdminDictOptionsRow(
+                      title: '性别',
+                      required: true,
+                      items: AdminDicts.sysUserSex,
+                      value: _sex,
+                      onChanged: (String value) => setState(() => _sex = value),
+                    ),
+                    AdminDictOptionsRow(
+                      title: '民族',
+                      items: AdminDicts.userNation,
+                      value: _nation,
+                      onChanged: (String value) =>
+                          setState(() => _nation = value),
+                    ),
+                    AdminDictOptionsRow(
+                      title: '政治面貌',
+                      items: identityDict,
+                      value: _identity,
+                      onChanged: (String value) =>
+                          setState(() => _identity = value),
+                    ),
+                    AdminFieldTile(
+                      title: '手机号',
+                      child: TextField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        inputFormatters: <TextInputFormatter>[
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(11),
+                        ],
+                        decoration: const InputDecoration(hintText: '选填'),
+                      ),
+                    ),
+                    AdminFieldTile(
+                      title: '邮箱',
+                      child: TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(hintText: '选填'),
+                      ),
+                    ),
+                    AdminFieldTile(
+                      title: 'QQ',
+                      child: TextField(
+                        controller: _qq,
+                        maxLength: 15,
+                        decoration: const InputDecoration(hintText: '选填'),
+                      ),
+                    ),
+                    AdminFieldTile(
+                      title: '微信',
+                      child: TextField(
+                        controller: _wx,
+                        maxLength: 50,
+                        decoration: const InputDecoration(hintText: '选填'),
+                      ),
+                    ),
+                    AdminDictOptionsRow(
+                      title: '状态',
+                      items: statusDict,
+                      value: _status,
+                      onChanged: (String value) =>
+                          setState(() => _status = value),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: AppButton(
-                label: '保存修改',
-                loading: _saving,
-                onPressed: _saving ? null : _submit,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: AppButton(
+                  label: '保存修改',
+                  loading: _saving,
+                  onPressed: _saving ? null : _submit,
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
