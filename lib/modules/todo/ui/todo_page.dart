@@ -359,18 +359,17 @@ class _TodoTabList extends ConsumerWidget {
     final ActivityListState activityLists = ref.watch(activityListProvider);
 
     if (data.rows.isEmpty) {
-      final Widget empty = CustomScrollView(
-        controller: controller,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          ..._buildEmptySlivers(context, data),
-          SliverToBoxAdapter(child: SizedBox(height: barRoom ? 132 : 120)),
-        ],
-      );
       return PullToRefresh(
         enabled: pullRefresh,
         onRefresh: onPullRefresh,
-        child: empty,
+        controller: controller,
+        padding: EdgeInsets.zero,
+        sliver: SliverMainAxisGroup(
+          slivers: <Widget>[
+            ..._buildEmptySlivers(context, data),
+            SliverToBoxAdapter(child: SizedBox(height: barRoom ? 132 : 120)),
+          ],
+        ),
       );
     }
 
@@ -408,7 +407,11 @@ class _TodoTabList extends ConsumerWidget {
               title: '加载失败',
               description: data.error,
               icon: const Icon(LucideIcons.cloudOff, size: 30),
-              action: TonalButton(label: '重新加载', onPressed: onRefresh),
+              action: AppButton(
+                label: '重新加载',
+                tone: AppButtonTone.neutral,
+                onPressed: onRefresh,
+              ),
             ),
           ),
         ),
@@ -518,42 +521,42 @@ class _TodoRowsState extends State<_TodoRows> {
 
   @override
   Widget build(BuildContext context) {
-    final Widget list = KeyedAnimatedList<_TodoEntry>(
-      items: _entries,
-      keyOf: (_TodoEntry entry) => entry.key,
-      controller: widget.controller,
-      estimatedItemExtent: 118,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, widget.barRoom ? 132 : 120),
-      itemBuilder: (BuildContext context, _TodoEntry entry) {
-        if (entry.footer) {
-          return _Footer(data: widget.data, onRetry: widget.onRetryLoadMore);
-        }
-        final TodoItem item = entry.item!;
-        final ({String id, ActivityTab? tab, String duration, String cover})?
-        target = item.isActivitySignup
-            ? _activityTarget(item, widget.activityLists)
-            : null;
-        return Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.gap),
-          child: _TodoCard(
-            item: item,
-            selectable: widget.selectable,
-            selected: widget.selectedIds.contains(item.businessId),
-            activityId: target?.id,
-            activityTab: target?.tab,
-            activityDuration: target?.duration,
-            activityCover: target?.cover,
-            onToggle: widget.selectable
-                ? () => widget.onToggle(item.businessId)
-                : null,
-          ),
-        );
-      },
-    );
     return PullToRefresh(
       enabled: widget.pullRefresh,
       onRefresh: widget.onPullRefresh,
-      child: list,
+      controller: widget.controller,
+      padding: EdgeInsets.fromLTRB(16, 12, 16, widget.barRoom ? 132 : 120),
+      semanticChildCount: _entries.length,
+      sliver: KeyedAnimatedList<_TodoEntry>(
+        items: _entries,
+        keyOf: (_TodoEntry entry) => entry.key,
+        estimatedItemExtent: 118,
+        itemBuilder: (BuildContext context, _TodoEntry entry) {
+          if (entry.footer) {
+            return _Footer(data: widget.data, onRetry: widget.onRetryLoadMore);
+          }
+          final TodoItem item = entry.item!;
+          final ({String id, ActivityTab? tab, String duration, String cover})?
+          target = item.isActivitySignup
+              ? _activityTarget(item, widget.activityLists)
+              : null;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.gap),
+            child: _TodoCard(
+              item: item,
+              selectable: widget.selectable,
+              selected: widget.selectedIds.contains(item.businessId),
+              activityId: target?.id,
+              activityTab: target?.tab,
+              activityDuration: target?.duration,
+              activityCover: target?.cover,
+              onToggle: widget.selectable
+                  ? () => widget.onToggle(item.businessId)
+                  : null,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -857,7 +860,12 @@ class _Footer extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, color: colors.error),
             ),
             const SizedBox(height: 4),
-            TonalButton(label: '点此重试', onPressed: onRetry),
+            AppButton(
+              label: '点此重试',
+              tone: AppButtonTone.neutral,
+              height: 32,
+              onPressed: onRetry,
+            ),
           ],
         ),
       );

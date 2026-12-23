@@ -19,19 +19,21 @@ Future<ActivityLeaveChoice?> showLeaveDraftDialog(BuildContext context) {
     child: AlertDialog(
       title: '是否暂存表单？',
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '取消',
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
         ),
-        TextButton(
+        AppButton(
+          label: '直接退出',
+          tone: AppButtonTone.danger,
           onPressed: () =>
               Navigator.of(context).pop(ActivityLeaveChoice.discard),
-          child: Text('直接退出', style: TextStyle(color: colors.error)),
         ),
-        FilledButton(
+        AppButton(
+          label: '暂存表单',
           onPressed: () =>
               Navigator.of(context).pop(ActivityLeaveChoice.saveDraft),
-          child: const Text('暂存表单'),
         ),
       ],
       child: Text(
@@ -54,13 +56,14 @@ Future<bool?> showRestoreDraftDialog(BuildContext context) {
     child: AlertDialog(
       title: '恢复上次暂存',
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '丢弃',
+          tone: AppButtonTone.danger,
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('丢弃'),
         ),
-        FilledButton(
+        AppButton(
+          label: '恢复',
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('恢复'),
         ),
       ],
       child: Text(
@@ -150,11 +153,12 @@ class _TemplateNameDialogState extends State<_TemplateNameDialog> {
     return AlertDialog(
       title: widget.title,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '取消',
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
         ),
-        FilledButton(onPressed: _confirm, child: Text(widget.confirmText)),
+        AppButton(label: widget.confirmText, onPressed: _confirm),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -311,7 +315,7 @@ class _TemplateSheetState extends State<_TemplateSheet> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
-              TonalButton(
+              AppButton(
                 label: '保存当前表单为模板',
                 onPressed: _saveCurrent,
               ),

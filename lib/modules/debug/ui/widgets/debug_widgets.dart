@@ -150,10 +150,14 @@ class DebugActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TonalButton(
-      glyph: icon,
-      label: loading ? '处理中…' : label,
-      onPressed: loading ? null : onPressed,
+    final Glyph? glyph = icon;
+    return AppButton(
+      label: label,
+      tone: AppButtonTone.neutral,
+      height: 32,
+      icon: glyph == null ? null : GlyphIcon(glyph),
+      loading: loading,
+      onPressed: onPressed,
     );
   }
 }

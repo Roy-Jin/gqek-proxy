@@ -20,16 +20,17 @@ Future<bool> showConfirmDialog(
     child: AlertDialog(
       title: title,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: cancelText,
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelText),
         ),
-        FilledButton(
+        AppButton(
+          label: confirmText,
+          tone: danger ? AppButtonTone.danger : AppButtonTone.primary,
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmText),
         ),
       ],
-      destructive: danger,
       child: message == null
           ? null
           : Text(
@@ -76,7 +77,7 @@ Future<void> showResultDialog(
     child: AlertDialog(
       title: title,
       actions: <Widget>[
-        TonalButton(
+        AppButton(
           label: okText,
           onPressed: () => Navigator.of(context).pop(),
         ),

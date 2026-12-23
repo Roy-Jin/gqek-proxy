@@ -311,7 +311,7 @@ class _ProjectPageState extends ConsumerState<ProjectPage> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                TonalButton(
+                AppButton(
                   label: '检查更新',
                   onPressed: () =>
                       maybeCheckForUpdates(context, ref, manual: true),

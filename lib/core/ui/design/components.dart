@@ -655,24 +655,30 @@ class AppPageBody extends StatelessWidget {
           AppSpacing.page,
           dockInset + 20,
         );
-    final Widget list = ListView(
-      controller: controller,
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: resolved,
-      children: <Widget>[
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: appContentMaxWidth),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          ),
+    final Widget content = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: appContentMaxWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
-      ],
+      ),
     );
     final Future<void> Function()? onRefresh = this.onRefresh;
-    if (onRefresh == null) return list;
-    return PullToRefresh(enabled: true, onRefresh: onRefresh, child: list);
+    if (onRefresh == null) {
+      return ListView(
+        controller: controller,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: resolved,
+        children: <Widget>[content],
+      );
+    }
+    return PullToRefresh(
+      controller: controller,
+      padding: resolved,
+      semanticChildCount: 1,
+      onRefresh: onRefresh,
+      sliver: SliverToBoxAdapter(child: content),
+    );
   }
 }

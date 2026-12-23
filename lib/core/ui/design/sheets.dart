@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart';
 
 import '../tokens.dart';
+import 'app_buttons.dart';
 
 /// The grabber drawn at the top of every sheet. One source of truth so the
 /// pinned and scrolling sheet layouts cannot drift apart.
@@ -149,9 +150,9 @@ Future<void> showAppNotice(
     child: AlertDialog(
       title: title,
       actions: <Widget>[
-        FilledButton(
+        AppButton(
+          label: confirmText,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(confirmText),
         ),
       ],
       child: Text(
@@ -180,15 +181,16 @@ Future<bool> showAppConfirm(
     context: context,
     child: AlertDialog(
       title: title,
-      destructive: danger,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: cancelText,
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelText),
         ),
-        FilledButton(
+        AppButton(
+          label: confirmText,
+          tone: danger ? AppButtonTone.danger : AppButtonTone.primary,
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmText),
         ),
       ],
       child: Text(

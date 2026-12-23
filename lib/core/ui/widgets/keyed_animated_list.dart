@@ -11,16 +11,16 @@ const _maxAnimatedChanges = 50;
 /// A lazily built vertical list that diffs [items] by key: removed items
 /// collapse out, inserted items grow in, and items whose key survives slide
 /// from their previous slot to the new one.
+///
+/// Builds a sliver; the surrounding scroll view owns the controller and the
+/// padding.
 class KeyedAnimatedList<T> extends StatefulWidget {
   final List<T> items;
   final Object Function(T item) keyOf;
   final Widget Function(BuildContext context, T item) itemBuilder;
   final Widget? separator;
-  final ScrollController? controller;
-  final EdgeInsetsGeometry? padding;
   final double estimatedItemExtent;
   final Duration duration;
-  final ScrollCacheExtent? scrollCacheExtent;
 
   const KeyedAnimatedList({
     super.key,
@@ -28,11 +28,8 @@ class KeyedAnimatedList<T> extends StatefulWidget {
     required this.keyOf,
     required this.itemBuilder,
     this.separator,
-    this.controller,
-    this.padding,
     this.estimatedItemExtent = SliverPrismList.defaultEstimatedItemExtent,
     this.duration = _defaultDuration,
-    this.scrollCacheExtent,
   });
 
   @override
@@ -188,10 +185,7 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
     final indexByKey = {
       for (final (index, entry) in _entries.indexed) entry.key: index,
     };
-    return PrismListView(
-      controller: widget.controller,
-      padding: widget.padding,
-      scrollCacheExtent: widget.scrollCacheExtent,
+    return SliverPrismList(
       itemCount: _entries.length,
       estimatedItemExtent: widget.estimatedItemExtent,
       addRepaintBoundaries: false,

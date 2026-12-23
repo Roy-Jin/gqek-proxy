@@ -51,7 +51,11 @@ class AppErrorState extends StatelessWidget {
       title: title,
       description: message,
       icon: const GlyphIcon(AppGlyphs.warning, size: 30),
-      action: TonalButton(label: '重试', onPressed: onRetry),
+      action: AppButton(
+        label: '重试',
+        tone: AppButtonTone.neutral,
+        onPressed: onRetry,
+      ),
     );
   }
 }

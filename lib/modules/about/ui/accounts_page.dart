@@ -784,7 +784,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
-                              TonalButton(
+                              AppButton(
                                 label: '生成临时密钥',
                                 onPressed: _createTempKey,
                               ),

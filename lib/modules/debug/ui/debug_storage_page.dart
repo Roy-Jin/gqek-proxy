@@ -51,28 +51,14 @@ class _DebugStoragePageState extends ConsumerState<DebugStoragePage> {
     return '${(bytes / 1024).toStringAsFixed(1)} KB';
   }
 
-  Future<bool> _confirmClear(String key) async {
-    final bool? result = await showFloatingDialog<bool>(
-      context: context,
-      child: Builder(
-        builder: (BuildContext dialogContext) => AlertDialog(
-          title: '清除存储',
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('清除'),
-            ),
-          ],
-          destructive: true,
-          child: Text('确定清除 $key 吗？此操作不可撤销。'),
-        ),
-      ),
+  Future<bool> _confirmClear(String key) {
+    return showAppConfirm(
+      context,
+      title: '清除存储',
+      message: '确定清除 $key 吗？此操作不可撤销。',
+      confirmText: '清除',
+      danger: true,
     );
-    return result ?? false;
   }
 
   Future<void> _clear(String key) async {
@@ -106,14 +92,11 @@ class _DebugStoragePageState extends ConsumerState<DebugStoragePage> {
               children: <Widget>[
                 SectionHeader(
                   title: '本地存储',
-                  trailing: TextButton(
+                  trailing: AppButton(
+                    label: '刷新',
+                    tone: AppButtonTone.neutral,
+                    height: 32,
                     onPressed: () => setState(() {}),
-                    style: ButtonStyle.from(
-                      minimumSize: const Size(0, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: const TextStyle(fontSize: 13),
-                    ),
-                    child: const Text('刷新'),
                   ),
                 ),
                 if (entries.isEmpty)
@@ -186,15 +169,11 @@ class _StorageRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          TextButton(
+          AppButton(
+            label: '清除',
+            tone: AppButtonTone.danger,
+            height: 32,
             onPressed: onClear,
-            style: ButtonStyle.from(
-              foregroundColor: colors.error,
-              minimumSize: const Size(0, 34),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              textStyle: const TextStyle(fontSize: 13),
-            ),
-            child: const Text('清除'),
           ),
         ],
       ),

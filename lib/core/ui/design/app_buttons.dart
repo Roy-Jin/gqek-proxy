@@ -78,12 +78,13 @@ class AppButton extends StatelessWidget {
       disabledBackgroundColor: Colors.transparent,
       disabledForegroundColor: colors.onSurfaceVariant,
       minimumSize: minimum,
-      backgroundBuilder: LiquidGlass.buttonBackground(
-        (Set<WidgetState> states) => states.contains(WidgetState.disabled)
-            ? LiquidGlassStyle.regular(colors)
-            : tone == AppButtonTone.neutral
-            ? LiquidGlassStyle.regular(colors)
-            : LiquidGlassStyle.tinted(colors, fill),
+      backgroundLayer: LiquidGlass.buttonBackground(
+        colors,
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.disabled) ||
+                tone == AppButtonTone.neutral
+            ? null
+            : fill,
       ),
     );
   }

@@ -781,6 +781,7 @@ Future<String?> showAdminInputDialog(
   int maxLines = 1,
   int maxLength = 300,
   String confirmText = '确定',
+  AppButtonTone confirmTone = AppButtonTone.primary,
 }) {
   return showFloatingDialog<String>(
     context: context,
@@ -792,6 +793,7 @@ Future<String?> showAdminInputDialog(
       maxLines: maxLines,
       maxLength: maxLength,
       confirmText: confirmText,
+      confirmTone: confirmTone,
     ),
   );
 }
@@ -810,13 +812,14 @@ Future<({String status, String option})?> showAdminAuditDialog(
     child: AlertDialog(
       title: title,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '驳回',
+          tone: AppButtonTone.danger,
           onPressed: () => Navigator.of(context).pop('2'),
-          child: const Text('驳回'),
         ),
-        FilledButton(
+        AppButton(
+          label: '通过',
           onPressed: () => Navigator.of(context).pop('1'),
-          child: const Text('通过'),
         ),
       ],
       child: message == null
@@ -844,6 +847,7 @@ Future<({String status, String option})?> showAdminAuditDialog(
       maxLines: 4,
       maxLength: 200,
       confirmText: '确认驳回',
+      confirmTone: AppButtonTone.danger,
     );
     if (reason == null || !context.mounted) return null;
     final String trimmed = reason.trim();
@@ -861,6 +865,7 @@ class _AdminInputDialog extends StatefulWidget {
     required this.maxLines,
     required this.maxLength,
     required this.confirmText,
+    this.confirmTone = AppButtonTone.primary,
   });
 
   final String title;
@@ -870,6 +875,7 @@ class _AdminInputDialog extends StatefulWidget {
   final int maxLines;
   final int maxLength;
   final String confirmText;
+  final AppButtonTone confirmTone;
 
   @override
   State<_AdminInputDialog> createState() => _AdminInputDialogState();
@@ -892,13 +898,15 @@ class _AdminInputDialogState extends State<_AdminInputDialog> {
     return AlertDialog(
       title: widget.title,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '取消',
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
         ),
-        FilledButton(
+        AppButton(
+          label: widget.confirmText,
+          tone: widget.confirmTone,
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: Text(widget.confirmText),
         ),
       ],
       child: Column(

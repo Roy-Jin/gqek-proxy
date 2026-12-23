@@ -436,7 +436,11 @@ class _ActivityRowsState extends State<_ActivityRows> {
               title: '加载失败',
               description: data.error,
               icon: const Icon(LucideIcons.cloudOff, size: 30),
-              action: TonalButton(label: '重新加载', onPressed: widget.onRefresh),
+              action: AppButton(
+                label: '重新加载',
+                tone: AppButtonTone.neutral,
+                onPressed: widget.onRefresh,
+              ),
             ),
           ),
         ),
@@ -467,21 +471,15 @@ class _ActivityRowsState extends State<_ActivityRows> {
     ];
   }
 
-  Widget _withPullRefresh(Widget child) {
-    return PullToRefresh(
-      enabled: widget.pullRefresh,
-      onRefresh: widget.onPullRefresh,
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_rows.isEmpty) {
-      return _withPullRefresh(
-        CustomScrollView(
-          controller: widget.controller,
-          physics: const AlwaysScrollableScrollPhysics(),
+      return PullToRefresh(
+        enabled: widget.pullRefresh,
+        onRefresh: widget.onPullRefresh,
+        controller: widget.controller,
+        padding: EdgeInsets.zero,
+        sliver: SliverMainAxisGroup(
           slivers: <Widget>[
             ..._buildEmptySlivers(context),
             const SliverToBoxAdapter(child: SizedBox(height: 120)),
@@ -490,13 +488,16 @@ class _ActivityRowsState extends State<_ActivityRows> {
       );
     }
 
-    return _withPullRefresh(
-      KeyedAnimatedList<_ActivityEntry>(
+    return PullToRefresh(
+      enabled: widget.pullRefresh,
+      onRefresh: widget.onPullRefresh,
+      controller: widget.controller,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+      semanticChildCount: _entries.length,
+      sliver: KeyedAnimatedList<_ActivityEntry>(
         items: _entries,
         keyOf: (_ActivityEntry entry) => entry.key,
-        controller: widget.controller,
         estimatedItemExtent: 124,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _ActivityEntry entry) {
           if (entry.footer) {
             return _Footer(
@@ -744,7 +745,12 @@ class _Footer extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: colors.error),
             ),
             const SizedBox(height: 4),
-            TonalButton(label: '点此重试', onPressed: onRetry),
+            AppButton(
+              label: '点此重试',
+              tone: AppButtonTone.neutral,
+              height: 32,
+              onPressed: onRetry,
+            ),
           ],
         ),
       );
@@ -764,7 +770,11 @@ class _Footer extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Center(
-          child: TonalButton(label: '加载更多', onPressed: onLoadMore),
+          child: AppButton(
+            label: '加载更多',
+            tone: AppButtonTone.neutral,
+            onPressed: onLoadMore,
+          ),
         ),
       );
     }

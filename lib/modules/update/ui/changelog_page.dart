@@ -95,6 +95,7 @@ class _ChangelogPageState extends ConsumerState<ChangelogPage> {
     if (releases == null && _loading) {
       child = AppPageBody(
         padding: _pagePadding(context),
+        onRefresh: pullRefresh ? _fetchReleases : null,
         children: const <Widget>[
           Padding(
             padding: EdgeInsets.only(top: 48),
@@ -105,6 +106,7 @@ class _ChangelogPageState extends ConsumerState<ChangelogPage> {
     } else if (releases == null) {
       child = AppPageBody(
         padding: _pagePadding(context),
+        onRefresh: pullRefresh ? _fetchReleases : null,
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.only(top: 40),
@@ -112,8 +114,9 @@ class _ChangelogPageState extends ConsumerState<ChangelogPage> {
               title: '加载失败',
               description: _error,
               icon: const Icon(LucideIcons.cloudOff, size: 30),
-              action: TonalButton(
+              action: AppButton(
                 label: '重新加载',
+                tone: AppButtonTone.neutral,
                 onPressed: () => _fetchReleases(),
               ),
             ),
@@ -123,6 +126,7 @@ class _ChangelogPageState extends ConsumerState<ChangelogPage> {
     } else if (releases.isEmpty) {
       child = AppPageBody(
         padding: _pagePadding(context),
+        onRefresh: pullRefresh ? _fetchReleases : null,
         children: const <Widget>[
           Padding(
             padding: EdgeInsets.only(top: 48),
@@ -135,15 +139,17 @@ class _ChangelogPageState extends ConsumerState<ChangelogPage> {
         ],
       );
     } else {
-      child = _ReleaseList(releases: releases);
+      child = PullToRefresh(
+        enabled: pullRefresh,
+        onRefresh: _fetchReleases,
+        padding: _pagePadding(context),
+        semanticChildCount: releases.length,
+        sliver: _ReleaseList(releases: releases),
+      );
     }
     return Stack(
       children: <Widget>[
-        PullToRefresh(
-          enabled: pullRefresh,
-          onRefresh: _fetchReleases,
-          child: child,
-        ),
+        child,
         if (_refreshing && releases != null)
           Positioned(
             left: 0,
@@ -201,9 +207,7 @@ class _ReleaseList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: _pagePadding(context),
+    return SliverList.builder(
       itemCount: releases.length,
       itemBuilder: (BuildContext context, int index) {
         return Center(

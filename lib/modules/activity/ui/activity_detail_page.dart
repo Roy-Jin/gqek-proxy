@@ -500,8 +500,7 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             value.manualRefreshMode == ManualRefreshMode.pull,
       ),
     );
-    final Widget scroll = CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
+    final Widget scroll = SliverMainAxisGroup(
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: ActivityHeroCover(
@@ -582,7 +581,8 @@ class _ActivityDetailPageState extends ConsumerState<ActivityDetailPage> {
             PullToRefresh(
               enabled: pullRefresh,
               onRefresh: _fetchDetail,
-              child: scroll,
+              padding: EdgeInsets.zero,
+              sliver: scroll,
             ),
             if ((_loading || _signing) && detail != null)
               Positioned(
@@ -912,13 +912,18 @@ class _CancelReasonDialogState extends State<_CancelReasonDialog> {
     final ColorScheme colors = ColorScheme.of(context);
     return AlertDialog(
       title: '取消活动',
-      destructive: true,
+
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '再想想',
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('再想想'),
         ),
-        FilledButton(onPressed: _confirm, child: const Text('提交')),
+        AppButton(
+          label: '提交',
+          tone: AppButtonTone.danger,
+          onPressed: _confirm,
+        ),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,

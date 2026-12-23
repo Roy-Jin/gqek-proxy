@@ -131,6 +131,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
 
   final ScrollController _scroll = ScrollController();
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   final ValueNotifier<bool> _refreshing = ValueNotifier<bool>(false);
 
   String _keyword = '';
@@ -171,6 +172,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
   void dispose() {
     _scroll.dispose();
     _searchController.dispose();
+    _searchFocus.dispose();
     _refreshing.dispose();
     super.dispose();
   }
@@ -434,6 +436,12 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
       _searched = true;
     });
     unawaited(_reload(silent: _rows.isNotEmpty, resetDepth: true));
+  }
+
+  void _cancelSearch() {
+    _searchController.clear();
+    _searchFocus.unfocus();
+    _onSearchChanged('');
   }
 
   void _applyFilters(_StudentFilters next) {
@@ -815,56 +823,59 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
                 ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: SearchField(
-                controller: _searchController,
-                hintText: '搜索姓名或学号',
-                fill: colors.surfaceContainerHigh,
-                height: 40,
-                onChanged: _onSearchChanged,
-                onSubmitted: _submitSearch,
-              ),
-            ),
             Expanded(child: _buildBody(pullRefresh, statusDict)),
           ],
+        ),
+        bottomBar: DockedSearchBar(
+          controller: _searchController,
+          focusNode: _searchFocus,
+          hintText: '搜索姓名或学号',
+          onChanged: _onSearchChanged,
+          onSubmitted: _submitSearch,
+          onCancel: _cancelSearch,
         ),
       ),
     );
   }
 
   Widget _buildBody(bool pullRefresh, List<AdminDictItem> statusDict) {
-    final Widget list;
     if (!_searched && _rows.isEmpty) {
-      list = CustomScrollView(
+      return PullToRefresh(
+        enabled: pullRefresh,
+        onRefresh: _pullRefresh,
         controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: AppStateView(
-                icon: const Icon(LucideIcons.userSearch, size: 30),
-                title: '搜索学生信息',
-                description: '输入姓名、学号或设置筛选条件后搜索',
-              ),
+        padding: EdgeInsets.zero,
+        sliver: SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: AppStateView(
+              icon: const Icon(LucideIcons.userSearch, size: 30),
+              title: '搜索学生信息',
+              description: '输入姓名、学号或设置筛选条件后搜索',
             ),
           ),
-        ],
+        ),
       );
-    } else if (_rows.isEmpty) {
-      list = CustomScrollView(
+    }
+    if (_rows.isEmpty) {
+      return PullToRefresh(
+        enabled: pullRefresh,
+        onRefresh: _pullRefresh,
         controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: _buildEmptySlivers(),
+        padding: EdgeInsets.zero,
+        sliver: SliverMainAxisGroup(slivers: _buildEmptySlivers()),
       );
-    } else {
-      list = KeyedAnimatedList<_StudentEntry>(
+    }
+    return PullToRefresh(
+      enabled: pullRefresh,
+      onRefresh: _pullRefresh,
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+      semanticChildCount: _entries.length,
+      sliver: KeyedAnimatedList<_StudentEntry>(
         items: _entries,
         keyOf: (_StudentEntry entry) => entry.key,
-        controller: _scroll,
         estimatedItemExtent: 112,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _StudentEntry entry) {
           if (entry.footer) {
             return _Footer(
@@ -886,12 +897,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
             ),
           );
         },
-      );
-    }
-    return PullToRefresh(
-      enabled: pullRefresh,
-      onRefresh: _pullRefresh,
-      child: list,
+      ),
     );
   }
 
@@ -913,7 +919,11 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
               title: '加载失败',
               description: _error,
               icon: const Icon(LucideIcons.cloudOff, size: 30),
-              action: TonalButton(label: '重新加载', onPressed: () => _reload()),
+              action: AppButton(
+                label: '重新加载',
+                tone: AppButtonTone.neutral,
+                onPressed: () => _reload(),
+              ),
             ),
           ),
         ),
@@ -1102,7 +1112,12 @@ class _Footer extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, color: colors.error),
             ),
             const SizedBox(height: 4),
-            TonalButton(label: '点此重试', onPressed: onRetry),
+            AppButton(
+              label: '点此重试',
+              tone: AppButtonTone.neutral,
+              height: 32,
+              onPressed: onRetry,
+            ),
           ],
         ),
       );
@@ -1341,7 +1356,11 @@ class _StudentFormSheetState extends ConsumerState<_StudentFormSheet> {
                 title: '加载失败',
                 description: _loadError,
                 icon: const Icon(LucideIcons.cloudOff, size: 30),
-                action: TonalButton(label: '重新加载', onPressed: _loadDetail),
+                action: AppButton(
+                  label: '重新加载',
+                  tone: AppButtonTone.neutral,
+                  onPressed: _loadDetail,
+                ),
               ),
             ),
           )

@@ -359,6 +359,7 @@ class _AdminActivityDetailPageState
       maxLines: 3,
       maxLength: 300,
       confirmText: '确认取消',
+      confirmTone: AppButtonTone.danger,
     );
     if (reason == null || !mounted) return;
     if (reason.isEmpty) {
@@ -466,9 +467,7 @@ class _AdminActivityDetailPageState
       ),
     );
     final Map<String, dynamic>? raw = _raw;
-    final Widget scroll = CustomScrollView(
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(),
+    final Widget scroll = SliverMainAxisGroup(
       slivers: <Widget>[
         SliverToBoxAdapter(
           child: ActivityHeroCover(
@@ -515,7 +514,9 @@ class _AdminActivityDetailPageState
             PullToRefresh(
               enabled: pullRefresh,
               onRefresh: () => _load(),
-              child: scroll,
+              controller: _scroll,
+              padding: EdgeInsets.zero,
+              sliver: scroll,
             ),
             if (_loading && raw != null)
               Positioned(

@@ -194,9 +194,11 @@ class _DebugLogPageState extends State<DebugLogPage> {
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: TextButton(
+                  child: AppButton(
+                    label: '清空',
+                    tone: AppButtonTone.danger,
+                    height: 32,
                     onPressed: _clearLogs,
-                    child: const Text('清空'),
                   ),
                 ),
               ],

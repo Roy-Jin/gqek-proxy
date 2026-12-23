@@ -678,23 +678,30 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
 
   Widget _buildKind(AdminActivityKind kind, bool pullRefresh) {
     final _KindData data = _data[kind]!;
-    final Widget list;
     if (data.rows.isEmpty) {
-      list = CustomScrollView(
+      return PullToRefresh(
+        enabled: pullRefresh,
+        onRefresh: _pullRefresh,
         controller: data.scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          ..._buildEmptySlivers(data),
-          const SliverToBoxAdapter(child: SizedBox(height: 120)),
-        ],
+        padding: EdgeInsets.zero,
+        sliver: SliverMainAxisGroup(
+          slivers: <Widget>[
+            ..._buildEmptySlivers(data),
+            const SliverToBoxAdapter(child: SizedBox(height: 120)),
+          ],
+        ),
       );
-    } else {
-      list = KeyedAnimatedList<_ActivityEntry>(
+    }
+    return PullToRefresh(
+      enabled: pullRefresh,
+      onRefresh: _pullRefresh,
+      controller: data.scroll,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+      semanticChildCount: data.entries.length,
+      sliver: KeyedAnimatedList<_ActivityEntry>(
         items: data.entries,
         keyOf: (_ActivityEntry entry) => entry.key,
-        controller: data.scroll,
         estimatedItemExtent: 124,
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
         itemBuilder: (BuildContext context, _ActivityEntry entry) {
           if (entry.footer) {
             return _Footer(data: data, onRetry: () => _loadMore(data));
@@ -709,12 +716,7 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
             ),
           );
         },
-      );
-    }
-    return PullToRefresh(
-      enabled: pullRefresh,
-      onRefresh: _pullRefresh,
-      child: list,
+      ),
     );
   }
 
@@ -736,8 +738,9 @@ class _AdminActivityPageState extends ConsumerState<AdminActivityPage> {
               title: '加载失败',
               description: data.error,
               icon: const Icon(LucideIcons.cloudOff, size: 30),
-              action: TonalButton(
+              action: AppButton(
                 label: '重新加载',
+                tone: AppButtonTone.neutral,
                 onPressed: () => _reload(data.kind),
               ),
             ),
@@ -1060,7 +1063,12 @@ class _Footer extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, color: colors.error),
             ),
             const SizedBox(height: 4),
-            TonalButton(label: '点此重试', onPressed: onRetry),
+            AppButton(
+              label: '点此重试',
+              tone: AppButtonTone.neutral,
+              height: 32,
+              onPressed: onRetry,
+            ),
           ],
         ),
       );

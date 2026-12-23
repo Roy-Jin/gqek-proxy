@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/ui/design/design.dart';
 import '../../../../core/utils/error_message.dart';
 
 /// Full-screen QR viewer: activity name on top, the code in the middle,
@@ -248,7 +249,12 @@ class _QrRetry extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          TonalButton(label: '重试', onPressed: onRetry),
+          AppButton(
+            label: '重试',
+            tone: AppButtonTone.neutral,
+            height: 32,
+            onPressed: onRetry,
+          ),
         ],
       ),
     );

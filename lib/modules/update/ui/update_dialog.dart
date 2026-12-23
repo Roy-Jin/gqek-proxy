@@ -161,17 +161,15 @@ class UpdateDialog extends ConsumerWidget {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: OutlinedButton(
+                  child: AppButton(
+                    label: '关闭',
+                    tone: AppButtonTone.neutral,
                     onPressed: () => _close(context),
-                    child: const Text('关闭'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: FilledButton(
-                    onPressed: controller.check,
-                    child: const Text('重试'),
-                  ),
+                  child: AppButton(label: '重试', onPressed: controller.check),
                 ),
               ],
             ),
@@ -211,9 +209,10 @@ class UpdateDialog extends ConsumerWidget {
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
-              child: OutlinedButton(
+              child: AppButton(
+                label: '知道了',
+                tone: AppButtonTone.neutral,
                 onPressed: () => _close(context),
-                child: const Text('知道了'),
               ),
             ),
           ],
@@ -321,23 +320,25 @@ class _AvailableContent extends ConsumerWidget {
       case DownloadPhase.preparing:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
+          child: AppButton(
+            label: '取消',
+            tone: AppButtonTone.neutral,
             onPressed: controller.cancelDownload,
-            child: const Text('取消'),
           ),
         );
       case DownloadPhase.downloading:
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: AppButton(
+                label: '取消下载',
+                tone: AppButtonTone.neutral,
                 onPressed: () => _confirmCancelDownload(context, controller),
-                child: const Text('取消下载'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(onPressed: close, child: const Text('后台下载')),
+              child: AppButton(label: '后台下载', onPressed: close),
             ),
           ],
         );
@@ -345,17 +346,15 @@ class _AvailableContent extends ConsumerWidget {
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: AppButton(
+                label: '稍后更新',
+                tone: AppButtonTone.neutral,
                 onPressed: close,
-                child: const Text('稍后更新'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
-                onPressed: controller.install,
-                child: const Text('立即安装'),
-              ),
+              child: AppButton(label: '立即安装', onPressed: controller.install),
             ),
           ],
         );
@@ -370,15 +369,17 @@ class _AvailableContent extends ConsumerWidget {
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(onPressed: close, child: const Text('关闭')),
+              child: AppButton(
+                label: '关闭',
+                tone: AppButtonTone.neutral,
+                onPressed: close,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
-                onPressed: downloaded
-                    ? controller.install
-                    : controller.download,
-                child: Text(downloaded ? '重新安装' : '重试'),
+              child: AppButton(
+                label: downloaded ? '重新安装' : '重试',
+                onPressed: downloaded ? controller.install : controller.download,
               ),
             ),
           ],
@@ -387,16 +388,17 @@ class _AvailableContent extends ConsumerWidget {
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: AppButton(
+                label: '暂不更新',
+                tone: AppButtonTone.neutral,
                 onPressed: close,
-                child: const Text('暂不更新'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
+              child: AppButton(
+                label: hasAsset ? '立即下载' : '暂无安装包',
                 onPressed: hasAsset ? controller.download : null,
-                child: Text(hasAsset ? '立即下载' : '暂无安装包'),
               ),
             ),
           ],
@@ -447,17 +449,15 @@ class _ProgressContent extends ConsumerWidget {
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: AppButton(
+                label: '稍后更新',
+                tone: AppButtonTone.neutral,
                 onPressed: close,
-                child: const Text('稍后更新'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(
-                onPressed: controller.install,
-                child: const Text('立即安装'),
-              ),
+              child: AppButton(label: '立即安装', onPressed: controller.install),
             ),
           ],
         );
@@ -469,35 +469,41 @@ class _ProgressContent extends ConsumerWidget {
       case DownloadPhase.failed:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(onPressed: close, child: const Text('关闭')),
+          child: AppButton(
+            label: '关闭',
+            tone: AppButtonTone.neutral,
+            onPressed: close,
+          ),
         );
       case DownloadPhase.preparing:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
+          child: AppButton(
+            label: '取消',
+            tone: AppButtonTone.neutral,
             onPressed: controller.cancelDownload,
-            child: const Text('取消'),
           ),
         );
       case DownloadPhase.downloading:
         return Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
+              child: AppButton(
+                label: '取消下载',
+                tone: AppButtonTone.neutral,
                 onPressed: () => _confirmCancelDownload(context, controller),
-                child: const Text('取消下载'),
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: FilledButton(onPressed: close, child: const Text('后台下载')),
+              child: AppButton(label: '后台下载', onPressed: close),
             ),
           ],
         );
       case DownloadPhase.idle:
         return SizedBox(
           width: double.infinity,
-          child: OutlinedButton(onPressed: close, child: const Text('后台下载')),
+          child: AppButton(label: '后台下载', onPressed: close),
         );
     }
   }

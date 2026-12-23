@@ -539,11 +539,12 @@ class _DateTimeRangeDialogState extends State<_DateTimeRangeDialog> {
     return AlertDialog(
       title: widget.title,
       actions: <Widget>[
-        TextButton(
+        AppButton(
+          label: '取消',
+          tone: AppButtonTone.neutral,
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
         ),
-        FilledButton(onPressed: _confirm, child: const Text('确定')),
+        AppButton(label: '确定', onPressed: _confirm),
       ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -606,10 +607,20 @@ class _DateTimeRow extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: TextButton(onPressed: onDate, child: Text(date)),
+          child: AppButton(
+            label: date,
+            tone: AppButtonTone.neutral,
+            height: 32,
+            onPressed: onDate,
+          ),
         ),
         Expanded(
-          child: TextButton(onPressed: onTime, child: Text(time)),
+          child: AppButton(
+            label: time,
+            tone: AppButtonTone.neutral,
+            height: 32,
+            onPressed: onTime,
+          ),
         ),
       ],
     );

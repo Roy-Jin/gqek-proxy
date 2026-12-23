@@ -226,16 +226,13 @@ class _DebugProxyPageState extends ConsumerState<DebugProxyPage> {
                         onPressed: _runProbe,
                       ),
                       const SizedBox(width: 4),
-                      TextButton(
+                      AppButton(
+                        label: '重置顺序',
+                        tone: AppButtonTone.neutral,
+                        height: 32,
                         onPressed: settings.proxyOrder.isNotEmpty
                             ? _resetOrder
                             : null,
-                        style: ButtonStyle.from(
-                          minimumSize: const Size(0, 38),
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          textStyle: const TextStyle(fontSize: 13),
-                        ),
-                        child: const Text('重置顺序'),
                       ),
                     ],
                   ),

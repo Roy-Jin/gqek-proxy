@@ -1625,9 +1625,10 @@ class _CreateActivityFormPageState
                       padding: EdgeInsets.only(right: 12),
                       child: ActivityIndicator(size: 16),
                     )
-                  : TonalButton(
-                      size: TonalButtonSize.compact,
+                  : AppButton(
                       label: _cultural ? '使用组织LOGO' : '使用团队LOGO',
+                      tone: AppButtonTone.neutral,
+                      height: 32,
                       onPressed:
                           (_submitting ||
                               _uploadingCover ||

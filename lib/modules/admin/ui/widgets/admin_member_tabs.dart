@@ -376,6 +376,7 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
           message: '确定删除 ${row.displayName} 吗？可填写扣除的诚信值（可留空）',
           hint: '扣除诚信值',
           confirmText: '删除',
+          confirmTone: AppButtonTone.danger,
         );
         if (amount == null || !mounted) return;
         final ApiResult result = await _api.deleteMember(
@@ -1183,6 +1184,7 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
           message: '确定删除 ${row.displayName} 吗？可填写扣除的诚信值（可留空）',
           hint: '扣除诚信值',
           confirmText: '删除',
+          confirmTone: AppButtonTone.danger,
         );
         if (amount == null || !mounted) return;
         final ApiResult result = await _api.deleteMember(
@@ -1593,7 +1595,12 @@ class _AdminDeletedMembersTabState
                 ),
               ),
               if (widget.activityStatus < 10)
-                TonalButton(label: '恢复', onPressed: () => _recover(row)),
+                AppButton(
+                  label: '恢复',
+                  tone: AppButtonTone.neutral,
+                  height: 32,
+                  onPressed: () => _recover(row),
+                ),
             ],
           ),
         );
