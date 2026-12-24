@@ -222,3 +222,12 @@ jobs:
             dist/SHA256SUMS.txt
           body_path: dist/RELEASE_NOTES.md
           prerelease: ${{ needs.meta.outputs.prerelease }}
+
+      # Mirror the release entry (name, notes, prerelease flag) to Gitee.
+      # Attachments are uploaded manually and are not synced here.
+      - name: Sync release metadata to Gitee
+        env:
+          TAG: ${{ github.ref_name }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/sync-gitee-release.py

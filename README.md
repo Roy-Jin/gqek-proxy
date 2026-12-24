@@ -59,7 +59,7 @@ git push origin v0.1.0
 - Release 产物：`gqek-proxy-arm64-v8a.apk`、`gqek-proxy-armeabi-v7a.apk`、`gqek-proxy-x86_64.apk`、`gqek-proxy-universal.apk`、`gqek-proxy-windows-x64-setup.exe`、`SHA256SUMS.txt`。
 - tag 含 `-`（如 `v0.1.0-beta.1`）会自动标记为预发布。
 - Release 说明由 [release-notes.sh](.github/scripts/release-notes.sh) 按提交前缀（`feat:` / `fix:` 等）自动分类生成。
-- Gitee 镜像（`roy-jin/gqek-proxy`）不再由 CI 自动同步，附件需手动上传；客户端在 GitHub 请求失败时会回退到 Gitee Releases 检查更新与下载（含预发布 tag，按当前平台匹配 APK / Windows 安装包）。
+- CI 仍会把 Release 元信息（标题、更新说明、预发布标记）同步到 Gitee 镜像（`roy-jin/gqek-proxy`），但不再自动上传附件，附件需手动上传；客户端在 GitHub 请求失败时会回退到 Gitee Releases 检查更新与下载（含预发布 tag，按当前平台匹配 APK / Windows 安装包）。
 
 客户端通过 GitHub REST API 检查更新：启动时只关注最新正式版，预发布仅在用户手动「检查更新」时提示；下载时自动匹配当前设备（Android 按 CPU 架构匹配 APK，Windows 匹配安装包）。Android 调用系统下载器与安装器完成更新；Windows 将安装包下载到应用私有目录后以管理员身份启动 Inno Setup 安装器覆盖安装（会弹出 UAC 确认），安装器会自动关闭正在运行的旧版本。
 
