@@ -594,7 +594,7 @@ class _DateTimeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colors = ColorScheme.of(context);
     String two(int number) => number.toString().padLeft(2, '0');
-    final String date = '${value.year}-${two(value.month)}-${two(value.day)}';
+    final String date = '${two(value.month)}-${two(value.day)}';
     final String time = '${two(value.hour)}:${two(value.minute)}';
 
     return Row(
