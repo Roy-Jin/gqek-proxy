@@ -286,7 +286,7 @@ Future<T?> showAdminChoice<T>(
   return showAppSheet<T>(
     context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      height: appSheetHeightOf(sheetContext, 0.72),
       child: SafeArea(
         top: true,
         bottom: false,
@@ -423,7 +423,7 @@ Future<AdminUserOption?> showAdminUserPicker(
   return showAppSheet<AdminUserOption>(
     context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      height: appSheetHeightOf(sheetContext, 0.72),
       child: SafeArea(
         top: true,
         bottom: false,
@@ -619,7 +619,7 @@ Future<AdminClassOption?> showAdminClassPicker(
   return showAppSheet<AdminClassOption>(
     context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      height: appSheetHeightOf(sheetContext, 0.72),
       child: SafeArea(
         top: true,
         bottom: false,

@@ -105,7 +105,7 @@ Future<ActivityFormSnapshot?> showActivityTemplatesSheet(
   return showAppSheet<ActivityFormSnapshot>(
     context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      height: appSheetHeightOf(sheetContext, 0.72),
       child: _TemplateSheet(store: store, kind: kind, form: form),
     ),
   );

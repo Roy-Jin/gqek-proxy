@@ -137,6 +137,17 @@ Future<T?> showAppSheet<T>(
   return showSheet<T>(context: context, builder: builder);
 }
 
+/// Sheet height for [ratio] of the screen height. Wide screens (desktop
+/// windows, tablets) cap the height so a sheet never stretches near-fullscreen.
+double appSheetHeightOf(BuildContext context, double ratio) {
+  final Size size = MediaQuery.sizeOf(context);
+  final double height = size.height * ratio;
+  if (size.width >= 600 && height > _sheetMaxHeight) return _sheetMaxHeight;
+  return height;
+}
+
+const double _sheetMaxHeight = 640;
+
 /// Tells the reader something that only needs an acknowledgement.
 Future<void> showAppNotice(
   BuildContext context, {

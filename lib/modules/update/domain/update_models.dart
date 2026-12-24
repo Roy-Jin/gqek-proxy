@@ -137,6 +137,24 @@ class ReleaseInfo {
     return universal ?? anyApk;
   }
 
+  /// Windows installer package: the x64 setup exe first, then any other
+  /// Windows installer, then any exe in the release.
+  ReleaseAsset? assetForWindows() {
+    ReleaseAsset? x64;
+    ReleaseAsset? anyWindows;
+    ReleaseAsset? anyExe;
+
+    for (final ReleaseAsset asset in assets) {
+      final String name = asset.name.toLowerCase();
+      if (!name.endsWith('.exe')) continue;
+      anyExe ??= asset;
+      if (!name.contains('windows')) continue;
+      anyWindows ??= asset;
+      if (name.contains('x64')) x64 ??= asset;
+    }
+    return x64 ?? anyWindows ?? anyExe;
+  }
+
   static const List<String> _knownAbis = <String>[
     'arm64-v8a',
     'armeabi-v7a',
@@ -318,7 +336,8 @@ class UpdateState {
   final String currentVersion;
   final ReleaseInfo? release;
 
-  /// APK picked for this device's ABI; null when the release has no APK.
+  /// Installable package picked for this platform; null when the release has
+  /// none.
   final ReleaseAsset? asset;
 
   /// Primary ABI reported by the platform, empty when unknown.
@@ -333,13 +352,13 @@ class UpdateState {
   final int totalBytes;
   final String downloadError;
 
-  /// Downloaded APK file name, kept even before a release check completes.
+  /// Downloaded package file name, kept even before a release check completes.
   final String fileName;
 
-  /// Version the downloaded APK belongs to.
+  /// Version the downloaded package belongs to.
   final String downloadedVersion;
 
-  /// True once the APK is ready and the install prompt still needs showing.
+  /// True once the package is ready and the install prompt still needs showing.
   final bool readyPrompt;
 
   final UpdateSettings settings;

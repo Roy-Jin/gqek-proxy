@@ -23,7 +23,7 @@ Future<bool?> showAdminFinishReportSheet(
   return showAppSheet<bool>(
     context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.9,
+      height: appSheetHeightOf(sheetContext, 0.9),
       child: SafeArea(
         top: true,
         bottom: false,

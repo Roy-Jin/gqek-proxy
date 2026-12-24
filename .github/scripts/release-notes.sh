@@ -79,8 +79,9 @@ cat <<'TABLE'
 | armeabi-v7a | `gqek-proxy-armeabi-v7a.apk` | 较老的 32 位设备 |
 | x86_64 | `gqek-proxy-x86_64.apk` | 模拟器 |
 | universal | `gqek-proxy-universal.apk` | 不确定时选这个 |
+| Windows x64 | `gqek-proxy-windows-x64-setup.exe` | Windows 10/11 电脑 |
 
-App 内「立即更新」会自动匹配当前设备架构，无需手动选择；也可以在「更新选项」里手动检查。
+App 内「立即更新」会自动匹配当前设备（安卓按 CPU 架构，Windows 自动下载安装包），无需手动选择；也可以在「更新选项」里手动检查。
 
 安装包完整性可通过 `SHA256SUMS.txt` 校验。
 

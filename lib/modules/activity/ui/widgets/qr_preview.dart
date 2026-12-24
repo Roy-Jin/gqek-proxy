@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/services/cache_service.dart';
 import '../../../../core/ui/design/design.dart';
 import '../../../../core/utils/error_message.dart';
 
@@ -202,6 +203,7 @@ class _QrPreviewPageState extends State<QrPreviewPage> {
       color: Colors.white,
       child: CachedNetworkImage(
         imageUrl: _url,
+        cacheManager: CacheService.imageCache,
         width: box,
         height: box,
         fit: BoxFit.contain,

@@ -1,57 +1,17 @@
+import 'dart:io' as io;
+
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Result of queueing an APK download; [error] carries the native reason.
-class StartDownloadResult {
-  const StartDownloadResult({this.id, this.error = ''});
-
-  final int? id;
-  final String error;
-
-  bool get isStarted => id != null;
-}
-
-/// Android download states mirrored from `DownloadManager`.
-class DownloadSnapshot {
-  const DownloadSnapshot({
-    required this.status,
-    required this.downloaded,
-    required this.total,
-    this.fileName = '',
-    this.version = '',
-  });
-
-  static const int pending = 1;
-  static const int running = 2;
-  static const int paused = 4;
-  static const int successful = 8;
-  static const int failed = 16;
-
-  final int status;
-  final int downloaded;
-  final int total;
-
-  /// APK file name of the tracked download; empty when there is none.
-  final String fileName;
-
-  /// App version the tracked download belongs to; empty when unknown.
-  final String version;
-
-  bool get isSuccess => status == successful;
-
-  bool get isFailure => status == failed || status < 0;
-
-  bool get isActive =>
-      status == pending || status == running || status == paused;
-
-  double? get progress {
-    if (total <= 0) return null;
-    return (downloaded / total).clamp(0.0, 1.0);
-  }
-}
+import 'desktop_update_service.dart';
+import 'download_snapshot.dart';
 
 /// Native replacements for the former WebToApp JS bridge.
+///
+/// Android goes through the `MethodChannel`s backed by `MainActivity`; on
+/// Windows the update downloads are handled by [DesktopUpdateService] and the
+/// remaining unsupported calls fall back gracefully.
 class NativeService {
   NativeService._();
 
@@ -135,13 +95,20 @@ class NativeService {
     }
   }
 
-  /// Queues the APK in `DownloadManager`; [StartDownloadResult.error] explains
-  /// a refusal.
+  /// Queues the package with the platform downloader;
+  /// [StartDownloadResult.error] explains a refusal.
   static Future<StartDownloadResult> startUpdateDownload({
     required String url,
     required String fileName,
     required String version,
   }) async {
+    if (io.Platform.isWindows) {
+      return DesktopUpdateService.start(
+        url: url,
+        fileName: fileName,
+        version: version,
+      );
+    }
     try {
       final int? id = await _updateChannel
           .invokeMethod<int>('startDownload', <String, Object?>{
@@ -169,6 +136,7 @@ class NativeService {
   }
 
   static Future<DownloadSnapshot> updateDownloadProgress() async {
+    if (io.Platform.isWindows) return DesktopUpdateService.progress();
     try {
       final Map<Object?, Object?>? result = await _updateChannel
           .invokeMapMethod<Object?, Object?>('downloadProgress');
@@ -186,6 +154,7 @@ class NativeService {
   }
 
   static Future<void> cancelUpdateDownload() async {
+    if (io.Platform.isWindows) return DesktopUpdateService.cancel();
     try {
       await _updateChannel.invokeMethod<void>('cancelDownload');
     } catch (_) {
@@ -193,8 +162,9 @@ class NativeService {
     }
   }
 
-  /// Deletes downloaded APKs; returns how many files were removed.
+  /// Deletes downloaded update packages; returns how many files were removed.
   static Future<int> clearUpdateDownloads() async {
+    if (io.Platform.isWindows) return DesktopUpdateService.clear();
     try {
       final int? removed = await _updateChannel.invokeMethod<int>(
         'clearDownloads',
@@ -207,6 +177,7 @@ class NativeService {
 
   /// Opens the system installer; null on success, otherwise a reason code.
   static Future<String?> installUpdate(String fileName) async {
+    if (io.Platform.isWindows) return DesktopUpdateService.install(fileName);
     try {
       return await _updateChannel.invokeMethod<String>(
         'installDownloaded',

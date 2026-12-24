@@ -59,7 +59,7 @@ class AdminSectionSheet extends StatelessWidget {
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+          maxHeight: appSheetHeightOf(context, 0.8),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

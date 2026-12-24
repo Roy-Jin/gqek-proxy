@@ -10,26 +10,15 @@ permissions:
   contents: write
 
 jobs:
-  android:
+  meta:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      build: ${{ steps.resolve.outputs.build }}
+      prerelease: ${{ steps.resolve.outputs.prerelease }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          # Full history so the notes generator can diff against the last tag.
-          fetch-depth: 0
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
 
       # versionName = tag without the leading v.
       # versionCode is derived from semver so it never resets and a prerelease
@@ -37,7 +26,7 @@ jobs:
       #   base   = major*1000000 + minor*10000 + patch*100
       #   stable = base + 99, prerelease = base + prerelease number (1..98)
       - name: Resolve version
-        id: meta
+        id: resolve
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -70,6 +59,25 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$CODE" >> "$GITHUB_OUTPUT"
 
+  android:
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
       # Applies the mirror repositories to every Gradle build in the tree,
       # including the Flutter tool's own included build.
       - name: Configure Gradle repositories
@@ -84,16 +92,16 @@ jobs:
       - name: Build per-ABI APKs
         run: |
           flutter build apk --release --split-per-abi \
-            --build-name="${{ steps.meta.outputs.version }}" \
-            --build-number="${{ steps.meta.outputs.build }}" \
+            --build-name="${{ needs.meta.outputs.version }}" \
+            --build-number="${{ needs.meta.outputs.build }}" \
             --dart-define=UPDATE_REPO_OWNER="${{ github.repository_owner }}" \
             --dart-define=UPDATE_REPO_NAME="${{ github.event.repository.name }}"
 
       - name: Build universal APK
         run: |
           flutter build apk --release \
-            --build-name="${{ steps.meta.outputs.version }}" \
-            --build-number="${{ steps.meta.outputs.build }}" \
+            --build-name="${{ needs.meta.outputs.version }}" \
+            --build-number="${{ needs.meta.outputs.build }}" \
             --dart-define=UPDATE_REPO_OWNER="${{ github.repository_owner }}" \
             --dart-define=UPDATE_REPO_NAME="${{ github.event.repository.name }}"
 
@@ -106,13 +114,101 @@ jobs:
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/gqek-proxy-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk dist/gqek-proxy-x86_64.apk
           cp build/app/outputs/flutter-apk/app-release.apk dist/gqek-proxy-universal.apk
-          cd dist && sha256sum *.apk > SHA256SUMS.txt
 
-      - name: Generate release notes
+      - name: Upload Android packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows app
+        shell: pwsh
+        run: |
+          flutter build windows --release `
+            --build-name="${{ needs.meta.outputs.version }}" `
+            --build-number="${{ needs.meta.outputs.build }}" `
+            --dart-define=UPDATE_REPO_OWNER="${{ github.repository_owner }}" `
+            --dart-define=UPDATE_REPO_NAME="${{ github.event.repository.name }}"
+
+      # The installer keeps a stable file name so release links stay predictable.
+      - name: Build installer
+        shell: pwsh
+        run: |
+          function Find-Iscc {
+            $command = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($command) { return $command.Source }
+            foreach ($root in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
+              if (-not $root) { continue }
+              foreach ($version in '7', '6') {
+                $path = Join-Path $root "Inno Setup $version\ISCC.exe"
+                if (Test-Path $path) { return $path }
+              }
+            }
+            return $null
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw 'Inno Setup compiler not found' }
+          & $iscc tool\installer.iss /DAppVersion=${{ needs.meta.outputs.version }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\tool\patch-installer.ps1 -Path dist\gqek-proxy-windows-x64-setup.exe
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/gqek-proxy-windows-x64-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [meta, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history so the notes generator can diff against the last tag.
+          fetch-depth: 0
+
+      - name: Download Android packages
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-android
+          path: dist
+
+      - name: Download Windows packages
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-windows
+          path: dist
+
+      - name: Checksums and release notes
         env:
           TAG: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: bash .github/scripts/release-notes.sh "$TAG" > dist/RELEASE_NOTES.md
+        run: |
+          cd dist && sha256sum * > SHA256SUMS.txt && cd ..
+          bash .github/scripts/release-notes.sh "$TAG" > dist/RELEASE_NOTES.md
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
@@ -122,21 +218,7 @@ jobs:
             dist/gqek-proxy-armeabi-v7a.apk
             dist/gqek-proxy-x86_64.apk
             dist/gqek-proxy-universal.apk
+            dist/gqek-proxy-windows-x64-setup.exe
             dist/SHA256SUMS.txt
           body_path: dist/RELEASE_NOTES.md
-          prerelease: ${{ steps.meta.outputs.prerelease }}
-
-  sync-gitee:
-    needs: android
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Release metadata is always mirrored; only stable releases upload assets.
-      - name: Sync current release to Gitee
-        env:
-          TAG: ${{ github.ref_name }}
-          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/sync-gitee.py
+          prerelease: ${{ needs.meta.outputs.prerelease }}

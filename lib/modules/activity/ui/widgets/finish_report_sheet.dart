@@ -94,7 +94,7 @@ Future<void> showFinishReportSheet(
   required Future<void> Function() onChanged,
   bool reApply = false,
 }) {
-  final double height = MediaQuery.sizeOf(context).height * 0.92;
+  final double height = appSheetHeightOf(context, 0.92);
   return showSheet<void>(
     context: context,
     builder: (BuildContext ctx) => SizedBox(

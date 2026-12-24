@@ -658,7 +658,7 @@ class _AdminStudentPageState extends ConsumerState<AdminStudentPage> {
     final bool? saved = await showAppSheet<bool>(
       context,
       builder: (BuildContext sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * 0.92,
+        height: appSheetHeightOf(sheetContext, 0.92),
         child: SafeArea(
           top: true,
           bottom: false,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' as io;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/providers/app_providers.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/proxy_probe.dart';
+import '../../../core/services/download_snapshot.dart';
 import '../../../core/services/native_service.dart';
 import '../../../core/storage/app_storage.dart';
 import '../../../core/ui/toast_service.dart';
@@ -81,7 +83,7 @@ class UpdateController extends Notifier<UpdateState> {
   /// Last time any check ran; guards the throttled auto check.
   DateTime? _lastCheckAt;
 
-  /// Version of the APK currently waiting to be installed.
+  /// Version of the package currently waiting to be installed.
   String get _pendingVersion {
     if (state.downloadedVersion.isNotEmpty) return state.downloadedVersion;
     return state.release?.version ?? '';
@@ -157,7 +159,7 @@ class UpdateController extends Notifier<UpdateState> {
       // Only a completed lookup consumes the throttle; a failed attempt retries
       // on the next resume instead of staying silent for the whole window.
       _lastCheckAt = DateTime.now();
-      final ReleaseAsset? asset = release.assetForAbi(abis);
+      final ReleaseAsset? asset = await _pickAsset(release);
       final bool newer = compareVersions(release.version, version) > 0;
 
       if (!newer) {
@@ -211,14 +213,15 @@ class UpdateController extends Notifier<UpdateState> {
   }
 
   /// Download link for sharing the newest release. Honors the prerelease
-  /// setting, prefers the APK for this device's ABI (then the universal build,
-  /// then any APK), and routes the link through the fastest working proxy when
-  /// acceleration is enabled (direct GitHub URL as the fallback).
+  /// setting, prefers the package for this platform (the Windows installer on
+  /// desktop, the APK matching the device ABI on Android), and routes the link
+  /// through the fastest working proxy when acceleration is enabled (direct
+  /// GitHub URL as the fallback).
   Future<String> shareLink() async {
     final ReleaseInfo release = await _api.fetchLatest(
       includePrerelease: state.settings.prereleaseEnabled,
     );
-    final ReleaseAsset? asset = release.assetForAbi(await _deviceAbis());
+    final ReleaseAsset? asset = await _pickAsset(release);
     if (asset == null) {
       if (release.pageUrl.isEmpty) throw ApiException('未找到可分享的下载链接');
       return release.pageUrl;
@@ -369,7 +372,7 @@ class UpdateController extends Notifier<UpdateState> {
     await _startDownload(release, asset);
   }
 
-  /// Opens the system installer for the downloaded APK.
+  /// Opens the system installer for the downloaded package.
   Future<void> install() async {
     final String fileName = state.fileName.isNotEmpty
         ? state.fileName
@@ -404,6 +407,8 @@ class UpdateController extends Notifier<UpdateState> {
       downloadPhase: DownloadPhase.failed,
       downloadError: failure == 'permission_required'
           ? '请允许“安装未知应用”后重新点击安装'
+          : failure == 'elevation_cancelled'
+          ? '已取消管理员权限确认，请重新点击安装'
           : '无法启动安装程序：$failure',
     );
   }
@@ -872,6 +877,13 @@ class UpdateController extends Notifier<UpdateState> {
     return abis;
   }
 
+  /// Picks the installable package for this platform: the Windows setup exe on
+  /// desktop, the APK matching the device ABI on Android.
+  Future<ReleaseAsset?> _pickAsset(ReleaseInfo release) async {
+    if (io.Platform.isWindows) return release.assetForWindows();
+    return release.assetForAbi(await _deviceAbis());
+  }
+
   void _applySettings(UpdateSettings settings) {
     state = state.copyWith(settings: settings);
     _storage.writeJson(AppStorage.updateSettingsKey, settings.toJson());
@@ -973,8 +985,6 @@ class UpdateController extends Notifier<UpdateState> {
     ReleaseInfo release,
     ReleaseAsset asset,
   ) async {
-    // Prerelease releases are mirrored to Gitee without attachments.
-    if (release.prerelease) return null;
     try {
       return await _api.fetchGiteeAsset(tag: release.tag, name: asset.name);
     } catch (_) {

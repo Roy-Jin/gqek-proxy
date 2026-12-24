@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../../services/cache_service.dart';
 import '../app_glyphs.dart';
 
 class AppNetworkImage extends StatelessWidget {
@@ -49,6 +50,7 @@ class AppNetworkImage extends StatelessWidget {
         ? placeholder
         : CachedNetworkImage(
             imageUrl: url,
+            cacheManager: CacheService.imageCache,
             width: width,
             height: height,
             fit: fit,

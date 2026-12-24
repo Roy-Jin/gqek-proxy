@@ -159,7 +159,7 @@ Future<ActivityUserCandidate?> showUserPicker(
   return showSheet<ActivityUserCandidate>(
     context: context,
     builder: (BuildContext sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+      height: appSheetHeightOf(sheetContext, 0.72),
       child: _UserPickerSheet(
         api: api,
         schoolId: schoolId,

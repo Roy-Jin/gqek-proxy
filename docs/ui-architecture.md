@@ -7,6 +7,7 @@
 | 能力 | 选型 |
 | --- | --- |
 | 框架 | Flutter（Dart SDK `^3.9.0`） |
+| 目标平台 | Android、Windows（桌面端适配见第 17 节） |
 | 状态管理 | `flutter_riverpod` 2.x（`Notifier` 家族） |
 | 网络 | `dio` + 自研 `CryptoInterceptor` |
 | UI 基础库 | `prism_ui` 0.1.3（自绘组件、液态玻璃、容器变换、无 Material 依赖） |
@@ -40,6 +41,8 @@ lib/
   modules/                 业务模块（按业务域闭合）
     <module>/{domain,data,state,ui}
 ```
+
+平台壳：`android/`（原生下载/安装通道与签名）、`windows/`（Win32 runner）、`tool/installer.iss`（Inno Setup 安装包脚本）。
 
 依赖规则：
 
@@ -148,6 +151,7 @@ main.dart
 | 组件 | 用途 |
 | --- | --- |
 | `AppSheetBody` + `showAppSheet` | 底部弹层内容与打开入口 |
+| `appSheetHeightOf` | 弹层高度计算（屏高占比，宽屏下封顶） |
 | `showAppConfirm` / `showConfirmDialog` | 确认框 |
 | `showResultDialog` | 结果提示框（成功/失败/信息） |
 | `ToastService` | 全局轻提示，`info/success/error` |
@@ -215,18 +219,19 @@ Future<ApiResult> get / post / put / delete(...)
 
 ## 12. 原生能力
 
-`NativeService` 封装 `MethodChannel`，Dart 侧无平台判断：
+`NativeService` 是平台能力的唯一出口：Android 走 `MethodChannel`（`MainActivity` 实现）；Windows 的更新下载与安装由 `DesktopUpdateService` 以 Dart 实现同一契约（共享类型在 `download_snapshot.dart`），其余不支持的调用静默降级：
 
 | 方法 | 作用 |
 | --- | --- |
 | `openExternal` | 用系统浏览器打开链接 |
-| `copyText` | 复制到剪贴板 |
-| `appVersion` / `appBuild` | 读取 versionName / versionCode |
-| `supportedAbis` | 设备支持的 ABI 列表 |
-| `startUpdateDownload` | 交给系统下载器下载安装包 |
+| `copyText` / `shareText` | 复制到剪贴板 / 系统分享（平台不支持时回退剪贴板） |
+| `appVersion` / `appBuild` | 读取 versionName / versionCode（两端语义一致） |
+| `supportedAbis` | 设备支持的 ABI 列表（Android） |
+| `startUpdateDownload` | 开始下载安装包（Android 系统下载器，Windows Dio 下载） |
 | `updateDownloadProgress` | 查询下载进度（`DownloadSnapshot`） |
 | `cancelUpdateDownload` | 取消下载 |
-| `installUpdate` | 通过 FileProvider 唤起系统安装器 |
+| `installUpdate` | 唤起安装（Android FileProvider 安装器，Windows 启动 Inno 安装包） |
+| `moveToBackground` | 退到后台（Android `moveTaskToBack`；桌面端无操作） |
 
 ## 13. 业务模块
 
@@ -244,9 +249,9 @@ Future<ApiResult> get / post / put / delete(...)
 
 ## 14. 更新模块
 
-- 检查：自动检查走 GitHub `releases/latest`（仅正式版），手动检查走 `releases` 列表（含预发布），版本比较用 `pub_semver`。
-- 选包：按设备 ABI 顺序匹配 `arm64-v8a` → `armeabi-v7a` → `x86_64`，无匹配回退通用包。
-- 下载与安装：`NativeService` 接管，下载进度 500ms 轮询回写状态，完成后唤起系统安装器。
+- 检查：自动检查走 GitHub `releases/latest`（仅正式版），手动检查走 `releases` 列表（含预发布），版本比较用 `pub_semver`。GitHub 请求失败时回退 Gitee 的 `releases` 列表（预发布按 tag 识别，且只接受包含当前平台安装包的版本：Android 匹配 APK、Windows 匹配 exe）；Gitee 附件由人工上传，下载失败时同样会作为回退线路（含预发布）。
+- 选包：Android 按设备 ABI 顺序匹配 `arm64-v8a` → `armeabi-v7a` → `x86_64`，无匹配回退通用包（`assetForAbi`）；Windows 优先匹配 x64 安装包（`assetForWindows`）。
+- 下载与安装：`NativeService` 接管，下载进度 500ms 轮询回写状态；Android 由系统下载器与安装器完成，Windows 下载到应用支持目录 `update/` 后启动 Inno 安装器覆盖安装（安装器自动关闭运行中的旧版本）。
 - 弹窗：`UpdateDialog` 用状态机驱动（检查中 / 已是最新 / 有更新 / 错误），更新说明由 `ReleaseNotesView` 渲染 GitHub Release 的 Markdown。
 
 ## 15. 动效规范
@@ -267,3 +272,12 @@ Future<ApiResult> get / post / put / delete(...)
 4. 模块内部文件不外泄：跨模块只 import 对方的 `ui/` 页面或暴露的 Provider。
 5. 新增共享组件必须放进 `core/ui/design` 或 `core/ui/widgets`，并在 `design.dart` 中导出。
 6. 提交前执行 `flutter analyze` 与 `flutter test`，两者必须零问题。
+
+## 17. Windows 桌面适配
+
+- 平台壳：`windows/`（Win32 runner）。窗口标题为应用名，初始 430×930（手机竖屏比例，工作区不足时等比缩小）居中显示，最小 360×560；应用图标复用 Android 启动图标（`windows/runner/resources/app_icon.ico`）。
+- 缓存：`CacheService` 统一使用 `getApplicationCacheDirectory()`（Android 为应用 cache 目录，Windows 为 `%LOCALAPPDATA%` 下应用专属目录，而不是共享 `%TEMP%`），网络图片（`CacheService.imageCache`）与「清理缓存」只读写该目录。
+- 版本信息：exe 的 `ProductVersion` 写入 `versionName+buildNumber`，`package_info_plus` 解析后的 version / buildNumber 与 Android 的 versionName / versionCode 语义一致，更新比较无需区分平台。
+- 打包：`tool/installer.iss`（Inno Setup 6.3+ / 7.x，中文语言文件内置在 `tool/Languages/`）生成 `gqek-proxy-windows-x64-setup.exe`，随后 `tool/patch-installer.ps1` 将 exe 的加载器 manifest 等长改写为 `requireAdministrator`（Inno 默认 `asInvoker`，会先解包到 `%TEMP%` 再提权，在拦截非管理员创建临时目录的环境里会直接报错误 5）。安装器请求管理员权限，默认装到 `{autopf}\gqek-proxy`（Program Files），`AppId` 固定保证覆盖安装；`CloseApplications=force` 让安装器自动关闭运行中的旧版本。发布流水线（`release.yml` 的 `windows` job）自动构建、打补丁并随 Release 分发。
+- UI：底部弹层高度统一经 `appSheetHeightOf` 计算，宽屏下封顶 640px；子页按 Esc 返回（搜索态先收起搜索栏）；关闭窗口即退出应用，不存在移动端的「返回退后台」语义。
+- 更新：桌面端把安装包下载到应用支持目录 `update/`，`download_state.json` 记录已下载包（文件存在即视为下载完成，与 Android `DownloadManager` 语义一致）；「立即安装」经 PowerShell `Start-Process -Verb RunAs` 以管理员身份启动 Inno 安装器（触发 UAC；CreateProcess 无法拉起 requireAdministrator 清单的 exe），用户取消安装或 UAC 则保留安装包继续提示。清理安装包会真实删除 `update/` 目录下的包文件。

@@ -647,10 +647,12 @@ class _TodoCard extends StatelessWidget {
         ? colors.onPrimaryContainer.withValues(alpha: 0.72)
         : colors.onSurfaceVariant;
 
-    return AppCard(
+    return Card(
       padding: EdgeInsets.fromLTRB(14, 14, selectable ? 4 : 16, 14),
-      color: selected ? colors.primaryContainer : null,
-      onTap: onTap,
+      radius: AppRadii.card,
+      isSelected: selected,
+      fill: selected ? colors.primaryContainer : null,
+      onPressed: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

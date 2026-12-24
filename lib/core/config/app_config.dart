@@ -36,7 +36,8 @@ class AppConfig {
   static String get repoUrl =>
       'https://github.com/$updateRepoOwner/$updateRepoName';
 
-  /// Mirror repository on Gitee, used as the fallback release channel.
+  /// Mirror repository on Gitee, used as the fallback release channel with
+  /// manually uploaded attachments.
   static const String giteeOwner = 'roy-jin';
   static const String giteeRepo = 'gqek-proxy';
 

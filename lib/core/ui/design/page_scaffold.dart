@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -334,20 +335,32 @@ class AppSubpageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color pageColor = SurfaceLevel.page.colorOf(ColorScheme.of(context));
-    return PrismScaffold(
-      backgroundColor: pageColor,
-      resizeToAvoidBottomInset: resizeToAvoidBottomInset,
-      bar: AppPageHeader(
-        title: title,
-        actions: actions,
+    return CallbackShortcuts(
+      // Desktop escape closes the search field first, then the page.
+      bindings: <ShortcutActivator, VoidCallback>{
+        SingleActivator(LogicalKeyboardKey.escape): () {
+          if (searching) {
+            onSearchingChanged?.call(false);
+            return;
+          }
+          Navigator.maybePop(context);
+        },
+      },
+      child: PrismScaffold(
         backgroundColor: pageColor,
-        search: search,
-        searching: searching,
-        onSearchingChanged: onSearchingChanged,
-        onTitleTap: onTitleTap,
+        resizeToAvoidBottomInset: resizeToAvoidBottomInset,
+        bar: AppPageHeader(
+          title: title,
+          actions: actions,
+          backgroundColor: pageColor,
+          search: search,
+          searching: searching,
+          onSearchingChanged: onSearchingChanged,
+          onTitleTap: onTitleTap,
+        ),
+        body: body,
+        foot: bottomBar,
       ),
-      body: body,
-      foot: bottomBar,
     );
   }
 }

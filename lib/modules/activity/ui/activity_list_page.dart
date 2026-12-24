@@ -556,10 +556,10 @@ class _ActivityCard extends StatelessWidget {
       closedShape: RoundedSuperellipseBorder(
         borderRadius: BorderRadius.circular(AppRadii.card),
       ),
-      closedBuilder: (BuildContext context, VoidCallback open) => AppCard(
+      closedBuilder: (BuildContext context, VoidCallback open) => Card(
         padding: const EdgeInsets.all(10),
-        clip: true,
-        onTap: open,
+        radius: AppRadii.card,
+        onPressed: open,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

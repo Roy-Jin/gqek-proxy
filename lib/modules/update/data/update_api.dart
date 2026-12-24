@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' as io;
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +36,10 @@ class UpdateApi {
   };
 
   /// Newest release honoring the user's prerelease preference, preferring
-  /// GitHub and falling back to the Gitee mirror.
+  /// GitHub and falling back to the Gitee mirror. The Gitee lookup reads the
+  /// full releases list (so prerelease tags work too) and only accepts
+  /// releases that include a package for the running platform (APK on
+  /// Android, setup exe on Windows).
   ///
   /// Without prereleases the GitHub lookup reads `/releases/latest`, which
   /// never returns one. With prereleases enabled it lists all releases (the
@@ -117,7 +121,7 @@ class UpdateApi {
       body,
       ReleaseInfo.fromGiteeJson,
       excludePrerelease: !includePrerelease,
-      requireApk: true,
+      requirePackage: true,
     );
     if (best.assets.isEmpty) throw ApiException('Release 中未找到安装包');
     return best;
@@ -176,7 +180,7 @@ class UpdateApi {
     List<dynamic> body,
     ReleaseInfo Function(Map<String, dynamic>) parse, {
     required bool excludePrerelease,
-    bool requireApk = false,
+    bool requirePackage = false,
   }) {
     ReleaseInfo? best;
     for (final Object? item in body) {
@@ -186,9 +190,9 @@ class UpdateApi {
       final ReleaseInfo release = parse(json);
       if (release.version.isEmpty) continue;
       if (excludePrerelease && release.prerelease) continue;
-      if (requireApk &&
+      if (requirePackage &&
           !release.assets.any(
-            (ReleaseAsset asset) => asset.name.toLowerCase().endsWith('.apk'),
+            (ReleaseAsset asset) => _isPlatformPackage(asset.name),
           )) {
         continue;
       }
@@ -316,3 +320,13 @@ class UpdateApi {
 final Provider<UpdateApi> updateApiProvider = Provider<UpdateApi>(
   (Ref ref) => UpdateApi(),
 );
+
+/// True for installable packages of the running platform: Windows setup exes
+/// on desktop, Android APKs elsewhere. Used to skip releases that carry no
+/// package this device can install (e.g. APK-only Gitee releases on Windows).
+bool _isPlatformPackage(String name) {
+  final String lower = name.toLowerCase();
+  return io.Platform.isWindows
+      ? lower.endsWith('.exe')
+      : lower.endsWith('.apk');
+}

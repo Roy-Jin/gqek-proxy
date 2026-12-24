@@ -276,7 +276,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final SchoolOption? picked = await showSheet<SchoolOption>(
       context: context,
       builder: (BuildContext sheetContext) => SizedBox(
-        height: MediaQuery.sizeOf(sheetContext).height * 0.7,
+        height: appSheetHeightOf(sheetContext, 0.7),
         child: _SchoolPickerSheet(
           schools: _schools,
           selectedId: _selectedSchoolId,
