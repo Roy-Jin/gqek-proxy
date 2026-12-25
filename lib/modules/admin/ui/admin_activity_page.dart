@@ -852,10 +852,10 @@ class _ActivityCard extends StatelessWidget {
                 listCover: row.activityAvatar,
                 listDuration: _rawDuration() ?? '',
               ),
-      closedBuilder: (BuildContext context, VoidCallback open) => AppCard(
+      closedBuilder: (BuildContext context, VoidCallback open) => Card(
         padding: const EdgeInsets.all(10),
-        clip: true,
-        onTap: open,
+        radius: AppRadii.card,
+        onPressed: open,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[

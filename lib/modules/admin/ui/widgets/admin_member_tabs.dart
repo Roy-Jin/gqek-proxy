@@ -606,9 +606,10 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (BuildContext context, int index) {
           final AdminTeamApplicationRow row = _teams[index];
-          return AppCard(
+          return Card(
             padding: const EdgeInsets.all(14),
-            onTap: () => _openTeamActions(row),
+            radius: AppRadii.card,
+            onPressed: () => _openTeamActions(row),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -617,9 +618,10 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
                     Expanded(
                       child: Text(
                         row.teamName.isEmpty ? '未命名团队' : row.teamName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w600,
+                          color: ColorScheme.of(context).onSurface,
                         ),
                       ),
                     ),
@@ -658,9 +660,10 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
       separatorBuilder: (_, _) => const SizedBox(height: 8),
       itemBuilder: (BuildContext context, int index) {
         final AdminMemberRow row = _members[index];
-        return AppCard(
+        return Card(
           padding: const EdgeInsets.all(14),
-          onTap: () => _openMemberActions(row),
+          radius: AppRadii.card,
+          onPressed: () => _openMemberActions(row),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -673,9 +676,10 @@ class _AdminMembersTabState extends ConsumerState<AdminMembersTab> {
                         Expanded(
                           child: Text(
                             row.displayName.isEmpty ? '未命名成员' : row.displayName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
+                              color: ColorScheme.of(context).onSurface,
                             ),
                           ),
                         ),
@@ -1355,10 +1359,11 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
       itemBuilder: (BuildContext context, int index) {
         final AdminMemberRow row = _rows[index];
         final bool selected = _selectedStudentIds.contains(row.studentId);
-        return AppCard(
+        return Card(
           padding: EdgeInsets.fromLTRB(14, 14, _selecting ? 6 : 14, 14),
-          color: selected ? ColorScheme.of(context).primaryContainer : null,
-          onTap: () {
+          radius: AppRadii.card,
+          fill: selected ? ColorScheme.of(context).primaryContainer : null,
+          onPressed: () {
             if (_selecting) {
               _toggleStudent(row);
             } else {
@@ -1377,9 +1382,10 @@ class _AdminPerformanceTabState extends ConsumerState<AdminPerformanceTab> {
                         Expanded(
                           child: Text(
                             row.displayName.isEmpty ? '未命名成员' : row.displayName,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
+                              color: ColorScheme.of(context).onSurface,
                             ),
                           ),
                         ),
@@ -1568,8 +1574,9 @@ class _AdminDeletedMembersTabState
         final String name = jsonText(row['studentName']).isNotEmpty
             ? jsonText(row['studentName'])
             : jsonText(row['name']);
-        return AppCard(
+        return Card(
           padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+          radius: AppRadii.card,
           child: Row(
             children: <Widget>[
               Expanded(
@@ -1578,9 +1585,10 @@ class _AdminDeletedMembersTabState
                   children: <Widget>[
                     Text(
                       name.isEmpty ? '未命名成员' : name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
+                        color: ColorScheme.of(context).onSurface,
                       ),
                     ),
                     const SizedBox(height: 4),

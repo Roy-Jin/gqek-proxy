@@ -1155,10 +1155,10 @@ class _AuditCard extends StatelessWidget {
       if (row.businessTypeName.isNotEmpty) row.businessTypeName,
       if (row.operationTypeName.isNotEmpty) row.operationTypeName,
     ];
-    final Widget card = AppCard(
+    final Widget card = Card(
       padding: const EdgeInsets.all(14),
-      clip: true,
-      onTap: onTap,
+      radius: AppRadii.card,
+      onPressed: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

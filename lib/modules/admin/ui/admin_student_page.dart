@@ -982,10 +982,10 @@ class _StudentCard extends StatelessWidget {
     final Color avatarForeground = row.isNormal
         ? colors.onPrimaryContainer
         : colors.onSurfaceVariant;
-    return AppCard(
+    return Card(
       padding: const EdgeInsets.all(10),
-      clip: true,
-      onTap: onTap,
+      radius: AppRadii.card,
+      onPressed: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
